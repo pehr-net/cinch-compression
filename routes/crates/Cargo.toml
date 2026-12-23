@@ -27,16 +27,16 @@ cinch-route-macros = { path = "../../project/route/macros" }
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 # MIT OR Zlib OR Apache-2.0. DEFLATE in Rust, flate2's default backend, called directly for its
 # one-shot functions.
-miniz_oxide = { version = "0.8", features = ["with-alloc"] }
+miniz_oxide = { version = "0.9", features = ["with-alloc"] }
 # MIT. LZ4 block and frame format in Rust, the crate the `parquet` crate uses.
-lz4_flex = "0.11"
+lz4_flex = "0.14"
 # BSD-3-Clause. Snappy in Rust (BurntSushi), the crate the `parquet` crate uses.
 snap = "1"
 # MIT. Zstandard in Rust: a complete decoder, an encoder of few levels.
-ruzstd = "0.8"
+ruzstd = "0.9"
 # MIT OR Apache-2.0 over libzstd (BSD-3-Clause OR GPL-2.0), a C binding: the crate the `parquet`
 # crate uses, and the only Rust Zstandard compressor with every level. Timed as a variant.
-zstd = "0.13"
+zstd = "0.14"
 # MIT OR Apache-2.0. bzip2 over libbz2-rs-sys, a Rust port of libbzip2 (bzip2-1.0.6 licence).
 bzip2 = "0.6"
 
