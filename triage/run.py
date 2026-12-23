@@ -88,7 +88,7 @@ def main():
     out = subprocess.run([args.exe, *args.files.split()], capture_output=True, text=True, check=False)
     if out.returncode:
         sys.exit(f"{args.exe} exited {out.returncode}: {out.stderr.strip()[-600:]}\n{out.stdout[-2000:]}")
-    times, answers, counts, samples, sizes = {}, {}, {}, [], {}
+    times, answers, counts, samples, sizes, by_lib = {}, {}, {}, [], {}, {}
     for line in out.stdout.splitlines():
         words = line.split()
         if words[0] == "size":
@@ -97,12 +97,13 @@ def main():
         case, lib, ns, answer = words
         name = name_of(case, lib)
         answers.setdefault(case, set()).add(int(answer))
+        by_lib.setdefault(case, {}).setdefault(name, set()).add(int(answer))
         rnd = counts.get((case, name), 0) - WARMUP
         counts[(case, name)] = rnd + WARMUP + 1
         if rnd >= 0:
             times.setdefault(case, {}).setdefault(name, []).append(int(ns) / 1e6)
             samples.append((case, name, rnd, int(ns), int(answer)))
-    wrong = {c: a for c, a in answers.items() if len(a) != 1}
+    wrong = {c: by_lib[c] for c, a in answers.items() if len(a) != 1}
     if wrong:
         print(f"the libraries disagree: {wrong}", file=sys.stderr)
     print(f"{'case':26} {'library':14} {'median ms':>10} {'cinch / it':>11} {'out bytes':>11}")
