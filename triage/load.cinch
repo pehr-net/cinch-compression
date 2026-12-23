@@ -1,0 +1,28 @@
+-- | A file read whole into memory. Copied from cinch-parquet's parquet/load.cinch.
+
+import data/bytes
+import data/core
+import data/option
+import data/path (path-from-string)
+import data/result
+import data/string
+import effect/file
+
+export slurp
+
+-- | The whole of the file at `path`, or None.
+slurp: String -> [IO] Option Bytes
+slurp path = do
+  st <- fs-stat (path-from-string path)
+  case st of
+    Err _ -> None
+    Ok s -> do
+      opened <- file-open (path-from-string path)
+      case opened of
+        Err _ -> None
+        Ok f -> do
+          got <- file-read f (file-stat-size s)
+          closed <- file-close f
+          case got of
+            Err _ -> None
+            Ok b -> if eq-i64 (bytes-len-i64 b) (wrapping-u64-to-i64 (file-stat-size s)) then Some b else None

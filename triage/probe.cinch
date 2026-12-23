@@ -1,0 +1,253 @@
+-- | One call of each competitor the triage times, through cinch-bindings' `crates` and `pypi`
+-- routes, each answer checked: does the route carry the call as declared? Built and run by
+--
+--   python3 infra/run.py --entry triage/probe.cinch -- FILE
+--
+-- Each library compresses FILE and decompresses its own output; the line printed per library
+-- is `probe NAME COMPRESSED-LEN DECOMPRESSED-LEN`, and the decompressed length must be FILE's.
+-- Exit status: 0 every round trip right; 2 FILE unread; otherwise 10 plus the failing check.
+
+import data/bytes
+import data/core
+import data/list
+import data/option
+import data/result
+import effect/process
+import data/string
+import route/held
+import route/py
+import triage/load
+
+-- flate2 over zlib-rs: the Read adapters over a cursor holding a copy of the input.
+foreign import ccall "std::io::Cursor::<std::vec::Vec<u8>>::new" cursor-new: Given -> [IO] Held
+foreign import ccall "std::vec::Vec::<u8>::new" vec-new: [IO] Held
+foreign import ccall "std::vec::Vec::<u8>::len" vec-len: Held -> [IO] I64
+foreign import ccall "flate2::Compression::new" level-new: U32 -> [IO] Held
+foreign import ccall "flate2::read::GzEncoder::<std::io::Cursor<std::vec::Vec<u8>>>::new" gz-enc-new: Given -> Given -> [IO] Held
+foreign import ccall "<flate2::read::GzEncoder<std::io::Cursor<std::vec::Vec<u8>>> as std::io::Read>::read_to_end" gz-enc-read: Held -> Held -> [IO] I64
+foreign import ccall "flate2::read::GzDecoder::<std::io::Cursor<std::vec::Vec<u8>>>::new" gz-dec-new: Given -> [IO] Held
+foreign import ccall "<flate2::read::GzDecoder<std::io::Cursor<std::vec::Vec<u8>>> as std::io::Read>::read_to_end" gz-dec-read: Held -> Held -> [IO] I64
+
+-- miniz_oxide's one-shot functions.
+foreign import ccall "miniz_oxide::deflate::compress_to_vec" mz-deflate: Held -> U8 -> [IO] Held
+foreign import ccall "miniz_oxide::inflate::decompress_to_vec" mz-inflate: Held -> [IO] Held
+
+-- lz4_flex, snap, ruzstd, zstd, bzip2.
+foreign import ccall "lz4_flex::block::compress" lz4-enc: Held -> [IO] Held
+foreign import ccall "lz4_flex::block::decompress" lz4-dec: Held -> I64 -> [IO] Held
+foreign import ccall "snap::raw::Encoder::new" snap-enc-new: [IO] Held
+foreign import ccall "snap::raw::Encoder::compress_vec" snap-enc: Held -> Held -> [IO] Held
+foreign import ccall "snap::raw::Decoder::new" snap-dec-new: [IO] Held
+foreign import ccall "snap::raw::Decoder::decompress_vec" snap-dec: Held -> Held -> [IO] Held
+foreign import ccall "zstd::bulk::compress" zstd-enc: Held -> I64 -> [IO] Held
+foreign import ccall "zstd::bulk::decompress" zstd-dec: Held -> I64 -> [IO] Held
+foreign import ccall "ruzstd::decoding::FrameDecoder::new" ruzstd-new: [IO] Held
+foreign import ccall "std::vec::Vec::<u8>::with_capacity" vec-with-capacity: I64 -> [IO] Held
+foreign import ccall "ruzstd::decoding::FrameDecoder::decode_all_to_vec" ruzstd-dec: Held -> Held -> Held -> [IO] Unit
+foreign import ccall "bzip2::Decompress::new" bz-new: I64 -> [IO] Held
+foreign import ccall "bzip2::Decompress::decompress_vec" bz-dec: Held -> Held -> Held -> [IO] Held
+
+-- Python's own.
+foreign import ccall "py:zlib.compress(level=, wbits=)" py-zlib-enc: Held -> I64 -> I64 -> [IO] Held
+foreign import ccall "py:zlib.decompress(wbits=)" py-zlib-dec: Held -> I64 -> [IO] Held
+foreign import ccall "py:gzip.compress(compresslevel=, mtime=)" py-gzip-enc: Held -> I64 -> I64 -> [IO] Held
+foreign import ccall "py:gzip.decompress" py-gzip-dec: Held -> [IO] Held
+foreign import ccall "py:lz4.block.compress(store_size=)" py-lz4-enc: Held -> I64 -> [IO] Held
+foreign import ccall "py:lz4.block.decompress(uncompressed_size=)" py-lz4-dec: Held -> I64 -> [IO] Held
+foreign import ccall "py:snappy.compress" py-snappy-enc: Held -> [IO] Held
+foreign import ccall "py:snappy.decompress" py-snappy-dec: Held -> [IO] Held
+foreign import ccall "py:compression.zstd.compress(level=)" py-zstd-enc: Held -> I64 -> [IO] Held
+foreign import ccall "py:compression.zstd.decompress" py-zstd-dec: Held -> [IO] Held
+foreign import ccall "py:bz2.compress(compresslevel=)" py-bz2-enc: Held -> I64 -> [IO] Held
+foreign import ccall "py:bz2.decompress" py-bz2-dec: Held -> [IO] Held
+
+say: String -> [IO] Unit
+say s = ioWrite (string-to-bytes (string-concat s "\n"))
+
+report: String -> (I64, I64) -> [IO] Unit
+report name r = case r of
+  (c, d) -> say (foldr string-concat "" ["probe ", name, " ", string-from-i64 c, " ", string-from-i64 d])
+
+-- | The length `h` holds as Rust bytes, and `h` released.
+rust-len: Held -> [IO] I64
+rust-len h = do
+  ok <- held-ok h
+  n <- (if ok then vec-len h else failed-i64)
+  _ <- release h
+  n
+
+-- | The length `h` holds as a Python object, and `h` released.
+python-len: Held -> [IO] I64
+python-len h = do
+  ok <- held-ok h
+  n <- (if ok then py-len h else failed-i64)
+  _ <- release h
+  n
+
+-- | A cursor over a copy of `f`.
+cursor-of: Bytes -> [IO] Held
+cursor-of f = with-bytes f (\v -> cursor-from v)
+
+cursor-from: Held -> [IO] Held
+cursor-from v = do
+  g <- give v
+  cursor-new g
+
+-- | gzip through flate2: compress at level 6, then decompress that; (compressed, decompressed).
+flate2-gzip: Bytes -> [IO] (I64, I64)
+flate2-gzip f = do
+  c <- cursor-of f
+  gc <- give c
+  lv <- level-new 6
+  gl <- give lv
+  enc <- gz-enc-new gc gl
+  out <- vec-new
+  n <- gz-enc-read enc out
+  _ <- release enc
+  packed <- held-bytes out
+  _ <- release out
+  case packed of
+    None -> (n, failed-i64)
+    Some p -> do
+      c2 <- cursor-of p
+      gc2 <- give c2
+      dec <- gz-dec-new gc2
+      out2 <- vec-new
+      m <- gz-dec-read dec out2
+      _ <- release dec
+      _ <- release out2
+      (n, m)
+
+-- | A Rust codec's round trip: `enc` on `f`, then `dec` on that.
+rust-trip: Bytes -> (Held -> [IO] Held) -> (Held -> [IO] Held) -> [IO] (I64, I64)
+rust-trip f enc dec = do
+  packed <- with-bytes f (\v -> enc v)
+  got <- held-bytes packed
+  n <- rust-len packed
+  case got of
+    None -> (n, failed-i64)
+    Some p -> do
+      out <- with-bytes p (\v -> dec v)
+      m <- rust-len out
+      (n, m)
+
+-- | A Python codec's round trip.
+py-trip: Bytes -> (Held -> [IO] Held) -> (Held -> [IO] Held) -> [IO] (I64, I64)
+py-trip f enc dec = do
+  b <- py-bytes f
+  packed <- enc b
+  _ <- release b
+  n <- py-len packed
+  out <- dec packed
+  _ <- release packed
+  m <- python-len out
+  (n, m)
+
+snap-c: Held -> [IO] Held
+snap-c v = do
+  e <- snap-enc-new
+  r <- snap-enc e v
+  _ <- release e
+  r
+
+snap-d: Held -> [IO] Held
+snap-d v = do
+  d <- snap-dec-new
+  r <- snap-dec d v
+  _ <- release d
+  r
+
+ruzstd-d: I64 -> Held -> [IO] Held
+ruzstd-d n v = do
+  d <- ruzstd-new
+  out <- vec-with-capacity n
+  _ <- ruzstd-dec d v out
+  _ <- release d
+  out
+
+bz-d: I64 -> Held -> [IO] Held
+bz-d n v = do
+  d <- bz-new 0
+  out <- vec-with-capacity n
+  st <- bz-dec d v out
+  _ <- release st
+  _ <- release d
+  out
+
+check: Int -> I64 -> (I64, I64) -> Int
+check code want got = case got of
+  (_, m) -> if eq-i64 want m then 0 else code
+
+run: Bytes -> [IO] Int
+run f = do
+  let n = bytes-len-i64 f
+  a <- flate2-gzip f
+  _ <- report "flate2-gzip" a
+  b <- rust-trip f (\v -> mz-deflate v 6) (\v -> mz-inflate v)
+  _ <- report "miniz_oxide" b
+  c <- rust-trip f (\v -> lz4-enc v) (\v -> lz4-dec v n)
+  _ <- report "lz4_flex" c
+  d <- rust-trip f (\v -> snap-c v) (\v -> snap-d v)
+  _ <- report "snap" d
+  e <- rust-trip f (\v -> zstd-enc v 3) (\v -> zstd-dec v n)
+  _ <- report "zstd" e
+  e2 <- rust-trip f (\v -> zstd-enc v 3) (\v -> ruzstd-d n v)
+  _ <- report "ruzstd" e2
+  g <- py-trip f (\b -> py-zlib-enc b 6 (-15)) (\b -> py-zlib-dec b (-15))
+  _ <- report "py-zlib-raw" g
+  h <- py-trip f (\b -> py-gzip-enc b 6 0) (\b -> py-gzip-dec b)
+  _ <- report "py-gzip" h
+  i <- py-trip f (\b -> py-lz4-enc b 0) (\b -> py-lz4-dec b n)
+  _ <- report "py-lz4" i
+  j <- py-trip f (\b -> py-snappy-enc b) (\b -> py-snappy-dec b)
+  _ <- report "py-snappy" j
+  k <- py-trip f (\b -> py-zstd-enc b 3) (\b -> py-zstd-dec b)
+  _ <- report "py-zstd" k
+  l <- py-trip f (\b -> py-bz2-enc b 9) (\b -> py-bz2-dec b)
+  _ <- report "py-bz2" l
+  m <- py-trip f (\b -> py-bz2-enc b 9) (\b -> py-bz2-dec b)
+  bzp <- bz2-packed f
+  bz <- (case bzp of
+    None -> (0, failed-i64)
+    Some p -> rust-trip p (\v -> bz-d n v) (\v -> bz-d n v))
+  _ <- report "bzip2" m
+  first-failure [check 11 n a, check 12 n b, check 13 n c, check 14 n d, check 15 n e, check 16 n e2, check 17 n g,
+                 check 18 n h, check 19 n i, check 20 n j, check 21 n k, check 22 n l, check 23 n bz]
+
+-- | bzip2's decompressor on `f` compressed by Python's bz2 (it has no one-shot compressor the
+-- route carries: `Compress::new` takes a `Compression` by value, built only by its own `new`).
+bzip2-of: Bytes -> I64 -> [IO] (I64, I64)
+bzip2-of f n = do
+  packed <- bz2-packed f
+  case packed of
+    None -> (0, failed-i64)
+    Some p -> do
+      out <- with-bytes p (\v -> bz-d n v)
+      m <- rust-len out
+      (bytes-len-i64 p, m)
+
+-- | `f` compressed by Python's bz2, as bytes.
+bz2-packed: Bytes -> [IO] Option Bytes
+bz2-packed f = do
+  b <- py-bytes f
+  packed <- py-bz2-enc b 9
+  _ <- release b
+  got <- held-bytes packed
+  _ <- release packed
+  got
+
+first-failure: List Int -> Int
+first-failure cs = case cs of
+  Nil -> 0
+  Cons c rest -> if c == 0 then first-failure rest else c
+
+main: [IO] Int
+main = do
+  words <- process-args
+  case words of
+    Ok (Cons path _) -> do
+      got <- slurp path
+      case got of
+        None -> 2
+        Some f -> run f
+    _ -> 64

@@ -1,0 +1,18 @@
+{
+ "upstreams": {
+  "silesia": {
+   "repo": null,
+   "url": "https://sun.aei.polsl.pl/~sdeor/corpus/silesia.zip",
+   "tag": null,
+   "commit": null,
+   "sha256": null,
+   "licence": "none stated",
+   "licence_file": null,
+   "roles": ["corpus"],
+   "note": "Sebastian Deorowicz's Silesia compression corpus (2003), twelve files of mixed origin, some of them copyrighted works; the corpus states no licence. It is the standard corpus of compression benchmarks, read on the VM and never copied into this repository or published. Pinned by the zip's SHA-256, not by a commit.",
+   "reads": {
+    "files/": "triage/make.py, triage/triage.cinch and the benches, through infra/run.py"
+   }
+  }
+ }
+}

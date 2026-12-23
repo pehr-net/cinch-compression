@@ -1,0 +1,17 @@
+# Cinch build output and Rust's target directory, should a run's tree ever be copied back.
+build/
+*.ll
+target/
+
+# Editor litter: vim swap files of every letter (.swp, .swo, .swn and the rest) and backups.
+# Other editors' litter is not caught here.
+.*.sw?
+*~
+
+# Python caches of infra/'s and the benches' scripts.
+__pycache__/
+
+# This checkout's run leavings; only the README and the cache tag are tracked (pul scratch).
+scratch/*
+!scratch/README.md
+!scratch/CACHEDIR.TAG
