@@ -6,6 +6,9 @@
 -- Python's gzip.decompress read them; zero bytes between or after members are padding.
 -- Refusals carry zlib's own messages.
 
+-- Every loop here is proved to end, and no library function it calls may be marked as one that might not.
+#![deny(undeclared-diverges)]
+
 import data/bytes
 import data/core
 import data/list
@@ -44,14 +47,17 @@ past-zero b i =
   else past-zero b (wrapping-add-i64 i 1)
 
 -- | The first byte at or after `i` that is not zero.
-skip-zeros: Bytes -> I64 -> I64
+#[decreases(len-i64 b - i)]
+skip-zeros: (b: Bytes) -> (i: I64) -> { r: I64 | i <= r }
 skip-zeros b i =
-  if lt-i64 i (len-i64 b) && eq-i64 (byte-at b i) 0 then skip-zeros b (wrapping-add-i64 i 1) else i
+  let j = wrapping-add-i64 i 1 in
+  if i < len-i64 b && i < j && eq-i64 (byte-at b i) 0 then skip-zeros b j else i
 
 -- | The member header at `at`: where its DEFLATE stream starts. Each field is judged as soon as
 -- its bytes are there, as zlib does (magic at two bytes, method and flags at four), so a short
--- header with a bad field is refused rather than called truncated.
-header: Bytes -> Bytes -> I64 -> Result InflateError I64
+-- header with a bad field is refused rather than called truncated. The start is at or past `at`
+-- by type, part of `members`' progress.
+header: (crc: Bytes) -> (src: Bytes) -> (at: I64) -> Result InflateError { p: I64 | at <= p }
 header crc src at =
   let n = len-i64 src in
   if gt-i64 (wrapping-add-i64 at 2) n then Err InflateTruncated
@@ -71,10 +77,13 @@ header crc src at =
       let p5 = if fhcrc then wrapping-add-i64 p4 2 else p4 in
       if gt-i64 p5 n then Err InflateTruncated
       else if fhcrc && ne-i64 (le16 src p4) (bit-and-i64 (crc32-update crc 0 src at (wrapping-sub-i64 p4 at)) 65535) then Err (InflateCorrupt "header crc mismatch")
-      else Ok p5
+      else if at <= p5 then Ok p5 else Err InflateTruncated
 
--- | Members from `at` on, their outputs pushed onto `acc` in reverse, `total` bytes so far.
-members: Bytes -> Bytes -> I64 -> I64 -> I64 -> List Bytes -> Result InflateError (List Bytes)
+-- | Members from `at` on, their outputs pushed onto `acc` in reverse, `total` bytes so far. Each
+-- member ends past where it began because `inflate-at` promises an end at or past its start: the
+-- input left is the measure, with no test of the position here.
+#[decreases(len-i64 src - at)]
+members: (crc: Bytes) -> (src: Bytes) -> (at: I64) -> (limit: I64) -> (total: I64) -> (acc: List Bytes) -> Result InflateError (List Bytes)
 members crc src at limit total acc =
   case header crc src at of
     Err e -> Err e
@@ -86,17 +95,19 @@ members crc src at limit total acc =
         _ -> 0) in
       case inflate-at src start (new 0) hint (wrapping-sub-i64 limit total) of
         Err e -> Err e
-        Ok r ->
-          let size = len-i64 r.bytes in
-          if gt-i64 (wrapping-add-i64 r.end 4) n then Err InflateTruncated
-          else if ne-i64 (le32 src r.end) (crc32-update crc 0 r.bytes 0 size) then Err (InflateCorrupt "incorrect data check")
-          else if gt-i64 (wrapping-add-i64 r.end 8) n then Err InflateTruncated
-          else if ne-i64 (le32 src (wrapping-add-i64 r.end 4)) (bit-and-i64 size 4294967295) then Err (InflateCorrupt "incorrect length check")
-          else
-            let next = skip-zeros src (wrapping-add-i64 r.end 8) in
-            if len-i64 src <= next then Ok (Cons r.bytes acc)
-            else if next <= at then Err (InflateCorrupt "incorrect header check")
-            else members crc src next limit (wrapping-add-i64 total size) (Cons r.bytes acc)
+        Ok (b, end) ->
+          let size = len-i64 b in
+          if 4 <= n && from-i64 end <= from-i64 n - 4 then
+            (if ne-i64 (u32-to-i64 (load-le32-at src end)) (crc32-update crc 0 b 0 size) then Err (InflateCorrupt "incorrect data check")
+             else if 8 <= n && from-i64 end <= from-i64 n - 8 then
+               (let past = wrapping-add-i64 end 8 in
+                if ne-i64 (le32 src (wrapping-add-i64 end 4)) (bit-and-i64 size 4294967295) then Err (InflateCorrupt "incorrect length check")
+                else
+                  let next = skip-zeros src past in
+                  if len-i64 src <= next then Ok (Cons b acc)
+                  else members crc src next limit (wrapping-add-i64 total size) (Cons b acc))
+             else Err InflateTruncated)
+          else Err InflateTruncated
 
 total-len: List Bytes -> I64 -> I64
 total-len xs acc = case xs of
@@ -119,18 +130,24 @@ join-into out end xs = case xs of
 -- | A whole gzip file. Its first member's output is allocated once, at the size its trailer
 -- records (ISIZE), so a one-member file needs no size from the caller.
 gzip-decompress: Bytes -> Result InflateError Bytes
-gzip-decompress src = gzip-decompress-limit no-limit src
+gzip-decompress src = case gzip-decompress-limit no-limit src of
+  Err e -> Err e
+  Ok b -> Ok b
+
+-- | `b` where it is within `limit`: members' limits add up to it, which the list does not carry.
+within: (limit: I64) -> (b: Bytes) -> Result InflateError { r: Bytes | len-i64 r <= limit }
+within limit b = if len-i64 b <= limit then Ok b else Err InflateLimit
 
 -- | A whole gzip file, refused past `limit` bytes of output.
-gzip-decompress-limit: I64 -> Bytes -> Result InflateError Bytes
+gzip-decompress-limit: (limit: I64) -> (src: Bytes) -> Result InflateError { b: Bytes | len-i64 b <= limit }
 gzip-decompress-limit limit src =
   let crc = crc32-tables () in
   case members crc src 0 limit 0 Nil of
     Err e -> Err e
     Ok parts -> case parts of
-      Cons one Nil -> Ok one
+      Cons one Nil -> within limit one
       _ ->
         let n = total-len parts 0 in
         let out = new (to-nat n) in
         let _ = join-into out n parts in
-        Ok out
+        within limit out

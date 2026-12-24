@@ -1,0 +1,16 @@
+-- | False bounded-output: a wrapper that promises its caller's limit but hands the decoder
+-- none, so the decoder's promise is about another number.
+import data/bytes
+import data/core
+import data/result hiding (from, map)
+import deflate/inflate
+
+wrap: (limit: I64) -> (src: Bytes) -> Result InflateError { b: Bytes | len-i64 b <= limit }
+wrap limit src = case inflate-raw-limit no-limit src of
+  Err e -> Err e
+  Ok b -> Ok b
+
+main: [IO] Int
+main = case wrap 0 (from-list [3, 0]) of
+  Ok _ -> 0
+  Err _ -> 1

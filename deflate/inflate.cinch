@@ -18,6 +18,9 @@
 -- so the conformance run compares them with zlib's word for word; input that ends early is
 -- `InflateTruncated`, and output past the caller's limit `InflateLimit`.
 
+-- Every loop here is proved to end, and no library function it calls may be marked as one that might not.
+#![deny(undeclared-diverges)]
+
 import data/bytes
 import data/core
 import data/list
@@ -27,7 +30,7 @@ import data/result hiding (from, map)
 import data/string hiding (compare, concat, find-byte-from, find-substring-from, from-i64, from-int, get-u8-at, length, load-le64-at, load-u128-at)
 
 export InflateError (..)
-export Inflated (..), inflate-error-message, inflate-at, inflate-raw, inflate-raw-limit
+export inflate-error-message, inflate-at, inflate-raw, inflate-raw-limit
 export no-limit
 
 -- | Shifts of an I64 by an I64 count (0 to 63); the machine's take a U32 count.
@@ -58,12 +61,6 @@ inflate-error-message e = case e of
   InflateTruncated -> "unexpected end of input"
   InflateLimit -> "output limit exceeded"
   InflateNeedDictionary -> "need dictionary"
-
--- | A stream inflated: its bytes, and the input position just past its last block.
-data Inflated = {
-  bytes: Bytes,
-  end: I64,
-}
 
 -- | No limit on the output.
 no-limit: I64
@@ -674,9 +671,11 @@ blocks src st lt dt limit left =
 -- | Inflate the raw DEFLATE stream in `src` from byte `at`: `dict` is a preset dictionary
 -- (its last 32 KiB are the window before the first byte), `hint` a guess at the output's
 -- size (0 for none; never trusted past DEFLATE's largest expansion, 1032 to 1), `limit` the
--- most output allowed. The output, and the input position past the
--- stream's last byte.
-inflate-at: Bytes -> I64 -> Bytes -> I64 -> I64 -> Result InflateError Inflated
+-- most output allowed. The output, at most `limit` bytes, and the input position past the
+-- stream's last byte, from `at` to the input's end: a caller relies on both by type. The tests
+-- at the end state them for the checker, which cannot read them off the bit reader, and refuse
+-- nothing `blocks` accepted.
+inflate-at: (src: Bytes) -> (at: I64) -> (dict: Bytes) -> (hint: I64) -> (limit: I64) -> Result InflateError ({ b: Bytes | len-i64 b <= limit }, { e: I64 | 0 <= e && at <= e && e <= len-i64 src })
 inflate-at src at dict hint limit =
   let dn = len-i64 dict in
   let rest = wrapping-sub-i64 (len-i64 src) at in
@@ -697,15 +696,20 @@ inflate-at src at dict hint limit =
       let n = wrapping-sub-i64 fin.op dn in
       let b = new (to-nat n) in
       let _ = copy-into b 0 fin.out dn n in
-      Ok (Inflated { bytes = b, end = byte-pos fin.br })
+      let e = byte-pos fin.br in
+      if len-i64 b <= limit then
+        (if 0 <= e && at <= e && e <= len-i64 src then Ok (b, e) else Err InflateTruncated)
+      else Err InflateLimit
 
 -- | A whole raw DEFLATE stream.
 inflate-raw: Bytes -> Result InflateError Bytes
-inflate-raw src = inflate-raw-limit no-limit src
+inflate-raw src = case inflate-raw-limit no-limit src of
+  Err e -> Err e
+  Ok b -> Ok b
 
 -- | A whole raw DEFLATE stream, refused past `limit` bytes of output.
-inflate-raw-limit: I64 -> Bytes -> Result InflateError Bytes
+inflate-raw-limit: (limit: I64) -> (src: Bytes) -> Result InflateError { b: Bytes | len-i64 b <= limit }
 inflate-raw-limit limit src =
   case inflate-at src 0 (new 0) 0 limit of
     Err e -> Err e
-    Ok r -> Ok r.bytes
+    Ok (b, _) -> Ok b

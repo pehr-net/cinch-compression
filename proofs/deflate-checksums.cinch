@@ -5,7 +5,7 @@
 
 import data/machine (bit-and-i64)
 import data/string (to-bytes)
-import deflate/check (adler32-update, adler-word-a, adler-word-s, crc32-tables, crc32-update, fold16, mod-base, step8)
+import deflate/check (adler32-update, adler-word-a, adler-word-s, crc32-tables, crc32-update, step8)
 
 -- | A shift of an I64 by an I64 count (0 to 63); the machine's takes a U32 count.
 shr: I64 -> I64 -> I64
@@ -65,17 +65,6 @@ axiom adler-word-a-matches: (a: I64) -> (w: I64) -> adler-word-a a w == adler-re
 -- Assumed, not proved (friction 89): as adler-word-a-matches, with the weighted sum's second
 -- multiply.
 axiom adler-word-s-matches: (a: I64) -> (s: I64) -> (w: I64) -> adler-word-s a s w == adler-ref-s a s (byte-of w 0) (byte-of w 8) (byte-of w 16) (byte-of w 24) (byte-of w 32) (byte-of w 40) (byte-of w 48) (byte-of w 56)
-
--- A fold removes a multiple of 65521 (the high half times 65521), so the residue is kept,
--- Assumed, not proved (friction 89): bv_decide cannot certify it at 078988572.
-axiom fold16-keeps-residue: (x: I64) -> (lo: le-i64 0 x == True) -> x == wrapping-add-i64 (fold16 x) (wrapping-mul-i64 (shr x 16) 65521)
-
--- and below 2^48 three folds and one subtraction land in 0 to 65520.
--- Assumed, not proved (friction 89): bv_decide cannot certify it at 078988572; three folds bring any x below 2^48 under 69,376, and one subtraction below 65,521.
-axiom mod-base-in-range: (x: I64) -> (lo: le-i64 0 x == True) -> (hi: lt-i64 x 281474976710656 == True) -> lt-i64 (mod-base x) 65521 == True
-
--- Assumed, not proved (friction 89): stated with mod-base-in-range, unproved with it.
-axiom mod-base-not-negative: (x: I64) -> (lo: le-i64 0 x == True) -> (hi: lt-i64 x 281474976710656 == True) -> le-i64 0 (mod-base x) == True
 
 main: Unit -> Int
 main _ =

@@ -4,13 +4,16 @@
 -- Adler-32 (zlib, RFC 1950 section 9) eight bytes a step, both sums of a step's eight bytes
 -- taken from the loaded word by lane arithmetic, reduced modulo 65521 once a MiB.
 
+-- Every loop here is proved to end, and no library function it calls may be marked as one that might not.
+#![deny(undeclared-diverges)]
+
 import data/bytes (get-u8-at, len-i64, load-le32-at, load-le64-at, new, store-le32-at)
-import data/machine (bit-and-i64)
+import data/machine (bit-and-i64, rem-u64)
 import data/nat (from-i64)
 
 export crc32-tables, crc32-update, adler32-update
 -- The steps the fast paths take, which proofs/deflate-checksums.cinch states against their definitions.
-export bit-step, step8, adler-word-a, adler-word-s, fold16, mod-base
+export bit-step, step8, adler-word-a, adler-word-s
 
 -- | Shifts of an I64 by an I64 count (0 to 63); the machine's take a U32 count.
 shl: I64 -> I64 -> I64
@@ -140,18 +143,12 @@ adler-word-s a s w =
   let weighted = bit-and-i64 (shr (wrapping-add-i64 (wrapping-mul-i64 even 2251825583751170) (wrapping-mul-i64 odd 1970346312007681)) 48) 65535 in
   wrapping-add-i64 (wrapping-add-i64 s (shl a 3)) weighted
 
--- | One fold of `x` toward its residue modulo 65521: 2^16 is 15 modulo 65521.
-fold16: I64 -> I64
-fold16 x = wrapping-add-i64 (bit-and-i64 x 65535) (wrapping-mul-i64 (shr x 16) 15)
-
--- | `x` modulo 65521, for `x` below 2^48 (a 1 MiB chunk keeps both sums there): 2^16 is 15 modulo 65521, so folding the high half
--- in as 15 times itself keeps the residue, and three folds and a subtraction finish it.
+-- | `x` modulo 65521, for `x` at least 0: RFC 1950's own reduction, by a remainder, since it
+-- runs twice a MiB.
 mod-base: I64 -> I64
-mod-base x =
-  let f3 = fold16 (fold16 (fold16 x)) in
-  if ge-i64 f3 65521 then wrapping-sub-i64 f3 65521 else f3
+mod-base x = wrapping-u64-to-i64 (rem-u64 (wrapping-i64-to-u64 x) 65521)
 
--- | A chunk of `step` bytes (1 MiB, which keeps both sums below 2^48 for mod-base), or what is
+-- | A chunk of `step` bytes (1 MiB, which keeps both sums below 2^48), or what is
 -- left before `stop`, then both sums reduced; the next chunk. `stop` beyond 2^62 is no buffer's
 -- length.
 #[decreases(stop - i)]

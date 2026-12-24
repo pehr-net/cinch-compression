@@ -1,7 +1,7 @@
 -- | The check of cinch-compression's DEFLATE parser proof set (port.json "proofs"). Building
 -- it with Stage 3 checks deflate/inflate, deflate/gzip and deflate/zlib whole: every byte
--- access's bound, every partial operation's evidence, and every loop's measure but the two
--- named as a gap (`codes` and `run-codes`). Run, it hands one empty fixed block to each
+-- access's bound, every partial operation's evidence, every loop's measure, and what
+-- `inflate-at` promises its callers. Run, it hands one empty fixed block to each
 -- entry point and exits 0 when the raw forms inflate it and the framed forms refuse it.
 import data/bytes
 import data/core
