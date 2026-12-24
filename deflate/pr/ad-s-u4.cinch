@@ -1,0 +1,14 @@
+import data/machine (bit-and-i64)
+import deflate/check (adler-word-a, adler-word-s)
+
+shl: I64 -> I64 -> I64
+shl x n = wrapping-shl-i64 x (wrapping-i64-to-u32 n)
+shr: I64 -> I64 -> I64
+shr x n = wrapping-shr-i64 x (wrapping-i64-to-u32 n)
+low: I64 -> I64
+low x = bit-and-i64 x 255
+proof claim: (x0: I64) -> (x1: I64) -> (x2: I64) -> (x3: I64) -> bit-and-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (low x0) (low x1)) (low x2)) (low x3)) 1023 == wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (low x0) (low x1)) (low x2)) (low x3)
+claim x0 x1 x2 x3 = by bv_decide
+
+main: Int
+main = 0

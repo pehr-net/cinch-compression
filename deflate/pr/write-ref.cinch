@@ -1,0 +1,9 @@
+-- The same write through a shared, read-only borrow. Expected: refused.
+import data/bytes
+import data/core
+
+scribble: Ref region Bytes -> Nat
+scribble src = if 0 < len src then (case set-u8 src 0 7 of () -> 1) else 0
+
+main: Int
+main = if scribble (borrow (from-list [3, 0])) == 1 then 0 else 2

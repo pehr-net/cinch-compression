@@ -1,0 +1,12 @@
+import data/bytes
+import data/core
+import data/result hiding (from, map)
+import deflate/pr/c as c
+wrap: (limit: I64) -> (n: Nat) -> Result String { b: Bytes | len-i64 b <= limit }
+wrap limit n = case c/make limit n of
+  Err e -> Err e
+  Ok b -> Ok b
+main: [IO] Int
+main = case wrap 8 4 of
+  Ok _ -> 0
+  Err _ -> 1

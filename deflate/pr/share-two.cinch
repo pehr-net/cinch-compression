@@ -1,0 +1,23 @@
+import data/bytes
+import data/core
+import data/result hiding (from, map)
+import deflate/inflate
+
+size: Bytes -> Nat
+size src = case inflate-raw src of
+  Ok b -> len b
+  Err _ -> 0
+
+poke: Bytes -> Nat
+poke src = if 0 < len src then (let _ = set-u8 src 0 7 in 1) else 0
+
+work: Bytes -> [Async r, IO r, Cancel r] Result LoadError (Nat, Nat)
+work src = withScope (\s -> do
+  a <- spawn s (Ok (size src))
+  b <- spawn s (Ok (poke src))
+  joinAllOrCancel s a b)
+
+main: [Async r, IO r, Cancel r] Int
+main = case work (from-list [3, 0]) of
+  Ok _ -> 0
+  Err _ -> 1

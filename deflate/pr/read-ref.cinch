@@ -1,0 +1,10 @@
+-- A read through a shared borrow. If this is refused too, `Ref region Bytes` cannot be the
+-- decoder's input type with the library as it is.
+import data/bytes
+import data/core
+
+size: Ref region Bytes -> Nat
+size src = len src
+
+main: Int
+main = if size (borrow (from-list [3, 0])) == 2 then 0 else 2

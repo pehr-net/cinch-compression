@@ -1,0 +1,15 @@
+-- A function with the decoder's own input type that writes to its input. Exit 0: it built, and the
+-- caller sees the change, so the type `Bytes` promises nothing about writes.
+import data/bytes
+import data/core
+import data/machine (u8-to-nat)
+
+scribble: (src: Bytes) -> Nat
+scribble src = if 0 < len src then (case set-u8 src 0 7 of () -> 1) else 0
+
+main: Int
+main =
+  let src = from-list [3, 0] in
+  case scribble src of
+    1 -> if 0 < len src then (if u8-to-nat (get-u8 src 0) == 7 then 0 else 2) else 3
+    _ -> 4

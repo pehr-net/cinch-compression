@@ -1,0 +1,15 @@
+-- The handle taken out of a shared borrow and written through. If this builds and the caller sees
+-- the change, a borrow of a Bytes protects the handle and not the bytes.
+import data/bytes
+import data/core
+import data/machine (u8-to-nat)
+
+scribble: Ref region Bytes -> Nat
+scribble r = let src = copyOut r in if 0 < len src then (case set-u8 src 0 7 of () -> 1) else 0
+
+main: Int
+main =
+  let src = from-list [3, 0] in
+  case scribble (borrow src) of
+    1 -> if 0 < len src then (if u8-to-nat (get-u8 src 0) == 7 then 0 else 2) else 3
+    _ -> 4

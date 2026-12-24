@@ -1,0 +1,14 @@
+import data/machine (bit-and-i64)
+import deflate/check (adler-word-a, adler-word-s)
+
+shl: I64 -> I64 -> I64
+shl x n = wrapping-shl-i64 x (wrapping-i64-to-u32 n)
+shr: I64 -> I64 -> I64
+shr x n = wrapping-shr-i64 x (wrapping-i64-to-u32 n)
+low: I64 -> I64
+low x = bit-and-i64 x 255
+proof claim: (r: I64) -> (u: I64) -> (q: I64) -> (v: I64) -> bit-and-i64 (shr (wrapping-add-i64 (wrapping-add-i64 (bit-and-i64 r 140737488355327) (shl (bit-and-i64 u 8191) 48)) (wrapping-add-i64 (bit-and-i64 q 140737488355327) (shl (bit-and-i64 v 8191) 48))) 48) 65535 == wrapping-add-i64 (bit-and-i64 u 8191) (bit-and-i64 v 8191)
+claim r u q v = by bv_decide
+
+main: Int
+main = 0

@@ -1,0 +1,24 @@
+import data/machine (bit-and-i64)
+import deflate/check (adler-word-a, adler-word-s)
+
+shl: I64 -> I64 -> I64
+shl x n = wrapping-shl-i64 x (wrapping-i64-to-u32 n)
+shr: I64 -> I64 -> I64
+shr x n = wrapping-shr-i64 x (wrapping-i64-to-u32 n)
+low: I64 -> I64
+low x = bit-and-i64 x 255
+proof assoc: (x: I64) -> (y: I64) -> (z: I64) -> wrapping-add-i64 x (wrapping-add-i64 y z) == wrapping-add-i64 (wrapping-add-i64 x y) z
+assoc x y z = by bv_decide
+proof claim: (a: I64) -> (b0: I64) -> (b1: I64) -> (b2: I64) -> (b3: I64) -> (b4: I64) -> (b5: I64) -> (b6: I64) -> (b7: I64) -> wrapping-add-i64 a (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 b0 b1) b2) b3) b4) b5) b6) b7) == wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 a b0) b1) b2) b3) b4) b5) b6) b7
+claim a b0 b1 b2 b3 b4 b5 b6 b7 = 
+  have h1: wrapping-add-i64 a (wrapping-add-i64 b0 b1) == wrapping-add-i64 (wrapping-add-i64 a b0) b1 by exact (assoc a b0 b1)
+  have h2: wrapping-add-i64 a (wrapping-add-i64 (wrapping-add-i64 b0 b1) b2) == wrapping-add-i64 (wrapping-add-i64 a (wrapping-add-i64 b0 b1)) b2 by exact (assoc a (wrapping-add-i64 b0 b1) b2)
+  have h3: wrapping-add-i64 a (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 b0 b1) b2) b3) == wrapping-add-i64 (wrapping-add-i64 a (wrapping-add-i64 (wrapping-add-i64 b0 b1) b2)) b3 by exact (assoc a (wrapping-add-i64 (wrapping-add-i64 b0 b1) b2) b3)
+  have h4: wrapping-add-i64 a (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 b0 b1) b2) b3) b4) == wrapping-add-i64 (wrapping-add-i64 a (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 b0 b1) b2) b3)) b4 by exact (assoc a (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 b0 b1) b2) b3) b4)
+  have h5: wrapping-add-i64 a (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 b0 b1) b2) b3) b4) b5) == wrapping-add-i64 (wrapping-add-i64 a (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 b0 b1) b2) b3) b4)) b5 by exact (assoc a (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 b0 b1) b2) b3) b4) b5)
+  have h6: wrapping-add-i64 a (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 b0 b1) b2) b3) b4) b5) b6) == wrapping-add-i64 (wrapping-add-i64 a (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 b0 b1) b2) b3) b4) b5)) b6 by exact (assoc a (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 b0 b1) b2) b3) b4) b5) b6)
+  have h7: wrapping-add-i64 a (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 b0 b1) b2) b3) b4) b5) b6) b7) == wrapping-add-i64 (wrapping-add-i64 a (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 b0 b1) b2) b3) b4) b5) b6)) b7 by exact (assoc a (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 b0 b1) b2) b3) b4) b5) b6) b7)
+  by grind
+
+main: Int
+main = 0
