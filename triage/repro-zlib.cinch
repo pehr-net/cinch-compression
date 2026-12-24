@@ -1,0 +1,35 @@
+-- | Reproduction for an upstream report: text/zlib's `inflate` exhausts the stack on a large
+-- stream ("cinch: exhausted: stack", exit 73).
+--
+--   repro-zlib IN          IN a zlib stream, such as Python's zlib.compress(data, 6)
+--
+-- Prints the decompressed length, or `error` when inflate refuses the stream. Exit 2 when IN
+-- cannot be read.
+
+import data/bytes
+import data/core
+import data/list
+import data/path (path-from-string)
+import data/result
+import data/string
+import effect/fs
+import effect/process
+import text/zlib
+
+say: String -> [IO] Unit
+say s = ioWrite (string-to-bytes (string-concat s "\n"))
+
+main: [IO] Int
+main = do
+  args <- process-args
+  case args of
+    Ok (Cons inp Nil) -> do
+      got <- fs-read (path-from-string inp)
+      case got of
+        Ok z -> do
+          _ <- say (case inflate z of
+            Ok raw -> string-from-i64 (bytes-len-i64 raw)
+            Err _ -> "error")
+          0
+        Err _ -> 2
+    _ -> 64

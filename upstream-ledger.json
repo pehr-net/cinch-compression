@@ -1,0 +1,104 @@
+{
+ "upstreams": {
+  "libdeflate": {
+   "since": "d168ceba9e89e6db03f463dfb0b05e1cf5dd2cf3",
+   "commits": [],
+   "at_pin": [
+    {
+     "id": "libdeflate-compound-literals",
+     "what": "A 12-bit literal/length table (11 for short dynamic codes) whose entries can hold two literals at once, decoded in one lookup (build_decode_table's compound entries, fill_compound_litlen_entries).",
+     "paths": [
+      "lib/decompress_template.h",
+      "lib/deflate_decompress.c"
+     ],
+     "ours": [
+      "deflate/inflate.cinch: build, place, codes"
+     ],
+     "class": "speed",
+     "disposition": "pending",
+     "why": "Next after conformance passes; measured on chatg before and after.",
+     "recorded": "2026-12-23"
+    },
+    {
+     "id": "libdeflate-preload",
+     "what": "The next table entry loaded before the current one is finished with, hiding the lookup's latency (decompress_fastloop_body).",
+     "paths": [
+      "lib/decompress_template.h"
+     ],
+     "ours": [
+      "deflate/inflate.cinch: codes"
+     ],
+     "class": "speed",
+     "disposition": "pending",
+     "why": "With compound literals.",
+     "recorded": "2026-12-23"
+    },
+    {
+     "id": "libdeflate-unchecked-fastloop",
+     "what": "Past the first 32 KiB of output a distance can never reach before the start, so the loop drops that check (decompress_fastloop_unchecked).",
+     "paths": [
+      "lib/decompress_template.h"
+     ],
+     "ours": [
+      "deflate/inflate.cinch: codes"
+     ],
+     "class": "speed",
+     "disposition": "pending",
+     "why": "Needs a second copy of the loop; whether Stage 3 inlines it as C does is to be measured.",
+     "recorded": "2026-12-23"
+    },
+    {
+     "id": "libdeflate-cpu-dispatch",
+     "what": "Copies of the decompressor built for BMI2 and other CPU features, chosen at run time (dispatch_decomp, lib/x86).",
+     "paths": [
+      "lib/deflate_decompress.c",
+      "lib/x86"
+     ],
+     "ours": [],
+     "class": "speed",
+     "disposition": "not-applicable",
+     "why": "Stage 3 has no target-feature attribute or run-time dispatch; recorded as a Cinch friction item, and revisited if it gains one.",
+     "recorded": "2026-12-23",
+     "decided": "2026-12-23"
+    },
+    {
+     "id": "libdeflate-tests",
+     "what": "The decompressor's test programs: test_invalid_streams.c, test_incomplete_codes.c, test_trailing_bytes.c, test_overread.c; their vectors become conformance cases, named by source.",
+     "paths": [
+      "programs/test_invalid_streams.c",
+      "programs/test_incomplete_codes.c",
+      "programs/test_trailing_bytes.c",
+      "programs/test_overread.c"
+     ],
+     "ours": [
+      "deflate/conformance.py"
+     ],
+     "class": "correctness",
+     "disposition": "pending",
+     "why": "zlib's infcover.c is read first; these follow in the same run.",
+     "recorded": "2026-12-23"
+    }
+   ]
+  },
+  "zlib": {
+   "since": "99623ef7097352da7993ba614161fd6a311e046e",
+   "commits": [],
+   "at_pin": [
+    {
+     "id": "zlib-infcover",
+     "what": "test/infcover.c's try and inf vectors, read in place at the pin by deflate/conformance.py, section s1: a moved pin brings any vector zlib adds.",
+     "paths": [
+      "test/infcover.c"
+     ],
+     "ours": [
+      "deflate/conformance.py"
+     ],
+     "class": "correctness",
+     "disposition": "pending",
+     "recorded": "2026-12-23",
+     "why": "deflate/conformance.py reads it (section s1); adopted with the commit that lands it, once inflate passes."
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,678 @@
+-- Upstream (upstream.json): ebiggers/libdeflate v1.27 at d168ceba9, lib/deflate_decompress.c, lib/decompress_template.h; madler/zlib v1.4 at 99623ef70, inflate.c, inftrees.c (its fault messages).
+-- | DEFLATE decompression (RFC 1951): stored, fixed-Huffman and dynamic-Huffman blocks, an
+-- optional preset dictionary and an output limit. The zlib (RFC 1950) and gzip (RFC 1952)
+-- framings are deflate/zlib and deflate/gzip, on `inflate-at`.
+--
+-- It follows libdeflate, whose whole-buffer decompressor has the same shape; each function
+-- names the part of libdeflate it follows, so an upstream change lands on a named function
+-- here. The technique: a 64-bit bit buffer refilled a word at a time, so one refill serves a
+-- whole length and distance pair (at most 48 bits); Huffman codes decoded by table lookup, a
+-- 10-bit primary table for literals and lengths and an 8-bit one for distances, each with
+-- second-level tables for the longer codes; matches copied a word at a time where the
+-- distance allows. The output buffer is sized from a hint and doubled as needed. libdeflate's
+-- further techniques (a 12-bit literal table with two literals per entry, preloading the next
+-- entry, a loop without the distance check past the first 32 KiB) are not adopted yet; the
+-- ledger (upstream-ledger.json) holds them as pending.
+--
+-- Every refusal names itself with zlib's own message for the same fault (`InflateCorrupt`),
+-- so the conformance run compares them with zlib's word for word; input that ends early is
+-- `InflateTruncated`, and output past the caller's limit `InflateLimit`.
+
+import data/bytes
+import data/core
+import data/list
+import data/nat
+import data/option
+import data/result
+import data/string
+
+export InflateError (..)
+export Inflated (..), inflate-error-message, inflate-at, inflate-raw, inflate-raw-limit
+export no-limit
+
+-- | Shifts of an I64 by an I64 count (0 to 63); the machine's take a U32 count.
+shl: I64 -> I64 -> I64
+shl x n = wrapping-shl-i64 x (wrapping-i64-to-u32 n)
+
+shr: I64 -> I64 -> I64
+shr x n = wrapping-shr-i64 x (wrapping-i64-to-u32 n)
+
+-- | `x` as a Nat, 0 when negative: a size computed in I64.
+to-nat: I64 -> Nat
+to-nat x = if 0 <= x then nat-from-i64 x else 0
+
+-- | Why a stream was refused.
+data InflateError
+  -- | The stream breaks a rule of the format; the message is zlib's for the same fault.
+  | InflateCorrupt: String -> InflateError
+  -- | The input ends before the stream does.
+  | InflateTruncated: InflateError
+  -- | The output would pass the caller's limit.
+  | InflateLimit: InflateError
+  -- | A zlib stream names a preset dictionary and none was given.
+  | InflateNeedDictionary: InflateError
+
+inflate-error-message: InflateError -> String
+inflate-error-message e = case e of
+  InflateCorrupt m -> m
+  InflateTruncated -> "unexpected end of input"
+  InflateLimit -> "output limit exceeded"
+  InflateNeedDictionary -> "need dictionary"
+
+-- | A stream inflated: its bytes, and the input position just past its last block.
+data Inflated = {
+  bytes: Bytes,
+  end: I64,
+}
+
+-- | No limit on the output.
+no-limit: I64
+no-limit = 9223372036854775807
+
+-- Tables ---------------------------------------------------------------------------
+--
+-- An entry is 32 bits: the bits it consumes (0-4), its extra bits (5-8), its kind (9-11),
+-- and its value (16-31): a literal byte, a length or distance base, or a second-level
+-- table's offset. Kinds: 0 literal (or a code length), 1 length or distance, 2 end of
+-- block, 3 second-level table, 4 invalid.
+
+k-lit: I64
+k-lit = 0
+
+k-base: I64
+k-base = 1
+
+k-eob: I64
+k-eob = 2
+
+k-sub: I64
+k-sub = 3
+
+k-bad: I64
+k-bad = 4
+
+entry: I64 -> I64 -> I64 -> I64 -> I64
+entry kind len extra val =
+  bit-or-i64 (bit-or-i64 len (shl extra 5)) (bit-or-i64 (shl kind 9) (shl val 16))
+
+bad-entry: I64
+bad-entry = entry k-bad 0 0 0
+
+e-len: I64 -> I64
+e-len e = bit-and-i64 e 31
+
+e-extra: I64 -> I64
+e-extra e = bit-and-i64 (shr e 5) 15
+
+e-kind: I64 -> I64
+e-kind e = bit-and-i64 (shr e 9) 7
+
+e-val: I64 -> I64
+e-val e = shr e 16
+
+-- | Entry `i` of table `t`.
+tab-get: Bytes -> I64 -> I64
+tab-get t i =
+  let n = bytes-len-i64 t in
+  let j = shl i 2 in
+  if 0 <= j && j <= wrapping-sub-i64 n 4 then u32-to-i64 (bytes-load-le32-at t j) else bad-entry
+
+tab-set: Bytes -> I64 -> I64 -> Unit
+tab-set t i v =
+  let n = bytes-len-i64 t in
+  let j = shl i 2 in
+  if 0 <= j && j <= wrapping-sub-i64 n 4 then bytes-store-le32-at t j (wrapping-i64-to-u32 v) else ()
+
+-- | A small array of I64 words, for counts and next codes.
+w-get: Bytes -> I64 -> I64
+w-get t i =
+  let n = bytes-len-i64 t in
+  let j = shl i 3 in
+  if 0 <= j && j <= wrapping-sub-i64 n 8 then wrapping-u64-to-i64 (bytes-load-le64-at t j) else 0
+
+w-set: Bytes -> I64 -> I64 -> Unit
+w-set t i v =
+  let n = bytes-len-i64 t in
+  let j = shl i 3 in
+  if 0 <= j && j <= wrapping-sub-i64 n 8 then bytes-store-le64-at t j (wrapping-i64-to-u64 v) else ()
+
+-- | Byte `i` of `b` as an I64, 0 past its end.
+byte-at: Bytes -> I64 -> I64
+byte-at b i = if 0 <= i && i < bytes-len-i64 b then u8-to-i64 (bytes-get-u8-at b i) else 0
+
+byte-put: Bytes -> I64 -> I64 -> Unit
+byte-put b i v = if 0 <= i && i < bytes-len-i64 b then bytes-set-u8-at b i (wrapping-i64-to-u8 v) else ()
+
+#[diverges]
+fill: Bytes -> I64 -> I64 -> I64 -> I64 -> Unit
+fill t i step stop v =
+  if lt-i64 i stop then
+    let _ = tab-set t i v in
+    fill t (wrapping-add-i64 i step) step stop v
+  else ()
+
+-- | The low `n` bits of `code`, reversed: DEFLATE sends Huffman codes from their top bit.
+#[diverges]
+reverse-bits: I64 -> I64 -> I64 -> I64
+reverse-bits code n acc =
+  if le-i64 n 0 then acc
+  else reverse-bits (shr code 1) (wrapping-sub-i64 n 1) (bit-or-i64 (shl acc 1) (bit-and-i64 code 1))
+
+-- | Length symbol `s` (257 to 285): its base and extra bits. libdeflate: litlen_decode_results.
+len-base: I64 -> I64
+len-base s =
+  let c = wrapping-sub-i64 s 257 in
+  if lt-i64 c 8 then wrapping-add-i64 c 3
+  else if eq-i64 c 28 then 258
+  else
+    let e = wrapping-sub-i64 (shr c 2) 1 in
+    wrapping-add-i64 (shl (wrapping-add-i64 4 (bit-and-i64 c 3)) e) 3
+
+len-extra: I64 -> I64
+len-extra s =
+  let c = wrapping-sub-i64 s 257 in
+  if lt-i64 c 8 || eq-i64 c 28 then 0 else wrapping-sub-i64 (shr c 2) 1
+
+-- | Distance symbol `d` (0 to 29): its base and extra bits. libdeflate: offset_decode_results.
+dist-base: I64 -> I64
+dist-base d =
+  if lt-i64 d 4 then wrapping-add-i64 d 1
+  else
+    let e = wrapping-sub-i64 (shr d 1) 1 in
+    wrapping-add-i64 (shl (wrapping-add-i64 2 (bit-and-i64 d 1)) e) 1
+
+dist-extra: I64 -> I64
+dist-extra d = if lt-i64 d 4 then 0 else wrapping-sub-i64 (shr d 1) 1
+
+-- | The entry for symbol `s` with a code of `len` bits, in a table of kind `tag`: 0 code
+-- lengths, 1 literals and lengths, 2 distances.
+sym-entry: I64 -> I64 -> I64 -> I64
+sym-entry tag s len =
+  if eq-i64 tag 0 then entry k-lit len 0 s
+  else if eq-i64 tag 1 then
+    (if lt-i64 s 256 then entry k-lit len 0 s
+     else if eq-i64 s 256 then entry k-eob len 0 0
+     else if le-i64 s 285 then entry k-base len (len-extra s) (len-base s)
+     else entry k-bad len 0 0)
+  else if lt-i64 s 30 then entry k-base len (dist-extra s) (dist-base s)
+  else entry k-bad len 0 0
+
+-- | The table sizes: primary bits per kind, and every table's room for its second level.
+primary-bits: I64 -> I64
+primary-bits tag = if eq-i64 tag 0 then 7 else if eq-i64 tag 1 then 10 else 8
+
+-- | Second-level tables have 2^(15 - primary) entries, enough for the longest code.
+sub-bits: I64 -> I64
+sub-bits tag = wrapping-sub-i64 15 (primary-bits tag)
+
+-- | A table with room for its primary part and a second level under every primary entry.
+new-table: I64 -> Bytes
+new-table tag =
+  let p = primary-bits tag in
+  let entries = wrapping-add-i64 (shl 1 p) (shl 1 15) in
+  bytes-new (to-nat (shl entries 2))
+
+-- | Count the code lengths `lens[off .. off + n)` into `counts[1..15]`; the longest.
+#[diverges]
+count-lens: Bytes -> I64 -> I64 -> Bytes -> I64 -> I64
+count-lens lens i stop counts longest =
+  if lt-i64 i stop then
+    let l = byte-at lens i in
+    let _ = w-set counts l (wrapping-add-i64 (w-get counts l) 1) in
+    count-lens lens (wrapping-add-i64 i 1) stop counts (if gt-i64 l longest then l else longest)
+  else longest
+
+-- | What is left of the code space after lengths 1 to 15: negative when the lengths
+-- over-subscribe it, positive when they leave it incomplete, 0 for a complete code.
+#[diverges]
+code-space: Bytes -> I64 -> I64 -> I64
+code-space counts len left =
+  if gt-i64 len 15 then left
+  else
+    let l2 = wrapping-sub-i64 (shl left 1) (w-get counts len) in
+    if lt-i64 l2 0 then l2 else code-space counts (wrapping-add-i64 len 1) l2
+
+-- | The first canonical code of each length into `next[1..15]` (RFC 1951 3.2.2).
+#[diverges]
+first-codes: Bytes -> Bytes -> I64 -> I64 -> Unit
+first-codes counts next len code =
+  if gt-i64 len 15 then ()
+  else
+    let c = shl (wrapping-add-i64 code (w-get counts (wrapping-sub-i64 len 1))) 1 in
+    let _ = w-set next len c in
+    first-codes counts next (wrapping-add-i64 len 1) c
+
+-- | Place each symbol's entry, in symbol order, each taking the next code of its length.
+-- Returns the offset where the next second-level table would go. libdeflate: the subtable
+-- part of build_decode_table.
+#[diverges]
+place: I64 -> Bytes -> I64 -> I64 -> I64 -> Bytes -> Bytes -> I64 -> I64
+place tag lens off i n next table sub-at =
+  if ge-i64 i n then sub-at
+  else
+    let len = byte-at lens (wrapping-add-i64 off i) in
+    if eq-i64 len 0 then place tag lens off (wrapping-add-i64 i 1) n next table sub-at
+    else
+      let code = w-get next len in
+      let _ = w-set next len (wrapping-add-i64 code 1) in
+      let r = reverse-bits code len 0 in
+      let p = primary-bits tag in
+      let e = sym-entry tag i len in
+      if le-i64 len p then
+        let _ = fill table r (shl 1 len) (shl 1 p) e in
+        place tag lens off (wrapping-add-i64 i 1) n next table sub-at
+      else
+        let prefix = bit-and-i64 r (wrapping-sub-i64 (shl 1 p) 1) in
+        let rest = shr r p in
+        let here = tab-get table prefix in
+        let sb = sub-bits tag in
+        let fresh = ne-i64 (e-kind here) k-sub in
+        let base = if fresh then sub-at else e-val here in
+        let _ = (if fresh then fill table sub-at 1 (wrapping-add-i64 sub-at (shl 1 sb)) bad-entry else ()) in
+        let _ = (if fresh then tab-set table prefix (entry k-sub p 0 sub-at) else ()) in
+        let _ = fill table (wrapping-add-i64 base rest) (shl 1 (wrapping-sub-i64 len p)) (wrapping-add-i64 base (shl 1 sb)) e in
+        place tag lens off (wrapping-add-i64 i 1) n next table (if fresh then wrapping-add-i64 sub-at (shl 1 sb) else sub-at)
+
+-- | Build `table` of kind `tag` from the code lengths `lens[off .. off + n)`. False when the
+-- lengths do not make a code zlib accepts: over-subscribed, or incomplete other than a
+-- single code of one bit (allowed for literals and distances, never for code lengths).
+-- libdeflate: build_decode_table; which codes are refused follows zlib's inftrees.c.
+build: I64 -> Bytes -> I64 -> I64 -> Bytes -> Bool
+build tag lens off n table =
+  let counts = bytes-new 128 in
+  let longest = count-lens lens off (wrapping-add-i64 off n) counts 0 in
+  let left = code-space counts 1 1 in
+  let p = primary-bits tag in
+  let _ = fill table 0 1 (shl 1 p) bad-entry in
+  if lt-i64 left 0 then False
+  else if gt-i64 left 0 && (eq-i64 tag 0 || ne-i64 longest 1) && ne-i64 longest 0 then False
+  else
+    let next = bytes-new 128 in
+    let _ = first-codes counts next 1 0 in
+    let _ = place tag lens off 0 n next table (shl 1 p) in
+    True
+
+-- | The fixed code's lengths (RFC 1951 3.2.6): 288 literal and length codes, 32 distances.
+-- libdeflate: the static-Huffman block setup in decompress_template.h.
+fixed-lens: Unit -> Bytes
+fixed-lens _ =
+  let b = bytes-new 320 in
+  let _ = fill-bytes b 0 144 8 in
+  let _ = fill-bytes b 144 256 9 in
+  let _ = fill-bytes b 256 280 7 in
+  let _ = fill-bytes b 280 288 8 in
+  let _ = fill-bytes b 288 320 5 in
+  b
+
+#[diverges]
+fill-bytes: Bytes -> I64 -> I64 -> I64 -> Unit
+fill-bytes b i stop v =
+  if lt-i64 i stop then
+    let _ = byte-put b i v in
+    fill-bytes b (wrapping-add-i64 i 1) stop v
+  else ()
+
+-- Bits, outside the hot loop ---------------------------------------------------------
+
+-- | The input, its position (it may run past the end, as zeros, which the end checks),
+-- the bit buffer and the number of bits in it.
+data Br = {
+  ip: I64,
+  bb: U64,
+  bc: I64,
+}
+
+-- | At least `n` (at most 56) bits in the buffer, a byte at a time.
+#[diverges]
+need: Bytes -> Br -> I64 -> Br
+need src br n =
+  if ge-i64 br.bc n then br
+  else
+    let b = wrapping-i64-to-u64 (byte-at src br.ip) in
+    let bb = bit-or-u64 br.bb (wrapping-shl-u64 b (wrapping-i64-to-u32 br.bc)) in
+    need src (Br { ip = wrapping-add-i64 br.ip 1, bb = bb, bc = wrapping-add-i64 br.bc 8 }) n
+
+low-bits: U64 -> I64 -> I64
+low-bits bb n = wrapping-u64-to-i64 (bit-and-u64 bb (wrapping-sub-u64 (wrapping-shl-u64 1 (wrapping-i64-to-u32 n)) 1))
+
+drop-bits: Br -> I64 -> Br
+drop-bits br n = Br { ip = br.ip, bb = wrapping-shr-u64 br.bb (wrapping-i64-to-u32 n), bc = wrapping-sub-i64 br.bc n }
+
+-- | `n` bits, least significant first, and the reader past them.
+take-bits: Bytes -> Br -> I64 -> (I64, Br)
+take-bits src br n =
+  let b = need src br n in
+  (low-bits b.bb n, drop-bits b n)
+
+-- | The byte position of the next unread bit's byte, the partial byte dropped.
+byte-pos: Br -> I64
+byte-pos br = wrapping-sub-i64 br.ip (shr br.bc 3)
+
+-- | True when the reader has consumed bits past the input's end.
+overran: Bytes -> Br -> Bool
+overran src br = gt-i64 (wrapping-sub-i64 (shl br.ip 3) br.bc) (shl (bytes-len-i64 src) 3)
+
+-- | The refusal `msg` for a fault shown by the bits up to `br`, or truncation when those
+-- bits run past the input (`fault`, below, for the rule).
+corrupt: forall a. Bytes -> Br -> String -> Result InflateError a
+corrupt src br msg = if overran src br then Err InflateTruncated else Err (InflateCorrupt msg)
+
+-- The hot loop -----------------------------------------------------------------------
+
+-- | Where the decoding of one block's codes stopped.
+data Step
+  -- | The end-of-block code: the reader and the output position after it.
+  | StepDone: I64 -> U64 -> I64 -> I64 -> Step
+  -- | The output is within a match's length of its end: grow it and come back.
+  | StepGrow: I64 -> U64 -> I64 -> I64 -> Step
+  | StepErr: InflateError -> Step
+
+-- | The refusal `msg`, or truncation when the code that broke the rule ends past the input:
+-- `ip` and `bc` are the reader before the code, `k` the code's bits. zlib reports a fault
+-- only once it holds every bit of the code that shows it, and otherwise waits for more input
+-- (zlib's inflate.c, NEEDBITS before each check).
+fault: Bytes -> I64 -> I64 -> I64 -> String -> Step
+fault src ip bc k msg =
+  if gt-i64 (wrapping-add-i64 (wrapping-sub-i64 (shl ip 3) bc) k) (shl (bytes-len-i64 src) 3) then StepErr InflateTruncated
+  else StepErr (InflateCorrupt msg)
+
+mask-u64: I64 -> U64
+mask-u64 n = wrapping-sub-u64 (wrapping-shl-u64 1 (wrapping-i64-to-u32 n)) 1
+
+-- | Copy `n` bytes from `s` to `d` in `out`, 8 at a time: `d - s` is at least 8, and `out`
+-- has 8 bytes of room past `d + n`.
+#[diverges]
+copy-words: Bytes -> I64 -> I64 -> I64 -> Unit
+copy-words out d s n =
+  if gt-i64 n 0 then
+    let on = bytes-len-i64 out in
+    if 0 <= s && s <= wrapping-sub-i64 on 8 && 0 <= d && d <= wrapping-sub-i64 on 8 then
+      let w = bytes-load-le64-at out s in
+      let _ = bytes-store-le64-at out d w in
+      copy-words out (wrapping-add-i64 d 8) (wrapping-add-i64 s 8) (wrapping-sub-i64 n 8)
+    else ()
+  else ()
+
+#[diverges]
+copy-bytes: Bytes -> I64 -> I64 -> I64 -> Unit
+copy-bytes out d s n =
+  if gt-i64 n 0 then
+    let v = byte-at out s in
+    let _ = byte-put out d v in
+    copy-bytes out (wrapping-add-i64 d 1) (wrapping-add-i64 s 1) (wrapping-sub-i64 n 1)
+  else ()
+
+#[diverges]
+splat: Bytes -> I64 -> U64 -> I64 -> Unit
+splat out d w n =
+  if gt-i64 n 0 then
+    let on = bytes-len-i64 out in
+    if 0 <= d && d <= wrapping-sub-i64 on 8 then
+      let _ = bytes-store-le64-at out d w in
+      splat out (wrapping-add-i64 d 8) w (wrapping-sub-i64 n 8)
+    else ()
+  else ()
+
+-- | A match of `len` bytes at distance `dist` copied to `op`. libdeflate: the match copy in
+-- decompress_fastloop_body.
+copy-match: Bytes -> I64 -> I64 -> I64 -> Unit
+copy-match out op dist len =
+  let s = wrapping-sub-i64 op dist in
+  if ge-i64 dist 8 then copy-words out op s len
+  else if eq-i64 dist 1 then splat out op (wrapping-mul-u64 (wrapping-i64-to-u64 (byte-at out s)) 72340172838076673) len
+  else copy-bytes out op s len
+
+-- | Decode literals, lengths and distances until the end-of-block code. `lt` and `dt` are
+-- the block's tables; `floor` is where real output starts in `out` (after a dictionary).
+-- The bit buffer holds at least 48 bits at each code, so a whole length and distance pair
+-- decodes without a refill; near the input's end it is filled a byte at a time with zeros
+-- past the end, and the block's end checks no real bit was read past it. libdeflate:
+-- decompress_fastloop_body and the generic loop after it in decompress_template.h.
+#[diverges]
+codes: Bytes -> I64 -> U64 -> I64 -> Bytes -> I64 -> Bytes -> Bytes -> Step
+codes src ip bb bc out op lt dt =
+  let sn = bytes-len-i64 src in
+  let on = bytes-len-i64 out in
+  if gt-i64 op (wrapping-sub-i64 on 266) then StepGrow ip bb bc op
+  else if lt-i64 bc 48 && 0 <= ip && ip <= wrapping-sub-i64 sn 8 then
+    let w = bytes-load-le64-at src ip in
+    let k = shr (wrapping-sub-i64 63 bc) 3 in
+    codes src (wrapping-add-i64 ip k) (bit-or-u64 bb (wrapping-shl-u64 w (wrapping-i64-to-u32 bc))) (wrapping-add-i64 bc (shl k 3)) out op lt dt
+  else if lt-i64 bc 48 then
+    (if gt-i64 ip (wrapping-add-i64 sn 8) then StepErr InflateTruncated
+     else
+       let b = wrapping-i64-to-u64 (byte-at src ip) in
+       codes src (wrapping-add-i64 ip 1) (bit-or-u64 bb (wrapping-shl-u64 b (wrapping-i64-to-u32 bc))) (wrapping-add-i64 bc 8) out op lt dt)
+  else
+    let e0 = tab-get lt (wrapping-u64-to-i64 (bit-and-u64 bb 1023)) in
+    let e = (if eq-i64 (e-kind e0) k-sub then tab-get lt (wrapping-add-i64 (e-val e0) (wrapping-u64-to-i64 (bit-and-u64 (wrapping-shr-u64 bb 10) 31))) else e0) in
+    let kind = e-kind e in
+    let l = e-len e in
+    if eq-i64 kind k-lit then
+      let _ = byte-put out op (e-val e) in
+      codes src ip (wrapping-shr-u64 bb (wrapping-i64-to-u32 l)) (wrapping-sub-i64 bc l) out (wrapping-add-i64 op 1) lt dt
+    else if eq-i64 kind k-base then
+      let x = e-extra e in
+      let len = wrapping-add-i64 (e-val e) (wrapping-u64-to-i64 (bit-and-u64 (wrapping-shr-u64 bb (wrapping-i64-to-u32 l)) (mask-u64 x))) in
+      let used = wrapping-add-i64 l x in
+      let bb2 = wrapping-shr-u64 bb (wrapping-i64-to-u32 used) in
+      let d0 = tab-get dt (wrapping-u64-to-i64 (bit-and-u64 bb2 255)) in
+      let d = (if eq-i64 (e-kind d0) k-sub then tab-get dt (wrapping-add-i64 (e-val d0) (wrapping-u64-to-i64 (bit-and-u64 (wrapping-shr-u64 bb2 8) 127))) else d0) in
+      if ne-i64 (e-kind d) k-base then fault src ip bc (wrapping-add-i64 used (e-len d)) "invalid distance code"
+      else
+        let dl = e-len d in
+        let dx = e-extra d in
+        let dist = wrapping-add-i64 (e-val d) (wrapping-u64-to-i64 (bit-and-u64 (wrapping-shr-u64 bb2 (wrapping-i64-to-u32 dl)) (mask-u64 dx))) in
+        let dused = wrapping-add-i64 dl dx in
+        if gt-i64 dist op then fault src ip bc (wrapping-add-i64 used dused) "invalid distance too far back"
+        else
+          let _ = copy-match out op dist len in
+          codes src ip (wrapping-shr-u64 bb2 (wrapping-i64-to-u32 dused)) (wrapping-sub-i64 bc (wrapping-add-i64 used dused)) out (wrapping-add-i64 op len) lt dt
+    else if eq-i64 kind k-eob then
+      StepDone ip (wrapping-shr-u64 bb (wrapping-i64-to-u32 l)) (wrapping-sub-i64 bc l) op
+    else fault src ip bc l "invalid literal/length code"
+
+-- Blocks -----------------------------------------------------------------------------
+
+-- | The decoder's state between blocks: the reader, the output, and how much of it is real.
+data St = {
+  br: Br,
+  out: Bytes,
+  op: I64,
+}
+
+-- | `out` itself when it has room for `more` bytes past `op` (and the loop's slack); otherwise a
+-- copy at least twice its size, up to `limit` (plus the slack).
+grow: Bytes -> I64 -> I64 -> I64 -> Bytes
+grow out op more limit =
+  let on = bytes-len-i64 out in
+  let want = wrapping-add-i64 (wrapping-add-i64 op more) 274 in
+  let doubled = if gt-i64 on 1073741824 then wrapping-add-i64 on 1073741824 else shl on 1 in
+  let cap0 = if gt-i64 want doubled then want else doubled in
+  let ceiling = wrapping-add-i64 limit 274 in
+  let cap = if gt-i64 cap0 ceiling && gt-i64 ceiling want then ceiling else cap0 in
+  if le-i64 want on then out
+  else
+    let b = bytes-new (to-nat cap) in
+    let _ = copy-range b 0 out 0 op in
+    b
+
+copy-range: Bytes -> I64 -> Bytes -> I64 -> I64 -> Unit
+copy-range dst di src si n =
+  if 0 <= di && 0 <= si && 0 <= n then
+    let din = nat-from-i64 di in
+    let sin = nat-from-i64 si in
+    let cn = nat-from-i64 n in
+    if din + cn <= bytes-len dst && sin + cn <= bytes-len src then bytes-copy-range dst src din sin cn else ()
+  else ()
+
+-- | Run `codes` over one block, growing the output when it asks, until the block ends.
+#[diverges]
+run-codes: Bytes -> St -> Bytes -> Bytes -> I64 -> Result InflateError St
+run-codes src st lt dt limit =
+  case codes src st.br.ip st.br.bb st.br.bc st.out st.op lt dt of
+    StepDone ip bb bc op ->
+      if gt-i64 op limit then Err InflateLimit
+      else Ok (St { br = Br { ip = ip, bb = bb, bc = bc }, out = st.out, op = op })
+    StepGrow ip bb bc op ->
+      if gt-i64 op limit then Err InflateLimit
+      else
+        let bigger = grow st.out op 258 limit in
+        run-codes src (St { br = Br { ip = ip, bb = bb, bc = bc }, out = bigger, op = op }) lt dt limit
+    StepErr e -> Err e
+
+-- | A stored block: the reader is just past the block's three header bits. libdeflate: the
+-- uncompressed-block case in decompress_template.h.
+stored: Bytes -> St -> I64 -> Result InflateError St
+stored src st limit =
+  let p = byte-pos st.br in
+  let sn = bytes-len-i64 src in
+  if gt-i64 (wrapping-add-i64 p 4) sn then Err InflateTruncated
+  else
+    let len = bit-or-i64 (byte-at src p) (shl (byte-at src (wrapping-add-i64 p 1)) 8) in
+    let nlen = bit-or-i64 (byte-at src (wrapping-add-i64 p 2)) (shl (byte-at src (wrapping-add-i64 p 3)) 8) in
+    if ne-i64 (bit-xor-i64 len nlen) 65535 then Err (InflateCorrupt "invalid stored block lengths")
+    else if gt-i64 (wrapping-add-i64 (wrapping-add-i64 p 4) len) sn then Err InflateTruncated
+    else if gt-i64 (wrapping-add-i64 st.op len) limit then Err InflateLimit
+    else
+      let out = grow st.out st.op len limit in
+      let _ = copy-range out st.op src (wrapping-add-i64 p 4) len in
+      Ok (St { br = Br { ip = wrapping-add-i64 (wrapping-add-i64 p 4) len, bb = 0, bc = 0 }, out = out, op = wrapping-add-i64 st.op len })
+
+-- | The order code-length code lengths are sent in (RFC 1951 3.2.7).
+cl-order: List I64
+cl-order = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
+
+-- | The first `k` code-length code lengths, three bits each, into `cl` by `order`.
+#[diverges]
+read-cl: Bytes -> Br -> List I64 -> I64 -> Bytes -> Br
+read-cl src br order k cl =
+  if le-i64 k 0 then br
+  else case order of
+    Nil -> br
+    Cons sym rest ->
+      case take-bits src br 3 of
+        (v, br2) ->
+          let _ = byte-put cl sym v in
+          read-cl src br2 rest (wrapping-sub-i64 k 1) cl
+
+-- | Decode `total` code lengths into `lens` with the code-length table `ct`.
+#[diverges]
+read-lens: Bytes -> Br -> Bytes -> Bytes -> I64 -> I64 -> Result InflateError Br
+read-lens src br ct lens i total =
+  if ge-i64 i total then Ok br
+  else
+    let b = need src br 14 in
+    let e = tab-get ct (low-bits b.bb 7) in
+    let b2 = drop-bits b (e-len e) in
+    if ne-i64 (e-kind e) k-lit then corrupt src b2 "invalid code lengths set"
+    else
+      let sym = e-val e in
+      if lt-i64 sym 16 then
+        let _ = byte-put lens i sym in
+        read-lens src b2 ct lens (wrapping-add-i64 i 1) total
+      else
+        let rep-bits = if eq-i64 sym 16 then 2 else if eq-i64 sym 17 then 3 else 7 in
+        let rep-base = if eq-i64 sym 16 then 3 else if eq-i64 sym 17 then 3 else 11 in
+        let rep = wrapping-add-i64 rep-base (low-bits b2.bb rep-bits) in
+        let b3 = drop-bits b2 rep-bits in
+        if eq-i64 sym 16 && eq-i64 i 0 then corrupt src b2 "invalid bit length repeat"
+        else if gt-i64 (wrapping-add-i64 i rep) total then corrupt src b3 "invalid bit length repeat"
+        else
+          let v = if eq-i64 sym 16 then byte-at lens (wrapping-sub-i64 i 1) else 0 in
+          let _ = fill-bytes lens i (wrapping-add-i64 i rep) v in
+          read-lens src b3 ct lens (wrapping-add-i64 i rep) total
+
+-- | A dynamic block's header (RFC 1951 3.2.7), building `lt` and `dt`. libdeflate: the
+-- dynamic-Huffman header in decompress_template.h, build_precode_decode_table,
+-- build_litlen_decode_table and build_offset_decode_table.
+dynamic: Bytes -> Br -> Bytes -> Bytes -> Result InflateError Br
+dynamic src br lt dt =
+  case take-bits src br 14 of
+    (h, br2) ->
+      let hlit = wrapping-add-i64 (bit-and-i64 h 31) 257 in
+      let hdist = wrapping-add-i64 (bit-and-i64 (shr h 5) 31) 1 in
+      let hclen = wrapping-add-i64 (shr h 10) 4 in
+      if gt-i64 hlit 286 || gt-i64 hdist 30 then corrupt src br2 "too many length or distance symbols"
+      else
+        let cl = bytes-new 19 in
+        let br3 = read-cl src br2 cl-order hclen cl in
+        let ct = bytes-new 512 in
+        if not (build 0 cl 0 19 ct) then corrupt src br3 "invalid code lengths set"
+        else
+          let lens = bytes-new 320 in
+          case read-lens src br3 ct lens 0 (wrapping-add-i64 hlit hdist) of
+            Err e -> Err e
+            Ok br4 ->
+              if eq-i64 (byte-at lens 256) 0 then corrupt src br4 "invalid code -- missing end-of-block"
+              else if not (build 1 lens 0 hlit lt) then corrupt src br4 "invalid literal/lengths set"
+              else if not (build 2 lens hlit hdist dt) then corrupt src br4 "invalid distances set"
+              else Ok br4
+
+-- | Every block from the reader on, to the final one. libdeflate: the block loop of
+-- decompress_template.h.
+#[diverges]
+blocks: Bytes -> St -> Bytes -> Bytes -> I64 -> Result InflateError St
+blocks src st lt dt limit =
+  case take-bits src st.br 3 of
+    (h, br) ->
+      let final = eq-i64 (bit-and-i64 h 1) 1 in
+      let kind = shr h 1 in
+      let st1 = St { br = br, out = st.out, op = st.op } in
+      let done = (
+        if eq-i64 kind 0 then stored src (St { br = drop-bits br (bit-and-i64 br.bc 7), out = st.out, op = st.op }) limit
+        else if eq-i64 kind 1 then
+          let fl = fixed-lens () in
+          let _ = build 1 fl 0 288 lt in
+          let _ = build 2 fl 288 32 dt in
+          run-codes src st1 lt dt limit
+        else if eq-i64 kind 2 then
+          (case dynamic src br lt dt of
+             Err e -> Err e
+             Ok br2 -> run-codes src (St { br = br2, out = st.out, op = st.op }) lt dt limit)
+        else corrupt src br "invalid block type") in
+      case done of
+        Err e -> Err e
+        Ok st2 ->
+          if overran src st2.br then Err InflateTruncated
+          else if final then Ok st2
+          else blocks src st2 lt dt limit
+
+-- | Inflate the raw DEFLATE stream in `src` from byte `at`: `dict` is a preset dictionary
+-- (its last 32 KiB are the window before the first byte), `hint` a guess at the output's
+-- size (0 for none; never trusted past DEFLATE's largest expansion, 1032 to 1), `limit` the
+-- most output allowed. The output, and the input position past the
+-- stream's last byte.
+inflate-at: Bytes -> I64 -> Bytes -> I64 -> I64 -> Result InflateError Inflated
+inflate-at src at dict hint limit =
+  let dn = bytes-len-i64 dict in
+  let rest = wrapping-sub-i64 (bytes-len-i64 src) at in
+  let most = wrapping-add-i64 (wrapping-mul-i64 rest 1032) 1024 in
+  let guess = if gt-i64 hint 0 then (if gt-i64 hint most then most else hint) else wrapping-add-i64 (shl rest 2) 1024 in
+  let cap0 = wrapping-add-i64 (wrapping-add-i64 dn guess) 274 in
+  let ceiling = wrapping-add-i64 (wrapping-add-i64 dn limit) 274 in
+  let cap = if gt-i64 cap0 ceiling && gt-i64 ceiling 0 then ceiling else cap0 in
+  let out = bytes-new (to-nat cap) in
+  let _ = copy-range out 0 dict 0 dn in
+  let st = St { br = Br { ip = at, bb = 0, bc = 0 }, out = out, op = dn } in
+  let lt = new-table 1 in
+  let dt = new-table 2 in
+  let lim = if gt-i64 limit (wrapping-sub-i64 no-limit dn) then no-limit else wrapping-add-i64 limit dn in
+  case blocks src st lt dt lim of
+    Err e -> Err e
+    Ok fin ->
+      let n = wrapping-sub-i64 fin.op dn in
+      let b = bytes-new (to-nat n) in
+      let _ = copy-range b 0 fin.out dn n in
+      Ok (Inflated { bytes = b, end = byte-pos fin.br })
+
+-- | A whole raw DEFLATE stream.
+inflate-raw: Bytes -> Result InflateError Bytes
+inflate-raw src = inflate-raw-limit no-limit src
+
+-- | A whole raw DEFLATE stream, refused past `limit` bytes of output.
+inflate-raw-limit: I64 -> Bytes -> Result InflateError Bytes
+inflate-raw-limit limit src =
+  case inflate-at src 0 (bytes-new 0) 0 limit of
+    Err e -> Err e
+    Ok r -> Ok r.bytes

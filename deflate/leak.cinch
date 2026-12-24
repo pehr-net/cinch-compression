@@ -1,0 +1,168 @@
+-- | Whether memory comes back between calls: `leak MODE FILE`, twenty rounds of MODE on FILE
+-- read once. MODE `inflate`: inflate-raw of FILE; `alloc`: a Bytes of FILE's size, FILE
+-- copied in; `grow`: a Bytes of half that size, then one twice as big with the first copied
+-- in, as inflate's growth does. Prints the sum of the lengths; run under /usr/bin/time.
+
+import data/bytes
+import data/core
+import data/list
+import data/option
+import data/result
+import data/string
+import deflate/inflate
+import effect/process
+import triage/load
+
+say: String -> [IO] Unit
+say s = ioWrite (string-to-bytes (string-concat s "\n"))
+
+data Holder = {
+  data: Bytes,
+  at: I64,
+}
+
+-- | A Bytes of `b`'s size in a record, returned in Ok.
+held: Bytes -> Result String Holder
+held b =
+  let o = bytes-new (bytes-len b) in
+  Ok (Holder { data = o, at = 7 })
+
+-- | The same record, its field copied into a fresh Bytes, as inflate-at ends.
+held-copy: Bytes -> Result String Bytes
+held-copy b = case held b of
+  Err e -> Err e
+  Ok h ->
+    let d = h.data in
+    let c = bytes-new (bytes-len d) in
+    let _ = (if bytes-len d <= bytes-len c then bytes-copy-range c d 0 0 (bytes-len d) else ()) in
+    Ok c
+
+-- | The record's field, rewrapped in Ok, as inflate-raw-limit returns inflate-at's bytes.
+field-out: Bytes -> Result String Bytes
+field-out b = case held b of
+  Err e -> Err e
+  Ok h -> Ok h.data
+
+-- | The same through a tuple.
+pair: Bytes -> Result String (Bytes, I64)
+pair b = Ok (bytes-new (bytes-len b), 7)
+
+tuple-out: Bytes -> Result String Bytes
+tuple-out b = case pair b of
+  Err e -> Err e
+  Ok (d, _) -> Ok d
+
+data Carry = {
+  buf: Bytes,
+  n: I64,
+}
+
+-- | A record carried down a recursion of `k` steps; at step 1 its Bytes is replaced by one
+-- twice as big with the first copied in, as inflate's decode loop grows its output.
+#[diverges]
+carry: Carry -> I64 -> Carry
+carry c k =
+  if le-i64 k 0 then c
+  else if eq-i64 k 1 then
+    let d = c.buf in
+    let g = bytes-new (bytes-len d + bytes-len d) in
+    let _ = (if bytes-len d <= bytes-len g then bytes-copy-range g d 0 0 (bytes-len d) else ()) in
+    carry (Carry { buf = g, n = c.n }) (wrapping-sub-i64 k 1)
+  else carry (Carry { buf = c.buf, n = wrapping-add-i64 c.n 1 }) (wrapping-sub-i64 k 1)
+
+-- | The same with no replacement.
+#[diverges]
+carry-same: Carry -> I64 -> Carry
+carry-same c k =
+  if le-i64 k 0 then c
+  else carry-same (Carry { buf = c.buf, n = wrapping-add-i64 c.n 1 }) (wrapping-sub-i64 k 1)
+
+data Step2 = Grow2 I64 | Done2 I64
+
+-- | Whether `out` is full at `op`, reading it as inflate's `codes` reads its output.
+look: Bytes -> I64 -> Step2
+look out op = if ge-i64 op (bytes-len-i64 out) then Grow2 op else Done2 op
+
+-- | inflate's run-codes shape: a case on a call given the buffer; on Grow2, a bigger copy and
+-- recurse.
+#[diverges]
+run-look: Carry -> I64 -> Carry
+run-look c op =
+  case look c.buf op of
+    Done2 o -> Carry { buf = c.buf, n = o }
+    Grow2 o ->
+      let d = c.buf in
+      let g = bytes-new (bytes-len d + bytes-len d) in
+      let _ = (if bytes-len d <= bytes-len g then bytes-copy-range g d 0 0 (bytes-len d) else ()) in
+      run-look (Carry { buf = g, n = o }) o
+
+-- | The same with the call bound before the case.
+#[diverges]
+run-look-bound: Carry -> I64 -> Carry
+run-look-bound c op =
+  let r = look c.buf op in
+  case r of
+    Done2 o -> Carry { buf = c.buf, n = o }
+    Grow2 o ->
+      let d = c.buf in
+      let g = bytes-new (bytes-len d + bytes-len d) in
+      let _ = (if bytes-len d <= bytes-len g then bytes-copy-range g d 0 0 (bytes-len d) else ()) in
+      run-look-bound (Carry { buf = g, n = o }) o
+
+once: String -> Bytes -> I64
+once mode b =
+  let n = bytes-len-i64 b in
+  if mode == "inflate" then (case inflate-raw b of
+    Ok o -> bytes-len-i64 o
+    Err _ -> 0)
+  else if mode == "record" then (case held b of
+    Ok h -> bytes-len-i64 h.data
+    Err _ -> 0)
+  else if mode == "record-copy" then (case held-copy b of
+    Ok o -> bytes-len-i64 o
+    Err _ -> 0)
+  else if mode == "inflate-hint" then (case inflate-at b 0 (bytes-new 0) 5345280 no-limit of
+    Ok r -> bytes-len-i64 r.bytes
+    Err _ -> 0)
+  else if mode == "hint-1m" then (case inflate-at b 0 (bytes-new 0) 1048576 no-limit of
+    Ok r -> bytes-len-i64 r.bytes
+    Err _ -> 0)
+  else if mode == "hint-4m" then (case inflate-at b 0 (bytes-new 0) 4194304 no-limit of
+    Ok r -> bytes-len-i64 r.bytes
+    Err _ -> 0)
+  else if mode == "run-look" then bytes-len-i64 (run-look (Carry { buf = bytes-new (bytes-len b), n = 0 }) (bytes-len-i64 b)).buf
+  else if mode == "run-look-bound" then bytes-len-i64 (run-look-bound (Carry { buf = bytes-new (bytes-len b), n = 0 }) (bytes-len-i64 b)).buf
+  else if mode == "carry" then bytes-len-i64 (carry (Carry { buf = bytes-new (bytes-len b), n = 0 }) 100).buf
+  else if mode == "carry-same" then bytes-len-i64 (carry-same (Carry { buf = bytes-new (bytes-len b), n = 0 }) 100).buf
+  else if mode == "field-out" then (case field-out b of
+    Ok o -> bytes-len-i64 o
+    Err _ -> 0)
+  else if mode == "tuple-out" then (case tuple-out b of
+    Ok o -> bytes-len-i64 o
+    Err _ -> 0)
+  else if mode == "alloc" then
+    let o = bytes-new (bytes-len b) in
+    let _ = bytes-copy-range o b 0 0 (bytes-len b) in
+    bytes-len-i64 o
+  else
+    let h = bytes-new (bytes-len b) in
+    let g = bytes-new (bytes-len b + bytes-len b) in
+    let _ = bytes-copy-range g h 0 0 (bytes-len h) in
+    bytes-len-i64 g
+
+#[diverges]
+rounds: String -> Bytes -> I64 -> I64 -> I64
+rounds mode b k acc = if le-i64 k 0 then acc else rounds mode b (wrapping-sub-i64 k 1) (wrapping-add-i64 acc (once mode b))
+
+main: [IO] Int
+main = do
+  args <- process-args
+  case args of
+    Ok (Cons mode (Cons path Nil)) -> do
+      got <- slurp path
+      case got of
+        Some b -> do
+          _ <- say (string-from-i64 (rounds mode b 20 0))
+          0
+        None -> 2
+    _ -> 64

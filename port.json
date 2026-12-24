@@ -1,0 +1,70 @@
+{
+ "port": "cinch-compression",
+ "ship": [
+  "port.json",
+  "upstream.json",
+  "steps",
+  "deflate",
+  "triage",
+  "routes/crates/Cargo.toml",
+  "routes/crates/Cargo.lock"
+ ],
+ "sources": {
+  "cinch-bindings": {
+   "ship": [
+    "project/route"
+   ]
+  }
+ },
+ "results": [
+  "triage/results/",
+  "conformance/"
+ ],
+ "steps": {
+  "fetch": {
+   "help": "writes PORT_SRC and the cargo home: the Silesia corpus, zlib and libdeflate at their pins (upstream.json), and the crates routes/crates/Cargo.lock names, running none of them",
+   "sandbox": "fetch",
+   "script": "steps/fetch.sh"
+  },
+  "entry": {
+   "help": "reads only: build a program given after -- with Stage 3 and both routes, and run it with the rest of the arguments",
+   "sandbox": "build",
+   "script": "steps/entry.sh"
+  },
+  "conformance": {
+   "help": "writes conformance/deflate/result.json: deflate/cli judged by zlib through Python (deflate/conformance.py)",
+   "sandbox": "build",
+   "script": "steps/conformance.sh",
+   "bring_back": [
+    {
+     "from": "result.json",
+     "to": "conformance/deflate/result.json",
+     "as": "file"
+    }
+   ]
+  },
+  "zstd-reduce": {
+   "help": "reads only: reduce a Silesia file (argument 1) to the smallest input whose standard-library Zstandard frame at a level (argument 2) libzstd refuses",
+   "sandbox": "build",
+   "script": "steps/zstd-reduce.sh"
+  },
+  "triage": {
+   "help": "writes triage/results/: the standard library's codecs timed against the Rust crates and Python on Silesia files (arguments; default dickens xml x-ray ooffice)",
+   "sandbox": "build",
+   "script": "steps/triage.sh",
+   "timing": true,
+   "bring_back": [
+    {
+     "from": "record.json",
+     "to": "triage/results/",
+     "as": "record"
+    }
+   ]
+  },
+  "repro": {
+   "help": "reads only: build the standard-library fault reproductions with a cinch binary (argument 2, default ours) as upstream's README builds a program, and shrink fault $1 (zstd or zlib)",
+   "sandbox": "build",
+   "script": "steps/repro.sh"
+  }
+ }
+}

@@ -1,14 +1,76 @@
 {
  "upstreams": {
+  "libdeflate": {
+   "repo": "https://github.com/ebiggers/libdeflate.git",
+   "tag": "v1.27",
+   "commit": "d168ceba9e89e6db03f463dfb0b05e1cf5dd2cf3",
+   "licence": "MIT",
+   "licence_file": "COPYING",
+   "roles": [
+    "ported-from",
+    "conformance-suite"
+   ],
+   "stable": "^v(\\d+)\\.(\\d+)$",
+   "note": "The implementation deflate/inflate follows: a whole-buffer decompressor, as ours is (a Parquet page, an HTTP body), and the fastest one, whose techniques (packed decode-table entries, a word-at-a-time bit-buffer refill, word-wise match copies, a fast loop with a careful tail) are the ones we use. zlib-rs is the competitor rather than the model: it is zlib's resumable state machine, shaped by streaming, which a whole-buffer API does not need. zlib stays the authority on what a stream means and how a fault is named.",
+   "modules": {
+    "deflate/inflate.cinch": [
+     "lib/deflate_decompress.c",
+     "lib/decompress_template.h"
+    ],
+    "deflate/zlib.cinch": [
+     "lib/zlib_decompress.c"
+    ],
+    "deflate/gzip.cinch": [
+     "lib/gzip_decompress.c"
+    ],
+    "deflate/check.cinch": [
+     "lib/crc32.c",
+     "lib/crc32_tables.h",
+     "lib/adler32.c"
+    ]
+   },
+   "reads": {
+    "programs/test_invalid_streams.c": "deflate/conformance.py, pending: its vectors become cases",
+    "programs/test_incomplete_codes.c": "deflate/conformance.py, pending: its vectors become cases",
+    "programs/test_trailing_bytes.c": "deflate/conformance.py, pending: its cases become cases here"
+   }
+  },
+  "zlib": {
+   "repo": "https://github.com/madler/zlib.git",
+   "tag": "v1.4",
+   "commit": "99623ef7097352da7993ba614161fd6a311e046e",
+   "licence": "Zlib",
+   "licence_file": "LICENSE",
+   "roles": [
+    "conformance-suite",
+    "reference"
+   ],
+   "stable": "^v(\\d+)\\.(\\d+)(?:\\.(\\d+))?(?:\\.(\\d+))?$",
+   "note": "The newest stable release. Its test/infcover.c holds inflate's coverage vectors, each with the message zlib gives; the conformance run reads them in place. Its error messages, and which input it calls which fault, are the ones deflate/inflate and the framings give (inflate.c, inftrees.c), so a change there to what zlib accepts or refuses is a change here. Python's zlib, the competitor, links the system's zlib.",
+   "reads": {
+    "test/infcover.c": "deflate/conformance.py, through infra/run.py --conformance"
+   },
+   "modules": {
+    "deflate/inflate.cinch": [
+     "inflate.c",
+     "inftrees.c"
+    ],
+    "deflate/zlib.cinch": [
+     "inflate.c"
+    ],
+    "deflate/gzip.cinch": [
+     "inflate.c"
+    ]
+   }
+  },
   "silesia": {
-   "repo": null,
    "url": "https://sun.aei.polsl.pl/~sdeor/corpus/silesia.zip",
-   "tag": null,
-   "commit": null,
    "sha256": "0626e25f45c0ffb5dc801f13b7c82a3b75743ba07e3a71835a41e3d9f63c77af",
    "licence": "none stated",
    "licence_file": null,
-   "roles": ["corpus"],
+   "roles": [
+    "bench-data"
+   ],
    "note": "Sebastian Deorowicz's Silesia compression corpus (2003), twelve files of mixed origin, some of them copyrighted works; the corpus states no licence. It is the standard corpus of compression benchmarks, read on the VM and never copied into this repository or published. Pinned by the zip's SHA-256, not by a commit.",
    "reads": {
     "files/": "triage/make.py, triage/triage.cinch and the benches, through infra/run.py"

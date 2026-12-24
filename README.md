@@ -1,0 +1,115 @@
+# cinch-compression
+
+Compression codecs for Cinch, written in Cinch and judged against the Rust crates and Python
+packages a program would otherwise call: DEFLATE (with the zlib and gzip framings) first, then
+LZ4, Snappy, Zstandard and bzip2, a directory each. **Status: DEFLATE decompression in
+conformance; nothing here is a release.**
+
+## What works
+
+| Codec | Decompress | Compress | Directory |
+| --- | --- | --- | --- |
+| DEFLATE, zlib, gzip | written, in conformance | not started | deflate/ |
+| LZ4, Snappy, Zstandard, bzip2 | the standard library's, measured in the triage | the same | planned |
+
+## Why this port exists, and the triage
+
+Cinch's standard library already has every one of these codecs. The triage (triage/) timed each
+against its Rust crate and Python package on four files of the Silesia corpus, both directions:
+none is within reach of its competitors, and the standard library's zlib and gzip decoders walk
+lists, about 35 times slower than its own raw DEFLATE decoder, which is where Parquet's 374x on
+gzip pages comes from. One library's Zstandard frames at level 3 fail libzstd's check
+(being reduced, triage/zstd_reduce.py).
+
+## Tracking upstream
+
+The codecs are where the Cinch Ports practise keeping up with upstream: a port must never lose
+ground on speed, fixes or improvements once it has them. Five rules, each with the file that
+holds it:
+
+- u1. **Follow a named implementation, not only the specification.** Each module names the
+  implementation whose code and techniques it follows, pinned in `upstream.json` with the role
+  `ported-from`, and each function names the upstream function it follows, so a change upstream
+  lands on a named function here. DEFLATE decompression follows libdeflate (the fastest
+  whole-buffer decompressor, the shape our API has); zlib is the authority on what a stream
+  means and how each fault is named (`conformance-suite`, `reference`); zlib-rs and Python's
+  zlib are the competitors.
+- u2. **Every upstream commit touching a mapped path gets a disposition** in
+  `upstream-ledger.json`: `adopted` (with our commit), `not-applicable` (with why) or `pending`
+  (with what it waits for). The same ledger holds, under `at_pin`, what the followed
+  implementation already has that we do not yet (a technique, a test), so a gap at the pin is
+  as visible as a new commit. watch.py lists mapped commits with no entry; the measure is
+  "nothing pending past N days", counted from `recorded`.
+- u3. **Each entry is classed** `security`, `correctness`, `speed`, `feature` or
+  `maintenance`, and work is taken in that order, so a security or correctness fix never waits
+  behind a feature.
+- u4. **Speed is judged against each competitor's newest stable release**, not against our pin:
+  `routes/crates/Cargo.lock` and the Python packages are moved to the newest stable on every
+  bench, the record names each version, and an upstream speed-up shows as our ratio slipping.
+- u5. **Tests upstream adds become conformance cases here**, named by their source: the
+  conformance run reads zlib's test/infcover.c in place at the pin, so moving the pin brings
+  any vector zlib adds; libdeflate's test programs are next (pending in the ledger).
+
+### The ledger's format
+
+`upstream-ledger.json` holds one object, `upstreams`, an entry per upstream in upstream.json
+that a module follows or a suite comes from:
+
+| Key | What it says |
+| --- | --- |
+| `since` | the commit the ledger starts from: the first pin, so every commit after it is accounted for |
+| `commits` | one entry per upstream commit touching a mapped path, oldest first |
+| `at_pin` | what the pinned implementation has that we have not taken yet, or will not |
+
+Each entry:
+
+| Key | What it says |
+| --- | --- |
+| `commit`, `subject`, `date` | the upstream commit (in `commits`); `id`, a short name (in `at_pin`) |
+| `what` | in `at_pin`: the technique or test, in a sentence, with the upstream function |
+| `paths` | the upstream paths it touches |
+| `ours` | our file and functions it lands on |
+| `class` | `security`, `correctness`, `speed`, `feature` or `maintenance` |
+| `disposition` | `adopted`, `not-applicable` or `pending` |
+| `ours_commit` | for `adopted`: our commit that took it |
+| `why` | for `not-applicable`, why; for `pending`, what it waits for |
+| `recorded`, `decided` | when it entered the ledger, and when its disposition stopped being `pending` |
+
+## Conformance
+
+`python3 infra/run.py --conformance` builds deflate/cli and judges it by zlib, through Python's
+zlib module, in six sections (deflate/conformance.py says each in full): zlib's infcover
+vectors; every block type, level and strategy in all three framings on corpus slices; every
+prefix of small streams; every byte of small streams changed; the output cap, a 64 MiB bomb
+included; preset dictionaries; whole files of 10 to 41 MB, past the standard library's stack
+ceiling. A refusal must carry zlib's own message for the same fault.
+
+## Working here
+
+Cinch runs only on the private-runner VMs, through the Cinch Ports kit (cinch-ports, beside this
+checkout) and a runner (`CINCH_PORTS_RUNNER`, private-runner's `infra/portrunner.py`):
+
+```bash
+python3 ../cinch-ports/run.py --list                       # the steps, and what each writes
+python3 ../cinch-ports/run.py fetch                        # corpus, zlib, libdeflate, crates
+python3 ../cinch-ports/run.py conformance                  # deflate judged by zlib
+python3 ../cinch-ports/run.py entry -- deflate/probe.cinch FILE
+python3 ../cinch-ports/run.py triage --target girdwood     # timing: chatg, in a window
+```
+
+`port.json` names the steps; each is a script in `steps/`. cinch-bindings' `project/route`
+ships with the tree as a source, so the `crates` and `pypi` routes build. Timing steps run only
+on chatg inside a window the hub opens; everything else runs on either VM.
+
+## Layout
+
+- `deflate/`: inflate, the zlib and gzip framings, CRC-32 and Adler-32, the conformance driver.
+- `triage/`: the standard library's codecs against the competitors, the zstd reducer, records.
+- `routes/crates/`: the competitor crates the `crates` route calls, pinned in Cargo.lock.
+- `steps/`, `port.json`: the kit's steps for this repository.
+- `conformance/PART/result.json`: each part's newest conformance counts, brought back by its step.
+- `upstream.json`, `upstream-ledger.json`: the pins, and every upstream change's disposition.
+
+## Licence
+
+Apache-2.0 (LICENSE). What is whose: NOTICE.

@@ -1,0 +1,70 @@
+-- Upstream (upstream.json): ebiggers/libdeflate v1.27 at d168ceba9, lib/zlib_decompress.c; madler/zlib v1.4 at 99623ef70, inflate.c (its fault messages).
+-- | The zlib framing (RFC 1950) on deflate/inflate: a two-byte header naming the method and
+-- window, an optional preset dictionary named by its Adler-32, the DEFLATE stream, and the
+-- Adler-32 of the output, big-endian. Refusals carry zlib's own messages.
+
+import data/bytes
+import data/core
+import data/result
+import deflate/check
+import deflate/inflate
+
+export zlib-decompress, zlib-decompress-limit, zlib-decompress-dict
+
+-- | Shifts of an I64 by an I64 count (0 to 63); the machine's take a U32 count.
+shl: I64 -> I64 -> I64
+shl x n = wrapping-shl-i64 x (wrapping-i64-to-u32 n)
+
+shr: I64 -> I64 -> I64
+shr x n = wrapping-shr-i64 x (wrapping-i64-to-u32 n)
+
+byte-at: Bytes -> I64 -> I64
+byte-at b i = if 0 <= i && i < bytes-len-i64 b then u8-to-i64 (bytes-get-u8-at b i) else 0
+
+-- | Four bytes from `i`, most significant first.
+be32: Bytes -> I64 -> I64
+be32 b i =
+  bit-or-i64 (bit-or-i64 (shl (byte-at b i) 24) (shl (byte-at b (wrapping-add-i64 i 1)) 16))
+    (bit-or-i64 (shl (byte-at b (wrapping-add-i64 i 2)) 8) (byte-at b (wrapping-add-i64 i 3)))
+
+-- | `x` modulo 31, for `x` below 2^16: 256 is 8 modulo 31 and 32 is 1.
+mod31: I64 -> I64
+mod31 x =
+  let f0 = wrapping-add-i64 (wrapping-mul-i64 (shr x 8) 8) (bit-and-i64 x 255) in
+  let f1 = wrapping-add-i64 (shr f0 5) (bit-and-i64 f0 31) in
+  let f2 = wrapping-add-i64 (shr f1 5) (bit-and-i64 f1 31) in
+  if ge-i64 f2 31 then wrapping-sub-i64 f2 31 else f2
+
+-- | A whole zlib stream.
+zlib-decompress: Bytes -> Result InflateError Bytes
+zlib-decompress src = zlib-decompress-dict (bytes-new 0) no-limit src
+
+-- | A whole zlib stream, refused past `limit` bytes of output.
+zlib-decompress-limit: I64 -> Bytes -> Result InflateError Bytes
+zlib-decompress-limit limit src = zlib-decompress-dict (bytes-new 0) limit src
+
+-- | A whole zlib stream with the preset dictionary `dict` (used only when the stream names
+-- one, and then it must be the one the stream names), refused past `limit` bytes of output.
+zlib-decompress-dict: Bytes -> I64 -> Bytes -> Result InflateError Bytes
+zlib-decompress-dict dict limit src =
+  let n = bytes-len-i64 src in
+  let cmf = byte-at src 0 in
+  let flg = byte-at src 1 in
+  if lt-i64 n 2 then Err InflateTruncated
+  else if ne-i64 (mod31 (bit-or-i64 (shl cmf 8) flg)) 0 then Err (InflateCorrupt "incorrect header check")
+  else if ne-i64 (bit-and-i64 cmf 15) 8 then Err (InflateCorrupt "unknown compression method")
+  else if gt-i64 (shr cmf 4) 7 then Err (InflateCorrupt "invalid window size")
+  else
+    let fdict = ne-i64 (bit-and-i64 flg 32) 0 in
+    if fdict && lt-i64 n 6 then Err InflateTruncated
+    else if fdict && eq-i64 (bytes-len-i64 dict) 0 then Err InflateNeedDictionary
+    else if fdict && ne-i64 (be32 src 2) (adler32-update 1 dict 0 (bytes-len-i64 dict)) then Err (InflateCorrupt "incorrect data check")
+    else
+      let at = if fdict then 6 else 2 in
+      let window = if fdict then dict else bytes-new 0 in
+      case inflate-at src at window 0 limit of
+        Err e -> Err e
+        Ok r ->
+          if gt-i64 (wrapping-add-i64 r.end 4) n then Err InflateTruncated
+          else if ne-i64 (be32 src r.end) (adler32-update 1 r.bytes 0 (bytes-len-i64 r.bytes)) then Err (InflateCorrupt "incorrect data check")
+          else Ok r.bytes
