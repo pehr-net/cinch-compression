@@ -1,8 +1,0 @@
-import data/bytes
-import data/core
-import data/result hiding (from, map)
-import deflate/pr/gz4 as g
-main: Int
-main = case g/gzip-decompress (new 16) of
-  Ok _ -> 1
-  Err _ -> 0

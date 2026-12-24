@@ -90,10 +90,13 @@ members crc src at limit total acc =
     Ok start ->
       let n = len-i64 src in
       let isize = le32 src (wrapping-sub-i64 n 4) in
+      -- Named, not passed as an expression: `inflate-at`'s result type mentions its limit, and
+      -- Cinch refuses a computed argument there (cinch-patch-series friction 110).
+      let room = wrapping-sub-i64 limit total in
       let hint = (case acc of
         Nil -> isize
         _ -> 0) in
-      case inflate-at src start (new 0) hint (wrapping-sub-i64 limit total) of
+      case inflate-at src start (new 0) hint room of
         Err e -> Err e
         Ok (b, end) ->
           let size = len-i64 b in
