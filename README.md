@@ -13,7 +13,7 @@ is a release.** The table says how far each codec is.
 | Zstandard | passes conformance (29,442 cases); not yet timed | the standard library's | zstd/ |
 | LZ4, block and frame | the standard library's, measured in the triage | the same | lz4/, planned |
 | Snappy, block and framed | the standard library's, measured in the triage | the same | snappy/, planned |
-| bzip2 | written, not yet compiled; until then the standard library's | not started | bzip2/ |
+| bzip2 | passes conformance (7,890 cases); not yet timed | not started | bzip2/ |
 
 ### Shared code
 
