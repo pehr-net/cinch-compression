@@ -1,0 +1,18 @@
+-- | False terminates: deflate/inflate.cinch's `run-codes` refusing only an output that shrank
+-- (`bn < on`), so one that stayed the same size recurses with the same measure.
+import data/bytes
+import data/core
+
+bigger: Bytes -> Bytes
+bigger b = if len-i64 b < 8 then new 16 else b
+
+#[decreases(9223372036854775807 - on)]
+run-codes: (out: Bytes) -> (on: I64) -> I64
+run-codes out on =
+  let b = bigger out in
+  let bn = len-i64 b in
+  if bn < on then on
+  else run-codes b bn
+
+main: [IO] Int
+main = if eq-i64 (run-codes (new 4) 4) 16 then 0 else 1

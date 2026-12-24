@@ -1,0 +1,43 @@
+-- | Shifts and byte access for the codecs here, on I64 counts and positions: a read past a
+-- buffer's end gives 0, and a write past it does nothing.
+
+import data/bytes (get-u8-at, len-i64, load-le32-at, set-u8-at)
+import data/machine (bit-and-i64, bit-or-i64)
+import data/nat (from-i64)
+
+export shl, shr, to-nat, byte-at, byte-put, le16, le32
+
+-- | Shifts of an I64 by an I64 count (0 to 63); the machine's take a U32 count.
+shl: I64 -> I64 -> I64
+shl x n = wrapping-shl-i64 x (wrapping-i64-to-u32 n)
+
+shr: I64 -> I64 -> I64
+shr x n = wrapping-shr-i64 x (wrapping-i64-to-u32 n)
+
+-- | `x` as a Nat, 0 when negative: a size computed in I64.
+to-nat: I64 -> Nat
+to-nat x = if 0 <= x then from-i64 x else 0
+
+-- | Byte `i` of `b` as an I64, 0 past its end.
+byte-at: Bytes -> I64 -> I64
+byte-at b i = if 0 <= i && i < len-i64 b then u8-to-i64 (get-u8-at b i) else 0
+
+-- | `v`'s low byte to byte `i` of `b`; nothing past its end.
+byte-put: Bytes -> I64 -> I64 -> Unit
+byte-put b i v = if 0 <= i && i < len-i64 b then set-u8-at b i (wrapping-i64-to-u8 v) else ()
+
+-- | Four and two bytes from `i`, least significant first; bytes past the end read 0.
+le32: Bytes -> I64 -> I64
+le32 b i =
+  let n = len-i64 b in
+  if 0 <= i && 4 <= n && from-i64 i <= from-i64 n - 4 then u32-to-i64 (load-le32-at b i)
+  else bit-or-i64 (le16-bytes b i) (shl (le16-bytes b (wrapping-add-i64 i 2)) 16)
+
+le16: Bytes -> I64 -> I64
+le16 b i =
+  let n = len-i64 b in
+  if 0 <= i && 4 <= n && from-i64 i <= from-i64 n - 4 then bit-and-i64 (u32-to-i64 (load-le32-at b i)) 65535
+  else le16-bytes b i
+
+le16-bytes: Bytes -> I64 -> I64
+le16-bytes b i = bit-or-i64 (byte-at b i) (shl (byte-at b (wrapping-add-i64 i 1)) 8)

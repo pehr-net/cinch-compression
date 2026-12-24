@@ -1,0 +1,17 @@
+-- | False bounds: common/match.cinch's `copy-words` without its test on the write's end, so a
+-- match writes past the output.
+import data/bytes (len, load-le64-at, new, store-le64-at)
+
+#[decreases(n)]
+copy-words: (ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (d: I64) -> (s: I64) -> (n: I64) -> Unit
+copy-words out ol olim d s n =
+  if 0 < n then
+    if 0 <= s && s <= olim && 0 <= d then
+      let w = load-le64-at out s in
+      let _ = store-le64-at out d w in
+      copy-words out ol olim (wrapping-add-i64 d 8) (wrapping-add-i64 s 8) (wrapping-sub-i64 n 8)
+    else ()
+  else ()
+
+main: [IO] Int
+main = let _ = copy-words (new 24) 8 8 8 0 8 in 0

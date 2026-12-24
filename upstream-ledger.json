@@ -161,6 +161,88 @@
      "decided": "2026-12-24"
     }
    ]
+  },
+  "lz4_flex": {
+   "since": "bce9eb0b5eb409838d2b0ed85d09de1ad11e4f7c",
+   "commits": [],
+   "at_pin": [
+    {
+     "id": "lz4_flex-RUSTSEC-2026-0041",
+     "what": "CVE-2026-32829: match offsets were not validated (0.11.5 and before, 0.12.0), so a block could return bytes left in the output buffer; the pin has the fix.",
+     "paths": [
+      "src/block/decompress_safe.rs",
+      "src/block/decompress.rs"
+     ],
+     "ours": [
+      "lz4/block.cinch: sequences"
+     ],
+     "class": "security",
+     "disposition": "not-applicable",
+     "why": "The fault never was in ours: an offset of 0 and one before the output or the dictionary are refused, and a new buffer is zeroed. Conformance sections s1, s4, s5 and s7 hold the cases.",
+     "recorded": "2026-12-24",
+     "decided": "2026-12-24"
+    },
+    {
+     "id": "lz4_flex-compress",
+     "what": "Block and frame compression (the hash-table compressor, FrameEncoder).",
+     "paths": [
+      "src/block/compress.rs",
+      "src/frame/compress.rs"
+     ],
+     "ours": [],
+     "class": "feature",
+     "disposition": "pending",
+     "why": "Next, after the decoder passes conformance.",
+     "recorded": "2026-12-24"
+    },
+    {
+     "id": "lz4_flex-streaming-frames",
+     "what": "FrameDecoder reads any io::Read a block at a time.",
+     "paths": [
+      "src/frame/decompress.rs"
+     ],
+     "ours": [
+      "lz4/frame.cinch: frames"
+     ],
+     "class": "feature",
+     "disposition": "pending",
+     "why": "Waits for a caller: Parquet and Arrow IPC hold whole buffers.",
+     "recorded": "2026-12-24"
+    }
+   ]
+  },
+  "lz4": {
+   "since": "aa4647fad575d01a874aaaadcdbe8e6a40e072f5",
+   "commits": [],
+   "at_pin": [
+    {
+     "id": "lz4-hc",
+     "what": "The HC compressors, levels 3 to 12 (lib/lz4hc.c).",
+     "paths": [
+      "lib/lz4hc.c"
+     ],
+     "ours": [],
+     "class": "feature",
+     "disposition": "pending",
+     "why": "After the fast compressor.",
+     "recorded": "2026-12-24"
+    },
+    {
+     "id": "lz4-block-codes",
+     "what": "LZ4_decompress_safe tells a full output (-2) and a match before the start (-3) from any other fault.",
+     "paths": [
+      "lib/lz4.c"
+     ],
+     "ours": [
+      "lz4/block.cinch: Lz4BlockError"
+     ],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "why": "lz4_flex's five faults, which ours are, already tell both apart.",
+     "recorded": "2026-12-24",
+     "decided": "2026-12-24"
+    }
+   ]
   }
  }
 }
