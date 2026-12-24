@@ -6,7 +6,7 @@ import data/core
 
 -- | The bits left after the next block: what the decoder's reader reports.
 after-block: Bytes -> I64 -> I64
-after-block b left = if 0 < bytes-len-i64 b then wrapping-sub-i64 left 3 else left
+after-block b left = if 0 < len-i64 b then wrapping-sub-i64 left 3 else left
 
 #[decreases(left)]
 blocks: Bytes -> I64 -> I64
@@ -17,4 +17,4 @@ blocks b left =
   else blocks b left2
 
 main: [IO] Int
-main = if eq-i64 (blocks (bytes-new 16) 9) (-1) then 0 else 1
+main = if eq-i64 (blocks (new 16) 9) (-1) then 0 else 1

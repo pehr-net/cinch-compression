@@ -5,7 +5,7 @@ import data/core
 
 -- | Where the next member starts: past the zero padding after this one.
 next-member: Bytes -> I64 -> I64
-next-member b at = if 0 <= at && at < bytes-len-i64 b then wrapping-add-i64 at 20 else at
+next-member b at = if 0 <= at && at < len-i64 b then wrapping-add-i64 at 20 else at
 
 #[decreases(n - at)]
 members: Bytes -> I64 -> I64 -> I64
@@ -15,4 +15,4 @@ members b n at =
   else members b n next
 
 main: [IO] Int
-main = if eq-i64 (members (bytes-new 64) 64 0) 80 then 0 else 1
+main = if eq-i64 (members (new 64) 64 0) 80 then 0 else 1

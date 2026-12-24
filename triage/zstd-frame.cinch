@@ -2,16 +2,16 @@
 --
 --   zstd-frame LEVEL IN OUT
 --
--- Compresses IN with text/zstd's `zstd-compress-level` at LEVEL (1 to 9), writes the frame to
+-- Compresses IN with text/zstd's `compress-level` at LEVEL (1 to 9), writes the frame to
 -- OUT, and prints `self ok` or `self fail`: whether text/zstd's own decoder gives IN back.
 --
 -- Exit status: 0 written; 2 IN unreadable or OUT unwritable; 64 a bad command line.
 
 import data/bytes
 import data/core
-import data/list
+import data/list hiding (concat)
 import data/option
-import data/path (path-from-string)
+import data/path (from-string)
 import data/result
 import data/string
 import effect/fs
@@ -21,7 +21,7 @@ import triage/load
 
 -- | A line on standard output.
 say: String -> [IO] Unit
-say s = ioWrite (string-to-bytes (string-concat s "\n"))
+say s = ioWrite (to-bytes (concat s "\n"))
 
 level-of: String -> Option Nat
 level-of s =
@@ -32,7 +32,7 @@ level-of s =
 
 main: [IO] Int
 main = do
-  words <- process-args
+  words <- args
   case words of
     Ok ws -> case ws of
       Cons l (Cons inp (Cons outp Nil)) -> case level-of l of
@@ -42,10 +42,10 @@ main = do
           case got of
             None -> 2
             Some raw -> do
-              let frame = zstd-compress-level lv raw
-              wrote <- fs-write (path-from-string outp) frame
-              let back = (case zstd-decompress frame of
-                Ok b -> bytes-content-eq b raw
+              let frame = compress-level lv raw
+              wrote <- write (from-string outp) frame
+              let back = (case decompress frame of
+                Ok b -> content-eq b raw
                 Err _ -> False)
               _ <- say (if back then "self ok" else "self fail")
               case wrote of

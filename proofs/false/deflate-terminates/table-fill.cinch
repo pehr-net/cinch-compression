@@ -7,9 +7,9 @@ import data/core
 fill: Bytes -> I64 -> I64 -> I64 -> I64 -> Unit
 fill t i step stop v =
   if i < stop && step <= 2147483648 && stop <= 2147483648 then
-    let _ = (if 0 <= i && i < bytes-len-i64 t then bytes-set-u8-at t i (wrapping-i64-to-u8 v) else ()) in
+    let _ = (if 0 <= i && i < len-i64 t then set-u8-at t i (wrapping-i64-to-u8 v) else ()) in
     fill t (wrapping-add-i64 i step) step stop v
   else ()
 
 main: [IO] Int
-main = let _ = fill (bytes-new 16) 0 2 16 9 in 0
+main = let _ = fill (new 16) 0 2 16 9 in 0

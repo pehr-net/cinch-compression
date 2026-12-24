@@ -3,11 +3,11 @@
 --
 --   repro-zstd IN OUT      then: zstd -t OUT
 --
--- Writes `zstd-compress-level 3` of IN to OUT. Exit 2 when IN cannot be read or OUT written.
+-- Writes text/zstd's `compress-level 3` of IN to OUT. Exit 2 when IN cannot be read or OUT written.
 
 import data/core
 import data/list
-import data/path (path-from-string)
+import data/path (from-string)
 import data/result
 import effect/fs
 import effect/process
@@ -15,13 +15,13 @@ import text/zstd
 
 main: [IO] Int
 main = do
-  args <- process-args
-  case args of
+  argv <- args
+  case argv of
     Ok (Cons inp (Cons outp Nil)) -> do
-      got <- fs-read (path-from-string inp)
+      got <- read (from-string inp)
       case got of
         Ok raw -> do
-          wrote <- fs-write (path-from-string outp) (zstd-compress-level 3 raw)
+          wrote <- write (from-string outp) (compress-level 3 raw)
           case wrote of
             Ok _ -> 0
             Err _ -> 2

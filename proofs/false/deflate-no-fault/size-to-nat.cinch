@@ -2,9 +2,10 @@
 -- its `0 <= x` test, so a negative size reaches `nat-from-i64`.
 import data/bytes
 import data/core
+import data/nat
 
 to-nat: I64 -> Nat
-to-nat x = nat-from-i64 x
+to-nat x = from-i64 x
 
 main: [IO] Int
-main = if bytes-len (bytes-new (to-nat 4)) == 4 then 0 else 1
+main = if len (new (to-nat 4)) == 4 then 0 else 1

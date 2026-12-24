@@ -3,13 +3,13 @@
 import data/bytes
 import data/core
 
-#[decreases(bytes-len-i64 b - i)]
+#[decreases(len-i64 b - i)]
 crc-words: Bytes -> I64 -> I64 -> I64 -> I64
 crc-words b i stop c =
-  if le-i64 i stop && 0 <= i && i < bytes-len-i64 b then
-    let w = wrapping-u64-to-i64 (bytes-load-le64-at b i) in
+  if le-i64 i stop && 0 <= i && i < len-i64 b then
+    let w = wrapping-u64-to-i64 (load-le64-at b i) in
     crc-words b (wrapping-add-i64 i 8) stop (bit-xor-i64 c w)
   else c
 
 main: [IO] Int
-main = if eq-i64 (crc-words (bytes-new 16) 0 8 0) 0 then 0 else 1
+main = if eq-i64 (crc-words (new 16) 0 8 0) 0 then 0 else 1

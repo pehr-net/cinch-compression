@@ -5,9 +5,9 @@ import data/core
 
 w-get: Bytes -> I64 -> I64
 w-get t i =
-  let n = bytes-len-i64 t in
+  let n = len-i64 t in
   let j = wrapping-shl-i64 i 3 in
-  if 0 <= j && j <= wrapping-sub-i64 n 7 then wrapping-u64-to-i64 (bytes-load-le64-at t j) else 0
+  if 0 <= j && j <= wrapping-sub-i64 n 7 then wrapping-u64-to-i64 (load-le64-at t j) else 0
 
 main: [IO] Int
-main = if eq-i64 (w-get (bytes-new 16) 1) 0 then 0 else 1
+main = if eq-i64 (w-get (new 16) 1) 0 then 0 else 1

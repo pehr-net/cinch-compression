@@ -15,10 +15,10 @@
 
 import data/bytes
 import data/core
-import data/list
+import data/list hiding (concat)
 import data/option
 import data/result
-import data/string
+import data/string hiding (get-u8-at)
 import deflate/check
 import deflate/gzip
 import deflate/inflate
@@ -29,10 +29,10 @@ import effect/fs
 
 -- | A line on standard output.
 say: String -> [IO] Unit
-say s = ioWrite (string-to-bytes (string-concat s "\n"))
+say s = ioWrite (to-bytes (concat s "\n"))
 
 line: List String -> [IO] Unit
-line ws = say (foldr string-concat "" ws)
+line ws = say (foldr concat "" ws)
 
 cap: I64
 cap = 65536
@@ -51,7 +51,7 @@ decoder mode dict =
   else None
 
 byte-at: Bytes -> I64 -> I64
-byte-at b i = if 0 <= i && i < bytes-len-i64 b then u8-to-i64 (bytes-get-u8-at b i) else 256
+byte-at b i = if 0 <= i && i < len-i64 b then u8-to-i64 (get-u8-at b i) else 256
 
 auto: Bytes -> Result InflateError Bytes
 auto s =
@@ -61,16 +61,16 @@ auto s =
 -- | The whole of the file at `path` (empty files included), or None.
 read-all: String -> [IO] Option Bytes
 read-all path = do
-  got <- fs-read (path-from-string path)
+  got <- read (from-string path)
   case got of
     Ok b -> Some b
     Err _ -> None
 
 said: Bytes -> Result InflateError Bytes -> String
 said crc r = case r of
-  Ok b -> foldr string-concat "" ["ok ", string-from-i64 (bytes-len-i64 b), " ", string-from-i64 (crc32-update crc 0 b 0 (bytes-len-i64 b))]
+  Ok b -> foldr concat "" ["ok ", from-i64 (len-i64 b), " ", from-i64 (crc32-update crc 0 b 0 (len-i64 b))]
   Err e -> case e of
-    InflateCorrupt m -> string-concat "refused " m
+    InflateCorrupt m -> concat "refused " m
     InflateTruncated -> "truncated"
     InflateLimit -> "limit"
     InflateNeedDictionary -> "need dictionary"
@@ -90,7 +90,7 @@ each crc f paths worst = case paths of
 
 main: [IO] Int
 main = do
-  words <- process-args
+  words <- args
   let crc = crc32-tables ()
   case words of
     Ok ws -> case ws of
@@ -106,7 +106,7 @@ main = do
                   None -> 64
             Nil -> 64)
         else
-          (case decoder mode (bytes-new 0) of
+          (case decoder mode (new 0) of
             Some f -> each crc f paths 0
             None -> 64)
       Nil -> 64

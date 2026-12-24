@@ -11,6 +11,6 @@ import deflate/check
 
 main: Unit -> Int
 main _ =
-  let b = string-to-bytes "123456789" in
+  let b = to-bytes "123456789" in
   let t = crc32-tables () in
   if eq-i64 (crc32-update t 0 b 0 9) 3421780262 && eq-i64 (adler32-update 1 b 0 9) 152961502 then 0 else 1

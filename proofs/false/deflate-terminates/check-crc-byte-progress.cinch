@@ -6,9 +6,9 @@ import data/core
 #[decreases(stop - i)]
 crc-bytes: Bytes -> I64 -> I64 -> I64 -> I64
 crc-bytes b i stop c =
-  if lt-i64 i stop && 0 <= i && i < bytes-len-i64 b then
-    crc-bytes b i stop (bit-xor-i64 c (u8-to-i64 (bytes-get-u8-at b i)))
+  if lt-i64 i stop && 0 <= i && i < len-i64 b then
+    crc-bytes b i stop (bit-xor-i64 c (u8-to-i64 (get-u8-at b i)))
   else c
 
 main: [IO] Int
-main = if eq-i64 (crc-bytes (bytes-new 4) 0 0 0) 0 then 0 else 1
+main = if eq-i64 (crc-bytes (new 4) 0 0 0) 0 then 0 else 1

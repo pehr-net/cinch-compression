@@ -25,10 +25,10 @@ shr x n = wrapping-shr-i64 x (wrapping-i64-to-u32 n)
 
 -- | `x` as a Nat, 0 when negative: a size computed in I64.
 to-nat: I64 -> Nat
-to-nat x = if 0 <= x then nat-from-i64 x else 0
+to-nat x = if 0 <= x then from-i64 x else 0
 
 byte-at: Bytes -> I64 -> I64
-byte-at b i = if 0 <= i && i < bytes-len-i64 b then u8-to-i64 (bytes-get-u8-at b i) else 0
+byte-at b i = if 0 <= i && i < len-i64 b then u8-to-i64 (get-u8-at b i) else 0
 
 le16: Bytes -> I64 -> I64
 le16 b i = bit-or-i64 (byte-at b i) (shl (byte-at b (wrapping-add-i64 i 1)) 8)
@@ -39,21 +39,21 @@ le32 b i = bit-or-i64 (le16 b i) (shl (le16 b (wrapping-add-i64 i 2)) 16)
 -- | The position just past the zero byte ending the string at `i`; past the input when none.
 past-zero: Bytes -> I64 -> I64
 past-zero b i =
-  if ge-i64 i (bytes-len-i64 b) then wrapping-add-i64 i 1
+  if ge-i64 i (len-i64 b) then wrapping-add-i64 i 1
   else if eq-i64 (byte-at b i) 0 then wrapping-add-i64 i 1
   else past-zero b (wrapping-add-i64 i 1)
 
 -- | The first byte at or after `i` that is not zero.
 skip-zeros: Bytes -> I64 -> I64
 skip-zeros b i =
-  if lt-i64 i (bytes-len-i64 b) && eq-i64 (byte-at b i) 0 then skip-zeros b (wrapping-add-i64 i 1) else i
+  if lt-i64 i (len-i64 b) && eq-i64 (byte-at b i) 0 then skip-zeros b (wrapping-add-i64 i 1) else i
 
 -- | The member header at `at`: where its DEFLATE stream starts. Each field is judged as soon as
 -- its bytes are there, as zlib does (magic at two bytes, method and flags at four), so a short
 -- header with a bad field is refused rather than called truncated.
 header: Bytes -> Bytes -> I64 -> Result InflateError I64
 header crc src at =
-  let n = bytes-len-i64 src in
+  let n = len-i64 src in
   if gt-i64 (wrapping-add-i64 at 2) n then Err InflateTruncated
   else if ne-i64 (byte-at src at) 31 || ne-i64 (byte-at src (wrapping-add-i64 at 1)) 139 then Err (InflateCorrupt "incorrect header check")
   else if gt-i64 (wrapping-add-i64 at 4) n then Err InflateTruncated
@@ -79,40 +79,40 @@ members crc src at limit total acc =
   case header crc src at of
     Err e -> Err e
     Ok start ->
-      let n = bytes-len-i64 src in
+      let n = len-i64 src in
       let isize = le32 src (wrapping-sub-i64 n 4) in
       let hint = (case acc of
         Nil -> isize
         _ -> 0) in
-      case inflate-at src start (bytes-new 0) hint (wrapping-sub-i64 limit total) of
+      case inflate-at src start (new 0) hint (wrapping-sub-i64 limit total) of
         Err e -> Err e
         Ok r ->
-          let len = bytes-len-i64 r.bytes in
+          let size = len-i64 r.bytes in
           if gt-i64 (wrapping-add-i64 r.end 4) n then Err InflateTruncated
-          else if ne-i64 (le32 src r.end) (crc32-update crc 0 r.bytes 0 len) then Err (InflateCorrupt "incorrect data check")
+          else if ne-i64 (le32 src r.end) (crc32-update crc 0 r.bytes 0 size) then Err (InflateCorrupt "incorrect data check")
           else if gt-i64 (wrapping-add-i64 r.end 8) n then Err InflateTruncated
-          else if ne-i64 (le32 src (wrapping-add-i64 r.end 4)) (bit-and-i64 len 4294967295) then Err (InflateCorrupt "incorrect length check")
+          else if ne-i64 (le32 src (wrapping-add-i64 r.end 4)) (bit-and-i64 size 4294967295) then Err (InflateCorrupt "incorrect length check")
           else
             let next = skip-zeros src (wrapping-add-i64 r.end 8) in
-            if bytes-len-i64 src <= next then Ok (Cons r.bytes acc)
+            if len-i64 src <= next then Ok (Cons r.bytes acc)
             else if next <= at then Err (InflateCorrupt "incorrect header check")
-            else members crc src next limit (wrapping-add-i64 total len) (Cons r.bytes acc)
+            else members crc src next limit (wrapping-add-i64 total size) (Cons r.bytes acc)
 
 total-len: List Bytes -> I64 -> I64
 total-len xs acc = case xs of
   Nil -> acc
-  Cons x rest -> total-len rest (wrapping-add-i64 acc (bytes-len-i64 x))
+  Cons x rest -> total-len rest (wrapping-add-i64 acc (len-i64 x))
 
 -- | `xs`, held in reverse, copied end to start into `out`, which ends at `end`.
 join-into: Bytes -> I64 -> List Bytes -> Unit
 join-into out end xs = case xs of
   Nil -> ()
   Cons x rest ->
-    let k = bytes-len-i64 x in
+    let k = len-i64 x in
     let at = wrapping-sub-i64 end k in
     let _ = (if 0 <= at then
-               let an = nat-from-i64 at in
-               if an + bytes-len x <= bytes-len out then bytes-copy-range out x an 0 (bytes-len x) else ()
+               let an = from-i64 at in
+               if an + len x <= len out then copy-range out x an 0 (len x) else ()
              else ()) in
     join-into out at rest
 
@@ -131,6 +131,6 @@ gzip-decompress-limit limit src =
       Cons one Nil -> Ok one
       _ ->
         let n = total-len parts 0 in
-        let out = bytes-new (to-nat n) in
+        let out = new (to-nat n) in
         let _ = join-into out n parts in
         Ok out

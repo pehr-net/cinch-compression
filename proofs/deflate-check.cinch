@@ -13,12 +13,12 @@ import deflate/zlib
 -- | 1 when `r` is the empty output, else 0.
 empty: Result InflateError Bytes -> Int
 empty r = case r of
-  Ok b -> if eq-i64 (bytes-len-i64 b) 0 then 1 else 0
+  Ok b -> if eq-i64 (len-i64 b) 0 then 1 else 0
   Err _ -> 0
 
 main: [IO] Int
 main =
-  let raw = bytes-from-list [3, 0] in
+  let raw = from-list [3, 0] in
   let n = empty (inflate-raw raw) + empty (inflate-raw-limit 0 raw)
         + empty (zlib-decompress raw) + empty (gzip-decompress raw) in
   if n == 2 then 0 else 1

@@ -5,7 +5,7 @@ import data/bytes
 import data/core
 
 byte-at: Bytes -> I64 -> I64
-byte-at b i = if i < bytes-len-i64 b then u8-to-i64 (bytes-get-u8-at b i) else 0
+byte-at b i = if i < len-i64 b then u8-to-i64 (get-u8-at b i) else 0
 
 main: [IO] Int
-main = if eq-i64 (byte-at (bytes-new 16) 3) 0 then 0 else 1
+main = if eq-i64 (byte-at (new 16) 3) 0 then 0 else 1

@@ -19,15 +19,15 @@ shr x n = wrapping-shr-i64 x (wrapping-i64-to-u32 n)
 -- | Entry `i` of a table of 32-bit words, as an I64.
 t-get: Bytes -> I64 -> I64
 t-get t i =
-  let n = bytes-len-i64 t in
+  let n = len-i64 t in
   let j = shl i 2 in
-  if 0 <= j && j <= wrapping-sub-i64 n 4 then u32-to-i64 (bytes-load-le32-at t j) else 0
+  if 0 <= j && j <= wrapping-sub-i64 n 4 then u32-to-i64 (load-le32-at t j) else 0
 
 t-set: Bytes -> I64 -> I64 -> Unit
 t-set t i v =
-  let n = bytes-len-i64 t in
+  let n = len-i64 t in
   let j = shl i 2 in
-  if 0 <= j && j <= wrapping-sub-i64 n 4 then bytes-store-le32-at t j (wrapping-i64-to-u32 v) else ()
+  if 0 <= j && j <= wrapping-sub-i64 n 4 then store-le32-at t j (wrapping-i64-to-u32 v) else ()
 
 -- | One bit of CRC-32 division, least significant bit first, by the reflected polynomial
 -- 0xEDB88320 (RFC 1952 section 8): the definition the tables are computed from.
@@ -59,7 +59,7 @@ crc-next t i =
 -- | The eight 256-entry tables slicing-by-8 reads, one after another.
 crc32-tables: Unit -> Bytes
 crc32-tables _ =
-  let t = bytes-new 8192 in
+  let t = new 8192 in
   let _ = crc-first t 0 in
   let _ = crc-next t 0 in
   t
@@ -68,12 +68,12 @@ crc32-tables _ =
 look: Bytes -> I64 -> I64 -> I64 -> I64
 look t k v shift = t-get t (bit-or-i64 (shl k 8) (bit-and-i64 (shr v shift) 255))
 
-#[decreases(bytes-len-i64 b - i)]
+#[decreases(len-i64 b - i)]
 crc-words: Bytes -> Bytes -> I64 -> I64 -> I64 -> I64
 crc-words t b i stop c =
-  let n = bytes-len-i64 b in
+  let n = len-i64 b in
   if le-i64 i stop && 0 <= i && i <= wrapping-sub-i64 n 8 then
-    let w = wrapping-u64-to-i64 (bytes-load-le64-at b i) in
+    let w = wrapping-u64-to-i64 (load-le64-at b i) in
     let lo = bit-xor-i64 c (bit-and-i64 w 4294967295) in
     let hi = bit-and-i64 (shr w 32) 4294967295 in
     let x = bit-xor-i64 (bit-xor-i64 (look t 7 lo 0) (look t 6 lo 8)) (bit-xor-i64 (look t 5 lo 16) (look t 4 lo 24)) in
@@ -84,8 +84,8 @@ crc-words t b i stop c =
 #[decreases(stop - i)]
 crc-bytes: Bytes -> Bytes -> I64 -> I64 -> I64 -> I64
 crc-bytes t b i stop c =
-  if lt-i64 i stop && 0 <= i && i < bytes-len-i64 b then
-    let v = u8-to-i64 (bytes-get-u8-at b i) in
+  if lt-i64 i stop && 0 <= i && i < len-i64 b then
+    let v = u8-to-i64 (get-u8-at b i) in
     crc-bytes t b (wrapping-add-i64 i 1) stop (bit-xor-i64 (shr c 8) (t-get t (bit-and-i64 (bit-xor-i64 c v) 255)))
   else c
 
@@ -101,12 +101,12 @@ crc32-update t crc b from n =
 
 -- Adler-32 ------------------------------------------------------------------------
 
-#[decreases(bytes-len-i64 b - i)]
+#[decreases(len-i64 b - i)]
 adler-words: Bytes -> I64 -> I64 -> I64 -> I64 -> (I64, I64)
 adler-words b i stop a s =
-  let n = bytes-len-i64 b in
+  let n = len-i64 b in
   if le-i64 i stop && 0 <= i && i <= wrapping-sub-i64 n 8 then
-    let w = wrapping-u64-to-i64 (bytes-load-le64-at b i) in
+    let w = wrapping-u64-to-i64 (load-le64-at b i) in
     let b0 = bit-and-i64 w 255 in
     let b1 = bit-and-i64 (shr w 8) 255 in
     let b2 = bit-and-i64 (shr w 16) 255 in
@@ -121,8 +121,8 @@ adler-words b i stop a s =
 #[decreases(stop - i)]
 adler-bytes: Bytes -> I64 -> I64 -> I64 -> I64 -> (I64, I64)
 adler-bytes b i stop a s =
-  if lt-i64 i stop && 0 <= i && i < bytes-len-i64 b then
-    let a2 = wrapping-add-i64 a (u8-to-i64 (bytes-get-u8-at b i)) in
+  if lt-i64 i stop && 0 <= i && i < len-i64 b then
+    let a2 = wrapping-add-i64 a (u8-to-i64 (get-u8-at b i)) in
     adler-bytes b (wrapping-add-i64 i 1) stop a2 (wrapping-add-i64 s a2)
   else (a, s)
 

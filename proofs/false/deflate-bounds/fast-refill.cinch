@@ -5,8 +5,8 @@ import data/core
 
 refill: Bytes -> I64 -> U64
 refill src ip =
-  let sn = bytes-len-i64 src in
-  if 0 <= ip && ip <= wrapping-sub-i64 sn 7 then bytes-load-le64-at src ip else 0
+  let sn = len-i64 src in
+  if 0 <= ip && ip <= wrapping-sub-i64 sn 7 then load-le64-at src ip else 0
 
 main: [IO] Int
-main = if eq-u64 (refill (bytes-new 16) 2) 0 then 0 else 1
+main = if eq-u64 (refill (new 16) 2) 0 then 0 else 1

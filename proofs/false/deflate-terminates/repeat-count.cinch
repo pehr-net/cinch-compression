@@ -5,7 +5,7 @@ import data/core
 
 -- | The repeat count the next code asks for: bits the checker cannot read.
 repeat-at: Bytes -> I64 -> I64
-repeat-at b i = if 0 <= i && i < bytes-len-i64 b then u8-to-i64 (bytes-get-u8-at b i) else 3
+repeat-at b i = if 0 <= i && i < len-i64 b then u8-to-i64 (get-u8-at b i) else 3
 
 #[decreases(total - i)]
 read-lens: (total <= 320) => (b: Bytes) -> (i: I64) -> (total: I64) -> I64
@@ -18,4 +18,4 @@ read-lens b i total =
     else read-lens b (wrapping-add-i64 i rep) total
 
 main: [IO] Int
-main = if eq-i64 (read-lens (bytes-new 16) 0 9) 9 then 0 else 1
+main = if eq-i64 (read-lens (new 16) 0 9) 9 then 0 else 1

@@ -11,7 +11,8 @@
 --   `kept`. None of them leaks; what inflate has beyond them is not yet known.
 import data/bytes
 import data/core
-import data/list
+import data/list hiding (concat)
+import data/nat as nat
 import data/option
 import data/result
 import data/string
@@ -20,7 +21,7 @@ import effect/process
 import triage/load
 
 say: String -> [IO] Unit
-say s = ioWrite (string-to-bytes (string-concat s "\n"))
+say s = ioWrite (to-bytes (concat s "\n"))
 
 data Holder = {
   data: Bytes,
@@ -30,7 +31,7 @@ data Holder = {
 -- | A Bytes of `b`'s size in a record, returned in Ok.
 held: Bytes -> Result String Holder
 held b =
-  let o = bytes-new (bytes-len b) in
+  let o = new (len b) in
   Ok (Holder { data = o, at = 7 })
 
 -- | The same record, its field copied into a fresh Bytes, as inflate-at ends.
@@ -39,8 +40,8 @@ held-copy b = case held b of
   Err e -> Err e
   Ok h ->
     let d = h.data in
-    let c = bytes-new (bytes-len d) in
-    let _ = (if bytes-len d <= bytes-len c then bytes-copy-range c d 0 0 (bytes-len d) else ()) in
+    let c = new (len d) in
+    let _ = (if len d <= len c then copy-range c d 0 0 (len d) else ()) in
     Ok c
 
 -- | The record's field, rewrapped in Ok, as inflate-raw-limit returns inflate-at's bytes.
@@ -51,7 +52,7 @@ field-out b = case held b of
 
 -- | The same through a tuple.
 pair: Bytes -> Result String (Bytes, I64)
-pair b = Ok (bytes-new (bytes-len b), 7)
+pair b = Ok (new (len b), 7)
 
 tuple-out: Bytes -> Result String Bytes
 tuple-out b = case pair b of
@@ -71,8 +72,8 @@ carry c k =
   if le-i64 k 0 then c
   else if eq-i64 k 1 then
     let d = c.buf in
-    let g = bytes-new (bytes-len d + bytes-len d) in
-    let _ = (if bytes-len d <= bytes-len g then bytes-copy-range g d 0 0 (bytes-len d) else ()) in
+    let g = new (len d + len d) in
+    let _ = (if len d <= len g then copy-range g d 0 0 (len d) else ()) in
     carry (Carry { buf = g, n = c.n }) (wrapping-sub-i64 k 1)
   else carry (Carry { buf = c.buf, n = wrapping-add-i64 c.n 1 }) (wrapping-sub-i64 k 1)
 
@@ -87,7 +88,7 @@ data Step2 = Grow2 I64 | Done2 I64
 
 -- | Whether `out` is full at `op`, reading it as inflate's `codes` reads its output.
 look: Bytes -> I64 -> Step2
-look out op = if ge-i64 op (bytes-len-i64 out) then Grow2 op else Done2 op
+look out op = if ge-i64 op (len-i64 out) then Grow2 op else Done2 op
 
 -- | inflate's run-codes shape: a case on a call given the buffer; on Grow2, a bigger copy and
 -- recurse.
@@ -98,8 +99,8 @@ run-look c op =
     Done2 o -> Carry { buf = c.buf, n = o }
     Grow2 o ->
       let d = c.buf in
-      let g = bytes-new (bytes-len d + bytes-len d) in
-      let _ = (if bytes-len d <= bytes-len g then bytes-copy-range g d 0 0 (bytes-len d) else ()) in
+      let g = new (len d + len d) in
+      let _ = (if len d <= len g then copy-range g d 0 0 (len d) else ()) in
       run-look (Carry { buf = g, n = o }) o
 
 -- | The same with the call bound before the case.
@@ -111,8 +112,8 @@ run-look-bound c op =
     Done2 o -> Carry { buf = c.buf, n = o }
     Grow2 o ->
       let d = c.buf in
-      let g = bytes-new (bytes-len d + bytes-len d) in
-      let _ = (if bytes-len d <= bytes-len g then bytes-copy-range g d 0 0 (bytes-len d) else ()) in
+      let g = new (len d + len d) in
+      let _ = (if len d <= len g then copy-range g d 0 0 (len d) else ()) in
       run-look-bound (Carry { buf = g, n = o }) o
 
 data Rd = {
@@ -128,7 +129,7 @@ data St3 = {
 
 -- | Fills `out` from `op` up by `step` bytes: Grow2 when they do not fit, as inflate's codes.
 fill: Bytes -> I64 -> I64 -> Step2
-fill out op step = if gt-i64 (wrapping-add-i64 op step) (bytes-len-i64 out) then Grow2 op else Done2 (wrapping-add-i64 op step)
+fill out op step = if gt-i64 (wrapping-add-i64 op step) (len-i64 out) then Grow2 op else Done2 (wrapping-add-i64 op step)
 
 -- | inflate's run-codes with all of its shape: the state a nested record, returned in a
 -- Result, the grown buffer swapped into a rebuilt state.
@@ -139,17 +140,17 @@ run3 st step =
     Done2 o -> Ok (St3 { br = Rd { ip = wrapping-add-i64 st.br.ip 1, bc = st.br.bc }, out = st.out, op = o })
     Grow2 o ->
       let d = st.out in
-      let g = bytes-new (bytes-len d + bytes-len d) in
-      let _ = (if bytes-len d <= bytes-len g then bytes-copy-range g d 0 0 (bytes-len d) else ()) in
+      let g = new (len d + len d) in
+      let _ = (if len d <= len g then copy-range g d 0 0 (len d) else ()) in
       run3 (St3 { br = Rd { ip = st.br.ip, bc = st.br.bc }, out = g, op = o }) step
 
 -- | inflate's grow: `d` itself when it has room for `want` bytes, else a copy twice its size.
 grow3: Bytes -> I64 -> Bytes
 grow3 d want =
-  if le-i64 want (bytes-len-i64 d) then d
+  if le-i64 want (len-i64 d) then d
   else
-    let g = bytes-new (bytes-len d + bytes-len d) in
-    let _ = (if bytes-len d <= bytes-len g then bytes-copy-range g d 0 0 (bytes-len d) else ()) in
+    let g = new (len d + len d) in
+    let _ = (if len d <= len g then copy-range g d 0 0 (len d) else ()) in
     g
 
 -- | run3 with the growth in grow3.
@@ -174,13 +175,13 @@ blocks4 st k step =
 -- (`grown`) or not (`kept`), at top level.
 flat: Bool -> I64
 flat big =
-  let d = bytes-new 1048576 in
+  let d = new 1048576 in
   let g = grow3 d (if big then 2000000 else 10) in
-  bytes-len-i64 g
+  len-i64 g
 
 nested4: Unit -> I64
 nested4 _ =
-  let st = St3 { br = Rd { ip = 0, bc = 0 }, out = bytes-new 1048576, op = 0 } in
+  let st = St3 { br = Rd { ip = 0, bc = 0 }, out = new 1048576, op = 0 } in
   case blocks4 st 64 65536 of
     Err _ -> 0
     Ok fin -> fin.op
@@ -188,8 +189,8 @@ nested4 _ =
 -- | fill, writing a byte into `out` at `op` first, as codes writes its literals.
 fill-w: Bytes -> I64 -> I64 -> Step2
 fill-w out op step =
-  let n = bytes-len-i64 out in
-  let _ = (if 0 <= op && op < n then bytes-set-u8-at out op (wrapping-i64-to-u8 7) else ()) in
+  let n = len-i64 out in
+  let _ = (if 0 <= op && op < n then set-u8-at out op (wrapping-i64-to-u8 7) else ()) in
   if gt-i64 (wrapping-add-i64 op step) n then Grow2 op else Done2 (wrapping-add-i64 op step)
 
 -- | run4 with fill-w.
@@ -232,14 +233,14 @@ blocks6 st k step =
 
 nested6: Unit -> I64
 nested6 _ =
-  let st = St3 { br = Rd { ip = 0, bc = 0 }, out = bytes-new 1048576, op = 0 } in
+  let st = St3 { br = Rd { ip = 0, bc = 0 }, out = new 1048576, op = 0 } in
   case blocks6 st 64 65536 of
     Err _ -> 0
     Ok fin -> fin.op
 
 nested5: Unit -> I64
 nested5 _ =
-  let st = St3 { br = Rd { ip = 0, bc = 0 }, out = bytes-new 1048576, op = 0 } in
+  let st = St3 { br = Rd { ip = 0, bc = 0 }, out = new 1048576, op = 0 } in
   case blocks5 st 64 65536 of
     Err _ -> 0
     Ok fin -> fin.op
@@ -257,32 +258,32 @@ blocks3 st k step =
 -- MiB), the result copied out of the final state.
 nested: Unit -> I64
 nested _ =
-  let st = St3 { br = Rd { ip = 0, bc = 0 }, out = bytes-new 1048576, op = 0 } in
+  let st = St3 { br = Rd { ip = 0, bc = 0 }, out = new 1048576, op = 0 } in
   case blocks3 st 64 65536 of
     Err _ -> 0
     Ok fin ->
       let o = fin.out in
-      let b = bytes-new (to-nat fin.op) in
-      let _ = (if bytes-len b <= bytes-len o then bytes-copy-range b o 0 0 (bytes-len b) else ()) in
-      bytes-len-i64 b
+      let b = new (to-nat fin.op) in
+      let _ = (if len b <= len o then copy-range b o 0 0 (len b) else ()) in
+      len-i64 b
 
 to-nat: I64 -> Nat
-to-nat x = if 0 <= x then nat-from-i64 x else 0
+to-nat x = if 0 <= x then nat/from-i64 x else 0
 
 once: String -> Bytes -> I64
 once mode b =
-  let n = bytes-len-i64 b in
+  let n = len-i64 b in
   if mode == "inflate" then (case inflate-raw b of
-    Ok o -> bytes-len-i64 o
+    Ok o -> len-i64 o
     Err _ -> 0)
   else if mode == "record" then (case held b of
-    Ok h -> bytes-len-i64 h.data
+    Ok h -> len-i64 h.data
     Err _ -> 0)
   else if mode == "record-copy" then (case held-copy b of
-    Ok o -> bytes-len-i64 o
+    Ok o -> len-i64 o
     Err _ -> 0)
-  else if mode == "inflate-hint" then (case inflate-at b 0 (bytes-new 0) 5345280 no-limit of
-    Ok r -> bytes-len-i64 r.bytes
+  else if mode == "inflate-hint" then (case inflate-at b 0 (new 0) 5345280 no-limit of
+    Ok r -> len-i64 r.bytes
     Err _ -> 0)
   else if mode == "nested" then nested ()
   else if mode == "nested-grow" then nested4 ()
@@ -290,31 +291,31 @@ once mode b =
   else if mode == "blocks-shape" then nested6 ()
   else if mode == "grown" then flat True
   else if mode == "kept" then flat False
-  else if mode == "hint-1m" then (case inflate-at b 0 (bytes-new 0) 1048576 no-limit of
-    Ok r -> bytes-len-i64 r.bytes
+  else if mode == "hint-1m" then (case inflate-at b 0 (new 0) 1048576 no-limit of
+    Ok r -> len-i64 r.bytes
     Err _ -> 0)
-  else if mode == "hint-4m" then (case inflate-at b 0 (bytes-new 0) 4194304 no-limit of
-    Ok r -> bytes-len-i64 r.bytes
+  else if mode == "hint-4m" then (case inflate-at b 0 (new 0) 4194304 no-limit of
+    Ok r -> len-i64 r.bytes
     Err _ -> 0)
-  else if mode == "run-look" then bytes-len-i64 (run-look (Carry { buf = bytes-new (bytes-len b), n = 0 }) (bytes-len-i64 b)).buf
-  else if mode == "run-look-bound" then bytes-len-i64 (run-look-bound (Carry { buf = bytes-new (bytes-len b), n = 0 }) (bytes-len-i64 b)).buf
-  else if mode == "carry" then bytes-len-i64 (carry (Carry { buf = bytes-new (bytes-len b), n = 0 }) 100).buf
-  else if mode == "carry-same" then bytes-len-i64 (carry-same (Carry { buf = bytes-new (bytes-len b), n = 0 }) 100).buf
+  else if mode == "run-look" then len-i64 (run-look (Carry { buf = new (len b), n = 0 }) (len-i64 b)).buf
+  else if mode == "run-look-bound" then len-i64 (run-look-bound (Carry { buf = new (len b), n = 0 }) (len-i64 b)).buf
+  else if mode == "carry" then len-i64 (carry (Carry { buf = new (len b), n = 0 }) 100).buf
+  else if mode == "carry-same" then len-i64 (carry-same (Carry { buf = new (len b), n = 0 }) 100).buf
   else if mode == "field-out" then (case field-out b of
-    Ok o -> bytes-len-i64 o
+    Ok o -> len-i64 o
     Err _ -> 0)
   else if mode == "tuple-out" then (case tuple-out b of
-    Ok o -> bytes-len-i64 o
+    Ok o -> len-i64 o
     Err _ -> 0)
   else if mode == "alloc" then
-    let o = bytes-new (bytes-len b) in
-    let _ = bytes-copy-range o b 0 0 (bytes-len b) in
-    bytes-len-i64 o
+    let o = new (len b) in
+    let _ = copy-range o b 0 0 (len b) in
+    len-i64 o
   else
-    let h = bytes-new (bytes-len b) in
-    let g = bytes-new (bytes-len b + bytes-len b) in
-    let _ = bytes-copy-range g h 0 0 (bytes-len h) in
-    bytes-len-i64 g
+    let h = new (len b) in
+    let g = new (len b + len b) in
+    let _ = copy-range g h 0 0 (len h) in
+    len-i64 g
 
 #[diverges]
 rounds: String -> Bytes -> I64 -> I64 -> I64
@@ -322,13 +323,13 @@ rounds mode b k acc = if le-i64 k 0 then acc else rounds mode b (wrapping-sub-i6
 
 main: [IO] Int
 main = do
-  args <- process-args
-  case args of
+  argv <- args
+  case argv of
     Ok (Cons mode (Cons path Nil)) -> do
       got <- slurp path
       case got of
         Some b -> do
-          _ <- say (string-from-i64 (rounds mode b 20 0))
+          _ <- say (from-i64 (rounds mode b 20 0))
           0
         None -> 2
     _ -> 64

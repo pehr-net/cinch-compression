@@ -27,21 +27,21 @@
 
 import data/bytes
 import data/core
-import data/list
-import data/nat
+import data/list hiding (concat)
+import data/nat hiding (from-i64)
 import data/option
 import data/result
 import data/string
 import effect/process
 import route/held
 import route/py
-import text/bzip2
-import text/flate
-import text/gzip
-import text/lz4
-import text/snappy
-import text/zlib
-import text/zstd
+import text/bzip2 as bzip2
+import text/flate as flate
+import text/gzip as gzip
+import text/lz4 as lz4
+import text/snappy as snappy
+import text/zlib as zlib
+import text/zstd as zstd
 import deflate/gzip
 import deflate/inflate
 import deflate/zlib
@@ -109,10 +109,10 @@ data Inputs = {
 }
 
 say: String -> [IO] Unit
-say s = ioWrite (string-to-bytes (string-concat s "\n"))
+say s = ioWrite (to-bytes (concat s "\n"))
 
 line: List String -> [IO] Unit
-line ws = say (foldr string-concat "" ws)
+line ws = say (foldr concat "" ws)
 
 -- Measuring -------------------------------------------------------------------------
 
@@ -122,7 +122,7 @@ timed case-name lib f = do
   t0 <- now-ns
   a <- f ()
   t1 <- now-ns
-  line [case-name, " ", lib, " ", string-from-i64 (wrapping-sub-i64 t1 t0), " ", string-from-i64 a]
+  line [case-name, " ", lib, " ", from-i64 (wrapping-sub-i64 t1 t0), " ", from-i64 a]
 
 -- | The length a Rust `Vec<u8>` holds, and it released; `failed-i64` when the call failed.
 rust-len: Held -> [IO] I64
@@ -152,7 +152,7 @@ verify-held case-name lib dec h = do
 
 verify-bytes: String -> String -> (Held -> [IO] Held) -> Bytes -> [IO] I64
 verify-bytes case-name lib dec b = do
-  _ <- line ["size ", case-name, " ", lib, " ", string-from-i64 (bytes-len-i64 b)]
+  _ <- line ["size ", case-name, " ", lib, " ", from-i64 (len-i64 b)]
   p <- py-bytes b
   out <- dec p
   _ <- release p
@@ -165,7 +165,7 @@ timed-c-cinch case-name dec f = do
   out <- f ()
   t1 <- now-ns
   a <- verify-bytes case-name "cinch" dec out
-  line [case-name, " cinch ", string-from-i64 (wrapping-sub-i64 t1 t0), " ", string-from-i64 a]
+  line [case-name, " cinch ", from-i64 (wrapping-sub-i64 t1 t0), " ", from-i64 a]
 
 timed-c-held: String -> String -> (Held -> [IO] Held) -> (Unit -> [IO] Held) -> [IO] Unit
 timed-c-held case-name lib dec f = do
@@ -173,7 +173,7 @@ timed-c-held case-name lib dec f = do
   out <- f ()
   t1 <- now-ns
   a <- verify-held case-name lib dec out
-  line [case-name, " ", lib, " ", string-from-i64 (wrapping-sub-i64 t1 t0), " ", string-from-i64 a]
+  line [case-name, " ", lib, " ", from-i64 (wrapping-sub-i64 t1 t0), " ", from-i64 a]
 
 -- | A Python call on the bytes `b` copied into a Python object first, untimed.
 timed-py: String -> String -> Bytes -> (Held -> [IO] I64) -> [IO] Unit
@@ -204,19 +204,19 @@ cursor-of v = do
 
 ok-len: forall e. Result e Bytes -> I64
 ok-len r = case r of
-  Ok b -> bytes-len-i64 b
+  Ok b -> len-i64 b
   Err _ -> failed-i64
 
-flate-len: Result FlateError (Bytes, Nat) -> I64
+flate-len: Result flate/Error (Bytes, Nat) -> I64
 flate-len r = case r of
-  Ok (b, _) -> bytes-len-i64 b
+  Ok (b, _) -> len-i64 b
   Err _ -> failed-i64
 
 -- | Cinch's DEFLATE at level `n`; the error, which no level from 1 to 9 gives, as no bytes.
 cinch-flate: Nat -> Bytes -> Bytes
-cinch-flate n f = case flate-compress (FlateLevel n) f of
+cinch-flate n f = case flate/compress (flate/Level n) f of
   Ok b -> b
-  Err _ -> bytes-new 0
+  Err _ -> new 0
 
 -- The Rust side ----------------------------------------------------------------------
 
@@ -298,39 +298,39 @@ ref-lz4 n p = py-lz4-dec p n
 deflate-cases: Inputs -> [IO] Unit
 deflate-cases x = do
   let l = x.label
-  let dd = string-concat "d:deflate:" l
-  let n = bytes-len-i64 x.raw
+  let dd = concat "d:deflate:" l
+  let n = len-i64 x.raw
   let big = gt-i64 n stdlib-stack-ceiling
-  _ <- timed dd "cinch" (\_ -> flate-len (flate-decompress x.deflate))
+  _ <- timed dd "cinch" (\_ -> flate-len (flate/decompress x.deflate))
   _ <- timed dd "port" (\_ -> port-raw-len x.deflate n)
   _ <- with-cursor x.deflate (\g -> timed dd "flate2" (\_ -> flate2-read (\h -> deflate-dec-new h) (\d o -> deflate-dec-read d o) g))
   _ <- timed-py dd "python" x.deflate (\p -> python-len-of (py-zlib-dec p (-15)))
-  let dz = string-concat "d:zlib:" l
-  _ <- (if big then skipped dz "cinch" else timed dz "cinch" (\_ -> ok-len (inflate x.zlib)))
+  let dz = concat "d:zlib:" l
+  _ <- (if big then skipped dz "cinch" else timed dz "cinch" (\_ -> ok-len (zlib/inflate x.zlib)))
   _ <- timed dz "port" (\_ -> ok-len (zlib-decompress-sized n x.zlib))
   _ <- with-cursor x.zlib (\g -> timed dz "flate2" (\_ -> flate2-read (\h -> zlib-dec-new h) (\d o -> zlib-dec-read d o) g))
   _ <- timed-py dz "python" x.zlib (\p -> python-len-of (py-zlib-dec p 15))
-  let dg = string-concat "d:gzip:" l
-  _ <- (if big then skipped dg "cinch" else timed dg "cinch" (\_ -> ok-len (gzip-decode x.gz)))
+  let dg = concat "d:gzip:" l
+  _ <- (if big then skipped dg "cinch" else timed dg "cinch" (\_ -> ok-len (gzip/decode x.gz)))
   _ <- timed dg "port" (\_ -> ok-len (gzip-decompress x.gz))
   _ <- with-cursor x.gz (\g -> timed dg "flate2" (\_ -> flate2-read (\h -> gz-dec-new h) (\d o -> gz-dec-read d o) g))
   _ <- timed-py dg "python" x.gz (\p -> python-len-of (py-gzip-dec p))
   _ <- deflate-at x "1" 1 1 1
   _ <- deflate-at x "6" 6 6 6
   _ <- deflate-at x "9" 9 9 9
-  let cz = string-concat "c:zlib:6:" l
-  _ <- timed-c-cinch cz ref-zlib (\_ -> deflate-level (FlateLevel 6) x.raw)
+  let cz = concat "c:zlib:6:" l
+  _ <- timed-c-cinch cz ref-zlib (\_ -> zlib/deflate-level (flate/Level 6) x.raw)
   _ <- with-cursor x.raw (\g -> timed-c-held cz "flate2" ref-zlib (\_ -> flate2-encode (\h lv -> zlib-enc-new h lv) (\e o -> zlib-enc-read e o) 6 g))
   _ <- timed-c-py cz "python" ref-zlib x.raw (\p -> py-zlib-enc p 6 15)
-  let cg = string-concat "c:gzip:6:" l
-  _ <- timed-c-cinch cg ref-gzip (\_ -> gzip-encode-level (FlateLevel 6) x.raw)
+  let cg = concat "c:gzip:6:" l
+  _ <- timed-c-cinch cg ref-gzip (\_ -> gzip/encode-level (flate/Level 6) x.raw)
   _ <- with-cursor x.raw (\g -> timed-c-held cg "flate2" ref-gzip (\_ -> flate2-encode (\h lv -> gz-enc-new h lv) (\e o -> gz-enc-read e o) 6 g))
   timed-c-py cg "python" ref-gzip x.raw (\p -> py-gzip-enc p 6 0)
 
 -- | Raw DEFLATE at one level, given as each side takes it: its name, and as a Nat, U32 and I64.
 deflate-at: Inputs -> String -> Nat -> U32 -> I64 -> [IO] Unit
 deflate-at x name n n32 n64 = do
-  let c = foldr string-concat "" ["c:deflate:", name, ":", x.label]
+  let c = foldr concat "" ["c:deflate:", name, ":", x.label]
   _ <- timed-c-cinch c ref-deflate (\_ -> cinch-flate n x.raw)
   _ <- with-cursor x.raw (\g -> timed-c-held c "flate2" ref-deflate (\_ -> flate2-encode (\h lv -> deflate-enc-new h lv) (\e o -> deflate-enc-read e o) n32 g))
   timed-c-py c "python" ref-deflate x.raw (\p -> py-zlib-enc p n64 (-15))
@@ -347,8 +347,8 @@ skipped case-name lib = line ["skip ", case-name, " ", lib]
 -- | cinch-compression's raw inflate given the output size, as a caller that knows it passes
 -- it (README, "Known limit").
 port-raw-len: Bytes -> I64 -> I64
-port-raw-len b n = case inflate-at b 0 (bytes-new 0) n no-limit of
-  Ok r -> bytes-len-i64 r.bytes
+port-raw-len b n = case inflate-at b 0 (new 0) n no-limit of
+  Ok r -> len-i64 r.bytes
   Err _ -> failed-i64
 
 python-len-of: [IO] Held -> [IO] I64
@@ -358,17 +358,17 @@ python-len-of call = do
 
 lz4-cases: Inputs -> [IO] Unit
 lz4-cases x = do
-  let n = bytes-len-i64 x.raw
-  let d = string-concat "d:lz4:" x.label
-  _ <- timed d "cinch" (\_ -> ok-len (lz4-block-decompress x.lz4 (bytes-len x.raw)))
+  let n = len-i64 x.raw
+  let d = concat "d:lz4:" x.label
+  _ <- timed d "cinch" (\_ -> ok-len (lz4/block-decompress x.lz4 (len x.raw)))
   _ <- with-bytes x.lz4 (\v -> timed d "lz4_flex" (\_ -> rust-len-of (lz4-dec v n)))
   _ <- timed-py d "python" x.lz4 (\p -> python-len-of (py-lz4-dec p n))
-  let c = string-concat "c:lz4:-:" x.label
-  _ <- timed-c-cinch c (ref-lz4 n) (\_ -> lz4-block-compress x.raw)
+  let c = concat "c:lz4:-:" x.label
+  _ <- timed-c-cinch c (ref-lz4 n) (\_ -> lz4/block-compress x.raw)
   _ <- with-bytes x.raw (\v -> timed-c-held c "lz4_flex" (ref-lz4 n) (\_ -> lz4-enc v))
   _ <- timed-c-py c "python" (ref-lz4 n) x.raw (\p -> py-lz4-enc p 0)
-  let h = string-concat "c:lz4hc:9:" x.label
-  _ <- timed-c-cinch h (ref-lz4 n) (\_ -> lz4-block-compress-hc 9 x.raw)
+  let h = concat "c:lz4hc:9:" x.label
+  _ <- timed-c-cinch h (ref-lz4 n) (\_ -> lz4/block-compress-hc 9 x.raw)
   mode <- py-str "high_compression"
   _ <- timed-c-py h "python" (ref-lz4 n) x.raw (\p -> py-lz4hc-enc p 0 mode 9)
   release mode
@@ -380,20 +380,20 @@ rust-len-of call = do
 
 snappy-cases: Inputs -> [IO] Unit
 snappy-cases x = do
-  let d = string-concat "d:snappy:" x.label
-  _ <- timed d "cinch" (\_ -> ok-len (snappy-decompress x.snappy))
+  let d = concat "d:snappy:" x.label
+  _ <- timed d "cinch" (\_ -> ok-len (snappy/decompress x.snappy))
   _ <- with-bytes x.snappy (\v -> timed d "snap" (\_ -> snap-d v))
   _ <- timed-py d "python" x.snappy (\p -> python-len-of (py-snappy-dec p))
-  let c = string-concat "c:snappy:-:" x.label
-  _ <- timed-c-cinch c ref-snappy (\_ -> snappy-compress x.raw)
+  let c = concat "c:snappy:-:" x.label
+  _ <- timed-c-cinch c ref-snappy (\_ -> snappy/compress x.raw)
   _ <- with-bytes x.raw (\v -> timed-c-held c "snap" ref-snappy (\_ -> snap-c v))
   timed-c-py c "python" ref-snappy x.raw (\p -> py-snappy-enc p)
 
 zstd-cases: Inputs -> [IO] Unit
 zstd-cases x = do
-  let n = bytes-len-i64 x.raw
-  let d = string-concat "d:zstd:" x.label
-  _ <- timed d "cinch" (\_ -> ok-len (zstd-decompress x.zst))
+  let n = len-i64 x.raw
+  let d = concat "d:zstd:" x.label
+  _ <- timed d "cinch" (\_ -> ok-len (zstd/decompress x.zst))
   _ <- with-bytes x.zst (\v -> timed d "ruzstd" (\_ -> ruzstd-d n v))
   _ <- with-bytes x.zst (\v -> timed d "zstd-c" (\_ -> rust-len-of (zstd-dec v n)))
   _ <- timed-py d "python" x.zst (\p -> python-len-of (py-zstd-dec p))
@@ -402,16 +402,16 @@ zstd-cases x = do
 
 zstd-level: Inputs -> String -> Nat -> I64 -> [IO] Unit
 zstd-level x name lv lv64 = do
-  let c = foldr string-concat "" ["c:zstd:", name, ":", x.label]
-  _ <- timed-c-cinch c ref-zstd (\_ -> zstd-compress-level lv x.raw)
+  let c = foldr concat "" ["c:zstd:", name, ":", x.label]
+  _ <- timed-c-cinch c ref-zstd (\_ -> zstd/compress-level lv x.raw)
   _ <- with-bytes x.raw (\v -> timed-c-held c "zstd-c" ref-zstd (\_ -> zstd-enc v lv64))
   timed-c-py c "python" ref-zstd x.raw (\p -> py-zstd-enc p lv64)
 
 bzip2-cases: Inputs -> [IO] Unit
 bzip2-cases x = do
-  let n = bytes-len-i64 x.raw
-  let d = string-concat "d:bzip2:" x.label
-  _ <- timed d "cinch" (\_ -> ok-len (bzip2-decompress x.bz2))
+  let n = len-i64 x.raw
+  let d = concat "d:bzip2:" x.label
+  _ <- timed d "cinch" (\_ -> ok-len (bzip2/decompress x.bz2))
   _ <- with-bytes x.bz2 (\v -> timed d "bzip2" (\_ -> bz-d n v))
   timed-py d "python" x.bz2 (\p -> python-len-of (py-bz2-dec p))
 
@@ -452,7 +452,7 @@ slurp-or-empty path = do
   got <- slurp path
   case got of
     Some b -> b
-    None -> bytes-new 0
+    None -> new 0
 
 inputs-of: String -> String -> [IO] Option Inputs
 inputs-of label base = do
@@ -460,13 +460,13 @@ inputs-of label base = do
   case got of
     None -> None
     Some raw -> do
-      deflate <- slurp-or-empty (string-concat base ".deflate")
-      zlib <- slurp-or-empty (string-concat base ".zlib")
-      gz <- slurp-or-empty (string-concat base ".gz")
-      lz4 <- slurp-or-empty (string-concat base ".lz4")
-      snappy <- slurp-or-empty (string-concat base ".snappy")
-      zst <- slurp-or-empty (string-concat base ".zst")
-      bz2 <- slurp-or-empty (string-concat base ".bz2")
+      deflate <- slurp-or-empty (concat base ".deflate")
+      zlib <- slurp-or-empty (concat base ".zlib")
+      gz <- slurp-or-empty (concat base ".gz")
+      lz4 <- slurp-or-empty (concat base ".lz4")
+      snappy <- slurp-or-empty (concat base ".snappy")
+      zst <- slurp-or-empty (concat base ".zst")
+      bz2 <- slurp-or-empty (concat base ".bz2")
       Some (Inputs { label = label, raw = raw, deflate = deflate, zlib = zlib, gz = gz, lz4 = lz4, snappy = snappy, zst = zst, bz2 = bz2 })
 
 load: List String -> List Inputs -> [IO] Option (List Inputs)
@@ -482,7 +482,7 @@ load words acc = case words of
 
 main: [IO] Int
 main = do
-  words <- process-args
+  words <- args
   case words of
     Ok ws -> do
       got <- load ws Nil

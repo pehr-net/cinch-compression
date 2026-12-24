@@ -9,10 +9,10 @@
 
 import data/bytes
 import data/core
-import data/list
+import data/list hiding (concat)
 import data/option
 import data/result
-import effect/process
+import effect/process hiding (run)
 import data/string
 import route/held
 import route/py
@@ -62,11 +62,11 @@ foreign import ccall "py:bz2.compress(compresslevel=)" py-bz2-enc: Held -> I64 -
 foreign import ccall "py:bz2.decompress" py-bz2-dec: Held -> [IO] Held
 
 say: String -> [IO] Unit
-say s = ioWrite (string-to-bytes (string-concat s "\n"))
+say s = ioWrite (to-bytes (concat s "\n"))
 
 report: String -> (I64, I64) -> [IO] Unit
 report name r = case r of
-  (c, d) -> say (foldr string-concat "" ["probe ", name, " ", string-from-i64 c, " ", string-from-i64 d])
+  (c, d) -> say (foldr concat "" ["probe ", name, " ", from-i64 c, " ", from-i64 d])
 
 -- | The length `h` holds as Rust bytes, and `h` released.
 rust-len: Held -> [IO] I64
@@ -180,7 +180,7 @@ check code want got = case got of
 
 run: Bytes -> [IO] Int
 run f = do
-  let n = bytes-len-i64 f
+  let n = len-i64 f
   a <- flate2-gzip f
   _ <- report "flate2-gzip" a
   b <- rust-trip f (\v -> mz-deflate v 6) (\v -> mz-inflate v)
@@ -224,7 +224,7 @@ bzip2-of f n = do
     Some p -> do
       out <- with-bytes p (\v -> bz-d n v)
       m <- rust-len out
-      (bytes-len-i64 p, m)
+      (len-i64 p, m)
 
 -- | `f` compressed by Python's bz2, as bytes.
 bz2-packed: Bytes -> [IO] Option Bytes
@@ -243,7 +243,7 @@ first-failure cs = case cs of
 
 main: [IO] Int
 main = do
-  words <- process-args
+  words <- args
   case words of
     Ok (Cons path _) -> do
       got <- slurp path

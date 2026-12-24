@@ -10,7 +10,7 @@
 
 import data/bytes
 import data/core
-import data/list
+import data/list hiding (concat)
 import data/option
 import data/result
 import data/string
@@ -22,17 +22,17 @@ import triage/load
 
 -- | A line on standard output.
 say: String -> [IO] Unit
-say s = ioWrite (string-to-bytes (string-concat s "\n"))
+say s = ioWrite (to-bytes (concat s "\n"))
 
 foreign import ccall "cinch_clock_monotonic_ns" now-ns: [IO] I64
 
 line: List String -> [IO] Unit
-line ws = say (foldr string-concat "" ws)
+line ws = say (foldr concat "" ws)
 
 verdict: Bytes -> Result InflateError Bytes -> String
 verdict want got = case got of
-  Err e -> string-concat "refused: " (inflate-error-message e)
-  Ok b -> if bytes-content-eq b want then "ok" else string-concat "MISMATCH, length " (string-from-i64 (bytes-len-i64 b))
+  Err e -> concat "refused: " (inflate-error-message e)
+  Ok b -> if content-eq b want then "ok" else concat "MISMATCH, length " (from-i64 (len-i64 b))
 
 one: String -> String -> Bytes -> Bytes -> (Bytes -> Result InflateError Bytes) -> [IO] Bool
 one framing base want src f = do
@@ -40,15 +40,15 @@ one framing base want src f = do
   let got = f src
   t1 <- now-ns
   let v = verdict want got
-  _ <- line [framing, " ", base, " ", v, " ", string-from-i64 (wrapping-sub-i64 t1 t0)]
+  _ <- line [framing, " ", base, " ", v, " ", from-i64 (wrapping-sub-i64 t1 t0)]
   v == "ok"
 
 file: String -> [IO] Int
 file base = do
   raw <- slurp base
-  d <- slurp (string-concat base ".deflate")
-  z <- slurp (string-concat base ".zlib")
-  g <- slurp (string-concat base ".gz")
+  d <- slurp (concat base ".deflate")
+  z <- slurp (concat base ".zlib")
+  g <- slurp (concat base ".gz")
   case (raw, d, z, g) of
     (Some want, Some dd, Some zz, Some gg) -> do
       a <- one "raw" base want dd (\s -> inflate-raw s)
@@ -66,7 +66,7 @@ files bases worst = case bases of
 
 main: [IO] Int
 main = do
-  words <- process-args
+  words <- args
   case words of
     Ok ws -> files ws 0
     _ -> 64
