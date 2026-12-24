@@ -6,6 +6,8 @@
   "steps",
   "deflate",
   "zstd",
+  "copy",
+  "snappy",
   "proofs",
   "triage",
   "routes/crates/Cargo.toml",
@@ -54,6 +56,18 @@
     {
      "from": "result.json",
      "to": "conformance/zstd/result.json",
+     "as": "file"
+    }
+   ]
+  },
+  "snappy-conformance": {
+   "help": "writes conformance/snappy/result.json: snappy/cli judged by libsnappy through Python (snappy/conformance.py)",
+   "sandbox": "build",
+   "script": "steps/snappy-conformance.sh",
+   "bring_back": [
+    {
+     "from": "result.json",
+     "to": "conformance/snappy/result.json",
      "as": "file"
     }
    ]

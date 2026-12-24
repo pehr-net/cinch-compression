@@ -1,0 +1,180 @@
+-- Upstream (upstream.json): google/snappy 1.3.1 at 9c28114a3, snappy.cc (CompressFragment, EmitLiteral, EmitCopy).
+-- | Snappy's block format (google/snappy, format_description.txt), compressed.
+--
+-- It follows google/snappy's level 1: a table of the last position each 4-byte hash was seen
+-- at, one candidate per position, and steps that lengthen while nothing matches, so input that
+-- does not compress is passed over quickly. Where the reference cuts its input into blocks of
+-- 64 KiB and clears the table for each, this keeps one table over the whole input, since a
+-- copy may reach back 65,535 bytes whatever block it starts in: a match is not lost at a cut.
+-- The bytes differ from the reference's; what they decompress to does not.
+
+import copy/match
+import data/bytes
+import data/core
+import data/machine (
+  bit-and-i64, bit-or-i64, bit-xor-u64, eq-u64, eq-u8, from-i64, to-i64, trailing-zeros-u64,
+  u32-to-i64, wrapping-add-i64, wrapping-i64-to-u32, wrapping-i64-to-u8, wrapping-mul-i64,
+  wrapping-shl-i64, wrapping-shr-i64, wrapping-sub-i64)
+import data/nat (div, from-i64, to-i64)
+
+export compress, compress-into, max-compressed-length, new-table
+
+shl: I64 -> I64 -> I64
+shl x n = wrapping-shl-i64 x (wrapping-i64-to-u32 n)
+
+shr: I64 -> I64 -> I64
+shr x n = wrapping-shr-i64 x (wrapping-i64-to-u32 n)
+
+-- | The most bytes `n` bytes compress to. Reference: MaxCompressedLength.
+max-compressed-length: Nat -> Nat
+max-compressed-length n = 32 + n + div n 6
+
+-- | The table of positions: 2^14 entries of 32 bits. An entry left from other input does no
+-- harm: a candidate counts only when it is in this input and its bytes match.
+new-table: Unit -> Bytes
+new-table _ = new 65536
+
+hash: I64 -> I64
+hash v = bit-and-i64 (shr (bit-and-i64 (wrapping-mul-i64 v 506832829) 4294967295) 16) 65532
+
+t-get: Bytes -> I64 -> I64
+t-get t h = if 0 <= h && h + 4 <= len-i64 t then u32-to-i64 (load-le32-at t h) else 0
+
+t-set: Bytes -> I64 -> I64 -> Unit
+t-set t h v = if 0 <= h && h + 4 <= len-i64 t then store-le32-at t h (wrapping-i64-to-u32 v) else ()
+
+byte-put: Bytes -> I64 -> I64 -> Unit
+byte-put b i v = if 0 <= i && i < len-i64 b then set-u8-at b i (wrapping-i64-to-u8 v) else ()
+
+-- | The four bytes of `v` at `i`.
+word-put: (ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (i: I64) -> (v: I64) -> Unit
+word-put out ol olim i v = if 0 <= i && i <= olim then store-le32-at out i (wrapping-i64-to-u32 v) else ()
+
+-- | A literal of `n` bytes from `s`, written at `op`; the position after it. Reference: EmitLiteral.
+emit-literal: (sl + 16 <= len src, ol + 16 <= len out) => (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (s: I64) -> (n: I64) -> (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (op: I64) -> I64
+emit-literal src sl slim s n out ol olim op =
+  if n < 1 then op
+  else
+    let m = wrapping-sub-i64 n 1 in
+    let extra = (if m < 60 then 0 else if m < 256 then 1 else if m < 65536 then 2 else if m < 16777216 then 3 else 4) in
+    let _ = (if m < 60 then byte-put out op (shl m 2) else byte-put out op (shl (wrapping-add-i64 59 extra) 2)) in
+    let _ = (if m < 60 then () else word-put out ol olim (wrapping-add-i64 op 1) m) in
+    let at = wrapping-add-i64 (wrapping-add-i64 op 1) extra in
+    let _ = copy-literal out ol olim at src sl slim s n in
+    wrapping-add-i64 at n
+
+-- | A copy of 4 to 64 bytes. Reference: EmitCopyAtMost64.
+emit-short: (ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (op: I64) -> (dist: I64) -> (n: I64) -> I64
+emit-short out ol olim op dist n =
+  if n < 12 && dist < 2048 then
+    let v = bit-or-i64 (bit-or-i64 1 (shl (wrapping-sub-i64 n 4) 2)) (bit-or-i64 (shl (shr dist 8) 5) (shl (bit-and-i64 dist 255) 8)) in
+    let _ = word-put out ol olim op v in
+    wrapping-add-i64 op 2
+  else
+    let v = bit-or-i64 (bit-or-i64 2 (shl (wrapping-sub-i64 n 1) 2)) (shl dist 8) in
+    let _ = word-put out ol olim op v in
+    wrapping-add-i64 op 3
+
+-- | A copy of `n` bytes, 4 or more, in as many elements as it takes, none under 4 bytes.
+-- Reference: EmitCopy.
+#[decreases(n)]
+emit-copy: (ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (op: I64) -> (dist: I64) -> (n: I64) -> I64
+emit-copy out ol olim op dist n =
+  if 68 <= n then
+    let next = emit-short out ol olim op dist 64 in
+    emit-copy out ol olim next dist (wrapping-sub-i64 n 64)
+  else if 64 < n then
+    let next = emit-short out ol olim op dist 60 in
+    emit-short out ol olim next dist (wrapping-sub-i64 n 60)
+  else emit-short out ol olim op dist n
+
+#[decreases(stop - b)]
+match-bytes: Bytes -> I64 -> I64 -> I64 -> I64
+match-bytes src a b stop =
+  if b < stop && 0 <= a && a < len-i64 src && 0 <= b && b < len-i64 src then
+    if eq-u8 (get-u8-at src a) (get-u8-at src b) then match-bytes src (wrapping-add-i64 a 1) (wrapping-add-i64 b 1) stop
+    else b
+  else b
+
+-- | How far `src` from `a` and from `b` agree, `b` stopping at `stop`: the first position from
+-- `b` on that does not match. Reference: FindMatchLength.
+#[decreases(stop - b)]
+match-end: (sl + 16 <= len src) => (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (a: I64) -> (b: I64) -> (stop: I64) -> I64
+match-end src sl slim a b stop =
+  if b < stop && 0 <= a && a <= slim && 0 <= b && b <= slim then
+    let x = load-le64-at src a in
+    let y = load-le64-at src b in
+    let diff = bit-xor-u64 x y in
+    if eq-u64 diff 0 then match-end src sl slim (wrapping-add-i64 a 8) (wrapping-add-i64 b 8) stop
+    else
+      let end = wrapping-add-i64 b (shr (u32-to-i64 (trailing-zeros-u64 diff)) 3) in
+      if stop < end then stop else end
+  else match-bytes src a b stop
+
+word-at: (sl + 16 <= len src) => (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (i: I64) -> I64
+word-at src sl slim i = if 0 <= i && i <= slim then u32-to-i64 (load-le32-at src i) else 0
+
+-- | Compress `src[lo .. stop)`: bytes before `ip` are looked at, those before `emit` written to
+-- `out` up to `op`, and `skip` over 32 is the step to the next position. The position after the
+-- last byte written. Reference: the loop of CompressFragment.
+#[decreases(stop - ip)]
+scan: (sl + 16 <= len src, ol + 16 <= len out) => (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (lo: I64) -> (stop: I64) -> (last: I64) -> (t: Bytes) -> (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (ip: I64) -> (emit: I64) -> (op: I64) -> (skip: I64) -> I64
+scan src sl slim lo stop last t out ol olim ip emit op skip =
+  if last < ip || stop <= ip then emit-literal src sl slim emit (wrapping-sub-i64 stop emit) out ol olim op
+  else
+    let v = word-at src sl slim ip in
+    let h = hash v in
+    let cand = t-get t h in
+    let _ = t-set t h ip in
+    let dist = wrapping-sub-i64 ip cand in
+    if lo <= cand && 0 < dist && dist < 65536 && word-at src sl slim cand == v then
+      let op1 = emit-literal src sl slim emit (wrapping-sub-i64 ip emit) out ol olim op in
+      let end = match-end src sl slim (wrapping-add-i64 cand 4) (wrapping-add-i64 ip 4) stop in
+      if end <= ip then op1
+      else
+        let op2 = emit-copy out ol olim op1 dist (wrapping-sub-i64 end ip) in
+        let back = wrapping-sub-i64 end 1 in
+        let _ = (if end <= last then t-set t (hash (word-at src sl slim back)) back else ()) in
+        scan src sl slim lo stop last t out ol olim end end op2 32
+    else
+      let step = shr skip 5 in
+      let next = wrapping-add-i64 ip step in
+      if next <= ip then op
+      else scan src sl slim lo stop last t out ol olim next emit op (wrapping-add-i64 skip step)
+
+-- | The length `n` as a varint at `op`; the position after it.
+#[decreases(n)]
+put-varint: Bytes -> I64 -> I64 -> I64
+put-varint out op n =
+  if n < 128 then
+    let _ = byte-put out op n in
+    wrapping-add-i64 op 1
+  else
+    let _ = byte-put out op (bit-or-i64 (bit-and-i64 n 127) 128) in
+    put-varint out (wrapping-add-i64 op 1) (shr n 7)
+
+-- | Compress `src[lo .. stop)` as one block into `out` at `op`, with the table `t`; the
+-- position after it. `src` holds at least 16 bytes, and `out` room for `max-compressed-length`.
+-- Reference: RawCompress.
+compress-into: Bytes -> I64 -> I64 -> Bytes -> Bytes -> I64 -> I64
+compress-into src lo stop t out op =
+  let body = put-varint out op (wrapping-sub-i64 stop lo) in
+  let rn = len src in
+  let bn = len out in
+  if 16 <= rn && 16 <= bn then
+    let sl = rn - 16 in
+    let ol = bn - 16 in
+    scan src sl (to-i64 sl) lo stop (wrapping-sub-i64 stop 16) t out ol (to-i64 ol) lo lo body 32
+  else body
+
+-- | `src` compressed.
+compress: Bytes -> Bytes
+compress src =
+  let wide = new (max-compressed-length (len src)) in
+  let end = compress-into (roomy src) 0 (len-i64 src) (new-table ()) wide 0 in
+  if 0 <= end then
+    let size = from-i64 end in
+    let out = new size in
+    let _ = (if size <= len wide then copy-range out wide 0 0 size else ()) in
+    out
+  else new 0

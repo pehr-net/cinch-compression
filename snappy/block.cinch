@@ -1,0 +1,189 @@
+-- Upstream (upstream.json): google/snappy 1.3.1 at 9c28114a3, snappy.cc (SnappyDecompressor, RawUncompress).
+-- | Snappy's block format (google/snappy, format_description.txt), decompressed: a varint, the
+-- output's length, then literals and copies until the input ends.
+--
+-- It follows google/snappy, the reference; each function names the part it follows. The length
+-- comes first, so the output is allocated once, at its size, and nothing grows. A header may
+-- claim any length, so a claim no input of this size could meet is refused before anything is
+-- allocated: an element of three bytes yields at most 64, the best ratio there is.
+--
+-- One 8-byte load holds an element's tag and the bytes of its length or offset. The loop's
+-- state is four integers beside the two buffers, and its verdict is one: it allocates nothing.
+
+import copy/match
+import data/bytes
+import data/core
+import data/machine (
+  bit-and-i64, bit-or-i64, from-i64, to-i64, u8-to-i64, wrapping-add-i64, wrapping-i64-to-u32,
+  wrapping-mul-i64, wrapping-shl-i64, wrapping-shr-i64, wrapping-sub-i64, wrapping-u64-to-i64)
+import data/nat (from-i64, to-i64)
+import data/result (Err, Ok, Result)
+
+export SnappyError (..), snappy-error-message
+export decompress, decompress-limit, uncompressed-length
+export decode, reachable, varint, verdict
+
+-- | Why a block was refused. The reference says only that it is corrupt.
+data SnappyError
+  -- | The block breaks a rule of the format.
+  | SnappyCorrupt: String -> SnappyError
+  -- | The input ends inside the length, or inside an element.
+  | SnappyTruncated: SnappyError
+  -- | The output would pass the caller's limit.
+  | SnappyLimit: SnappyError
+
+snappy-error-message: SnappyError -> String
+snappy-error-message e = case e of
+  SnappyCorrupt m -> m
+  SnappyTruncated -> "unexpected end of input"
+  SnappyLimit -> "output limit exceeded"
+
+shl: I64 -> I64 -> I64
+shl x n = wrapping-shl-i64 x (wrapping-i64-to-u32 n)
+
+shr: I64 -> I64 -> I64
+shr x n = wrapping-shr-i64 x (wrapping-i64-to-u32 n)
+
+-- | Byte `i` of `b`, 0 past its end.
+byte-at: Bytes -> I64 -> I64
+byte-at b i = if 0 <= i && i < len-i64 b then u8-to-i64 (get-u8-at b i) else 0
+
+-- | The varint in `src` at `at`, whose input ends at `stop`, from its byte `i` on (0 to
+-- begin): its value and its length, or -1 for one that the input ends inside, -2 for one past
+-- 32 bits. Reference: Varint::Parse32WithLimit, whose fifth byte must be under 16.
+#[decreases(5 - i)]
+varint: Bytes -> I64 -> I64 -> I64 -> I64 -> (I64, I64)
+varint src at stop i acc =
+  if i < 5 then
+    if stop <= wrapping-add-i64 at i then (0, -1)
+    else
+      let b = byte-at src (wrapping-add-i64 at i) in
+      let v = bit-or-i64 acc (shl (bit-and-i64 b 127) (wrapping-mul-i64 i 7)) in
+      if i == 4 && 15 < b then (0, -2)
+      else if b < 128 then (v, wrapping-add-i64 i 1)
+      else varint src at stop (wrapping-add-i64 i 1) v
+  else (0, -2)
+
+-- | The length a block says it decompresses to. Reference: GetUncompressedLength.
+uncompressed-length: Bytes -> Result SnappyError I64
+uncompressed-length src = case varint src 0 (len-i64 src) 0 0 of
+  (n, at) ->
+    if at == -1 then Err SnappyTruncated
+    else if at < 0 then Err (SnappyCorrupt "invalid length")
+    else Ok n
+
+-- | The five bytes at `i`, low byte first, zeros past the input's end.
+word-tail: Bytes -> I64 -> I64
+word-tail src i =
+  let b0 = byte-at src i in
+  let b1 = byte-at src (wrapping-add-i64 i 1) in
+  let b2 = byte-at src (wrapping-add-i64 i 2) in
+  let b3 = byte-at src (wrapping-add-i64 i 3) in
+  let b4 = byte-at src (wrapping-add-i64 i 4) in
+  bit-or-i64 (bit-or-i64 b0 (shl b1 8)) (bit-or-i64 (bit-or-i64 (shl b2 16) (shl b3 24)) (shl b4 32))
+
+-- What the loop ends with.
+
+done: I64
+done = 0
+
+truncated: I64
+truncated = 1
+
+bad-offset: I64
+bad-offset = 2
+
+too-long: I64
+too-long = 3
+
+too-short: I64
+too-short = 4
+
+-- | Decode elements from `ip` until the input ends at `sn`; the block's output starts at `lo`
+-- in `out`, ends at `on` and is written up to `op`. Reference: DecompressAllTags with
+-- SnappyArrayWriter.
+#[decreases(sn - ip)]
+elements: (sl + 16 <= len src, ol + 16 <= len out) => (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (sn: I64) -> (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (lo: I64) -> (on: I64) -> (ip: I64) -> (op: I64) -> I64
+elements src sl slim sn out ol olim lo on ip op =
+  if sn <= ip then (if op == on then done else too-short)
+  else
+    let w = (if 0 <= ip && ip <= slim then wrapping-u64-to-i64 (load-le64-at src ip) else word-tail src ip) in
+    let kind = bit-and-i64 w 3 in
+    let six = bit-and-i64 (shr w 2) 63 in
+    if kind == 0 then
+      let extra = (if six < 60 then 0 else wrapping-sub-i64 six 59) in
+      let n = (if six < 60 then wrapping-add-i64 six 1
+               else wrapping-add-i64 (bit-and-i64 (shr w 8) (wrapping-sub-i64 (shl 1 (shl extra 3)) 1)) 1) in
+      let s = wrapping-add-i64 (wrapping-add-i64 ip 1) extra in
+      let next = wrapping-add-i64 s n in
+      let end = wrapping-add-i64 op n in
+      if next <= ip || sn < next then truncated
+      else if on < end then too-long
+      else
+        let _ = copy-literal out ol olim op src sl slim s n in
+        elements src sl slim sn out ol olim lo on next end
+    else
+      let n = (if kind == 1 then wrapping-add-i64 (bit-and-i64 six 7) 4 else wrapping-add-i64 six 1) in
+      let dist = (if kind == 1 then bit-or-i64 (shl (shr six 3) 8) (bit-and-i64 (shr w 8) 255)
+                  else if kind == 2 then bit-and-i64 (shr w 8) 65535
+                  else bit-and-i64 (shr w 8) 4294967295) in
+      let next = wrapping-add-i64 ip (if kind == 1 then 2 else if kind == 2 then 3 else 5) in
+      let end = wrapping-add-i64 op n in
+      if next <= ip || sn < next then truncated
+      else if dist < 1 || wrapping-sub-i64 op lo < dist then bad-offset
+      else if on < end then too-long
+      else
+        let _ = copy-match out ol olim op dist n in
+        elements src sl slim sn out ol olim lo on next end
+
+-- | A finished loop's code as the caller's result.
+verdict: I64 -> Bytes -> Result SnappyError Bytes
+verdict code out =
+  if code == done then Ok out
+  else if code == truncated then Err SnappyTruncated
+  else if code == bad-offset then Err (SnappyCorrupt "invalid copy offset")
+  else if code == too-long then Err (SnappyCorrupt "output longer than its stated length")
+  else Err (SnappyCorrupt "output shorter than its stated length")
+
+-- | Decode the elements in `src[at .. stop)` into `out[lo .. on)`, and say how it ended
+-- (`verdict` reads it). Both buffers hold at least 16 bytes.
+decode: Bytes -> I64 -> I64 -> Bytes -> I64 -> I64 -> I64
+decode src at stop out lo on =
+  let rn = len src in
+  let bn = len out in
+  if 16 <= rn && 16 <= bn then
+    let sl = rn - 16 in
+    let ol = bn - 16 in
+    elements src sl (to-i64 sl) stop out ol (to-i64 ol) lo on at lo
+  else too-short
+
+-- | Whether `rest` bytes of elements can make `n` bytes of output: an element of three bytes
+-- makes at most 64, and no element has a better ratio.
+reachable: I64 -> I64 -> Bool
+reachable rest n = wrapping-mul-i64 n 3 <= wrapping-mul-i64 rest 64
+
+-- | The block `src` decompressed, refused past `limit` bytes of output. Reference: RawUncompress.
+decompress-limit: I64 -> Bytes -> Result SnappyError Bytes
+decompress-limit limit src = case varint src 0 (len-i64 src) 0 0 of
+  (n, at) ->
+    if at == -1 then Err SnappyTruncated
+    else if at < 0 || n < 0 then Err (SnappyCorrupt "invalid length")
+    else if limit < n then Err SnappyLimit
+    else if reachable (wrapping-sub-i64 (len-i64 src) at) n then
+      let size = from-i64 n in
+      let room = roomy src in
+      if 16 <= size then
+        let out = new size in
+        let code = decode room at (len-i64 src) out 0 n in
+        verdict code out
+      else
+        let wide = new 16 in
+        let code = decode room at (len-i64 src) wide 0 n in
+        let out = new size in
+        let _ = (if size <= 16 then copy-range out wide 0 0 size else ()) in
+        verdict code out
+    else Err (SnappyCorrupt "length past what the input can hold")
+
+-- | The block `src` decompressed, whatever length it says up to the format's 2^32 - 1.
+decompress: Bytes -> Result SnappyError Bytes
+decompress src = decompress-limit 4294967295 src

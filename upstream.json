@@ -101,6 +101,38 @@
     "tests/dict-files/": "zstd/conformance.py"
    }
   },
+  "snappy": {
+   "repo": "https://github.com/google/snappy.git",
+   "tag": "1.3.1",
+   "commit": "9c28114a38866f6deeaa826db918293bc28ae410",
+   "licence": "BSD-3-Clause",
+   "licence_file": "COPYING",
+   "roles": [
+    "ported-from",
+    "conformance-suite",
+    "reference",
+    "format-spec"
+   ],
+   "stable": "^(\\d+)\\.(\\d+)\\.(\\d+)$",
+   "note": "The reference implementation of both formats, and the one snappy/ follows; the formats' descriptions are its format_description.txt and framing_format.txt. It says only whether a block is good, never why not. The snap crate, the competitor, is a port of it. The test files have licences of their own (COPYING, COPYING.notestdata) and are read in place, never copied here.",
+   "modules": {
+    "snappy/block.cinch": [
+     "snappy.cc",
+     "snappy-internal.h",
+     "format_description.txt"
+    ],
+    "snappy/compress.cinch": [
+     "snappy.cc",
+     "snappy-internal.h"
+    ],
+    "snappy/frame.cinch": [
+     "framing_format.txt"
+    ]
+   },
+   "reads": {
+    "testdata/": "snappy/conformance.py, through the snappy-conformance step"
+   }
+  },
   "silesia": {
    "url": "https://sun.aei.polsl.pl/~sdeor/corpus/silesia.zip",
    "sha256": "0626e25f45c0ffb5dc801f13b7c82a3b75743ba07e3a71835a41e3d9f63c77af",
