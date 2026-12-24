@@ -10,11 +10,12 @@
 -- One 8-byte load holds an element's tag and the bytes of its length or offset. The loop's
 -- state is four integers beside the two buffers, and its verdict is one: it allocates nothing.
 
+import common/bytes (byte-at, shl, shr)
 import common/match (copy-literal, copy-match, roomy)
-import data/bytes (copy-range, get-u8-at, len, len-i64, load-le64-at, new)
+import data/bytes (copy-range, len, len-i64, load-le64-at, new)
 import data/machine (
-  bit-and-i64, bit-or-i64, u8-to-i64, wrapping-add-i64, wrapping-i64-to-u32, wrapping-mul-i64,
-  wrapping-shl-i64, wrapping-shr-i64, wrapping-sub-i64, wrapping-u64-to-i64)
+  bit-and-i64, bit-or-i64, wrapping-add-i64, wrapping-mul-i64, wrapping-sub-i64,
+  wrapping-u64-to-i64)
 import data/nat (from-i64, to-i64)
 import data/result (Err, Ok, Result)
 
@@ -39,16 +40,6 @@ snappy-error-message e = case e of
   SnappyTruncated -> "unexpected end of input"
   SnappyLimit -> "output limit exceeded"
   SnappyTooBig -> "input past 4294967295 bytes"
-
-shl: I64 -> I64 -> I64
-shl x n = wrapping-shl-i64 x (wrapping-i64-to-u32 n)
-
-shr: I64 -> I64 -> I64
-shr x n = wrapping-shr-i64 x (wrapping-i64-to-u32 n)
-
--- | Byte `i` of `b`, 0 past its end.
-byte-at: Bytes -> I64 -> I64
-byte-at b i = if 0 <= i && i < len-i64 b then u8-to-i64 (get-u8-at b i) else 0
 
 -- | The varint in `src` at `at`, whose input ends at `stop`, from its byte `i` on (0 to
 -- begin): its value and its length, or -1 for one that the input ends inside, -2 for one past

@@ -1,0 +1,268 @@
+-- Upstream (upstream.json): PSeitz/lz4_flex 0.14.2 at bce9eb0b5, src/frame/{header,decompress}.rs; lz4/lz4 v1.11.1 at aa4647fad, lib/lz4frame.c.
+-- | LZ4 frame decompression (lz4/lz4 doc/lz4_Frame_format.md): a whole input, which is one or
+-- more frames, any of them skippable, read into one output.
+--
+-- The blocks are lz4/block's. liblz4 is the authority on what a frame means: a refusal is the
+-- one LZ4F_decompress gives, found in its order. Two readings are lz4_flex's: a match at
+-- distance 0 is refused, and a block that breaks only the format's end conditions is read
+-- (lz4/block). Legacy frames (magic 0x184C2102) are refused, as LZ4F_decompress refuses them.
+--
+-- The output is allocated once. The block headers are walked first for the most each block can
+-- hold, and a frame's content size is believed up to that; a content size that proves too
+-- small costs a second decode, which gives the frame its own refusal.
+
+import common/bytes (byte-at, le32, shl, shr, to-nat)
+import common/match (copy-run)
+import data/bytes (len-i64, load-le64-at, new)
+import data/machine (bit-and-i64)
+import data/nat (from-i64)
+import data/option (None, Option, Some)
+import data/result (Err, Ok, Result)
+import data/string (String)
+import lz4/block (BlockBad, Decoded, Lz4BlockError, Lz4OutputTooSmall, decode, finish, room-for)
+import text/xx-hash (xxh32)
+
+export Lz4FrameError (..), lz4-frame-error-message
+export lz4-frame-decompress, lz4-frame-decompress-limit, lz4-frame-decompress-dict
+
+-- | Why an input was refused; each but the last two names liblz4's LZ4F_errorCodes.
+data Lz4FrameError
+  | Lz4FrameTypeUnknown: Lz4FrameError
+  | Lz4ReservedFlagSet: Lz4FrameError
+  | Lz4HeaderVersionWrong: Lz4FrameError
+  | Lz4MaxBlockSizeInvalid: Lz4FrameError
+  | Lz4HeaderChecksumInvalid: Lz4FrameError
+  | Lz4BlockChecksumInvalid: Lz4FrameError
+  | Lz4FrameSizeWrong: Lz4FrameError
+  | Lz4ContentChecksumInvalid: Lz4FrameError
+  -- | decompressionFailed: a block was refused, and why.
+  | Lz4DecompressionFailed: Lz4BlockError -> Lz4FrameError
+  -- | The input ends inside a frame, or is empty.
+  | Lz4FrameTruncated: Lz4FrameError
+  -- | The output would pass the caller's limit.
+  | Lz4FrameLimit: Lz4FrameError
+
+lz4-frame-error-message: Lz4FrameError -> String
+lz4-frame-error-message e = case e of
+  Lz4FrameTypeUnknown -> "ERROR_frameType_unknown"
+  Lz4ReservedFlagSet -> "ERROR_reservedFlag_set"
+  Lz4HeaderVersionWrong -> "ERROR_headerVersion_wrong"
+  Lz4MaxBlockSizeInvalid -> "ERROR_maxBlockSize_invalid"
+  Lz4HeaderChecksumInvalid -> "ERROR_headerChecksum_invalid"
+  Lz4BlockChecksumInvalid -> "ERROR_blockChecksum_invalid"
+  Lz4FrameSizeWrong -> "ERROR_frameSize_wrong"
+  Lz4ContentChecksumInvalid -> "ERROR_contentChecksum_invalid"
+  Lz4DecompressionFailed _ -> "ERROR_decompressionFailed"
+  Lz4FrameTruncated -> "the input ends inside a frame"
+  Lz4FrameLimit -> "the output is past the limit"
+
+-- | A frame's header: where its first block's header is, the most a block holds, whether
+-- blocks reach back past their start, which checksums follow, and the content size (0 when
+-- the header gives none, as liblz4 reads it).
+data Head = {
+  body: I64,
+  most: I64,
+  linked: Bool,
+  block-sums: Bool,
+  content-sum: Bool,
+  size: I64,
+}
+
+data Start
+  -- | A skippable frame, and the position past it.
+  | Skip: I64 -> Start
+  | Frame: Head -> Start
+
+bit: I64 -> I64 -> Bool
+bit x n = eq-i64 (bit-and-i64 (shr x n) 1) 1
+
+-- | Eight bytes from `i`, 0 where they are not all there.
+le64: Bytes -> I64 -> I64
+le64 b i =
+  let n = len-i64 b in
+  if 0 <= i && 8 <= n && from-i64 i <= from-i64 n - 8 then wrapping-u64-to-i64 (load-le64-at b i) else 0
+
+-- | xxHash-32, seed 0, of `b[at .. at + n)`.
+range-sum: Bytes -> I64 -> I64 -> I64
+range-sum b at n =
+  if eq-i64 at 0 && eq-i64 n (len-i64 b) then u32-to-i64 (xxh32 b)
+  else if le-i64 n (len-i64 b) then
+    let part = new (to-nat n) in
+    let _ = copy-run part 0 b at n in
+    u32-to-i64 (xxh32 part)
+  else 0
+
+-- | The frame header at `at`. liblz4: LZ4F_decodeHeader, faults in its order.
+start: Bytes -> I64 -> Result Lz4FrameError Start
+start src at =
+  let left = wrapping-sub-i64 (len-i64 src) at in
+  let magic = le32 src at in
+  if lt-i64 left 7 then Err Lz4FrameTruncated
+  else if eq-i64 (bit-and-i64 magic 4294967280) 407710288 then
+    let n = le32 src (wrapping-add-i64 at 4) in
+    if lt-i64 left (wrapping-add-i64 n 8) then Err Lz4FrameTruncated
+    else Ok (Skip (wrapping-add-i64 at (wrapping-add-i64 n 8)))
+  else if ne-i64 magic 407708164 then Err Lz4FrameTypeUnknown
+  else
+    let flg = byte-at src (wrapping-add-i64 at 4) in
+    let sized = bit flg 3 in
+    let n = wrapping-add-i64 7 (wrapping-add-i64 (if sized then 8 else 0) (if bit flg 0 then 4 else 0)) in
+    if bit flg 1 then Err Lz4ReservedFlagSet
+    else if ne-i64 (shr flg 6) 1 then Err Lz4HeaderVersionWrong
+    else if lt-i64 left n then Err Lz4FrameTruncated
+    else
+      let bd = byte-at src (wrapping-add-i64 at 5) in
+      let id = bit-and-i64 (shr bd 4) 7 in
+      let last = wrapping-add-i64 at (wrapping-sub-i64 n 1) in
+      let sum = range-sum src (wrapping-add-i64 at 4) (wrapping-sub-i64 n 5) in
+      if bit bd 7 then Err Lz4ReservedFlagSet
+      else if lt-i64 id 4 then Err Lz4MaxBlockSizeInvalid
+      else if ne-i64 (bit-and-i64 bd 15) 0 then Err Lz4ReservedFlagSet
+      else if ne-i64 (byte-at src last) (bit-and-i64 (shr sum 8) 255) then Err Lz4HeaderChecksumInvalid
+      else Ok (Frame (Head {
+        body = wrapping-add-i64 last 1,
+        most = shl 1 (wrapping-add-i64 8 (shl id 1)),
+        linked = not (bit flg 5),
+        block-sums = bit flg 4,
+        content-sum = bit flg 2,
+        size = if sized then le64 src (wrapping-add-i64 at 6) else 0,
+      }))
+
+-- | A block header's size field, and its position past the block and the block's checksum.
+block-size: I64 -> I64
+block-size h = bit-and-i64 h 2147483647
+
+block-past: Head -> I64 -> I64 -> I64
+block-past hd ip n = wrapping-add-i64 (wrapping-add-i64 ip 4) (wrapping-add-i64 n (if hd.block-sums then 4 else 0))
+
+-- | The most the frame's blocks from `ip` can hold, added to `acc`, and the position past its
+-- end mark; -1 for the position when the blocks do not run to one.
+#[decreases(len-i64 src - ip)]
+blocks-room: Bytes -> Head -> I64 -> I64 -> (I64, I64)
+blocks-room src hd ip acc =
+  if 0 <= ip && ip < len-i64 src then
+    let h = le32 src ip in
+    let n = block-size h in
+    let next = block-past hd ip n in
+    if eq-i64 h 0 then (wrapping-add-i64 ip 4, acc)
+    else if gt-i64 n hd.most || next <= ip then (-1, acc)
+    else
+      let full = wrapping-mul-i64 n 255 in
+      let room = if bit h 31 then n else if gt-i64 full hd.most then hd.most else full in
+      blocks-room src hd next (wrapping-add-i64 acc room)
+  else (-1, acc)
+
+-- | The most the frames from `at` can hold, added to `acc`, up to the first fault. `trust`
+-- takes a frame's content size where it is less.
+#[decreases(len-i64 src - at)]
+frames-room: Bool -> Bytes -> I64 -> I64 -> I64
+frames-room trust src at acc =
+  if 0 <= at && at < len-i64 src then
+    case start src at of
+      Err _ -> acc
+      Ok (Skip next) -> if next <= at then acc else frames-room trust src next acc
+      Ok (Frame hd) ->
+        case blocks-room src hd hd.body 0 of
+          (past, room) ->
+            let next = if hd.content-sum then wrapping-add-i64 past 4 else past in
+            let kept = if trust && gt-i64 hd.size 0 && lt-i64 hd.size room then hd.size else room in
+            let sum = wrapping-add-i64 acc kept in
+            if lt-i64 past 0 || next <= at then sum else frames-room trust src next sum
+  else acc
+
+-- | The position past a frame's last block's end mark, and where its output ends.
+data Body
+  | BodyEnd: I64 -> I64 -> Body
+  | BodyBad: Lz4FrameError -> Body
+
+-- | The frame's blocks from `ip`, into `out[op .. cap)`; `first` is where the frame's output
+-- starts. liblz4: LZ4F_decompress, from dstage_getBlockHeader to dstage_getCBlock.
+#[decreases(len-i64 src - ip)]
+blocks: Bytes -> Head -> I64 -> Bytes -> I64 -> I64 -> I64 -> Bytes -> Body
+blocks src hd ip out cap first op dict =
+  let sn = len-i64 src in
+  if 0 <= ip && ip < sn then
+    let h = le32 src ip in
+    let n = block-size h in
+    let from = wrapping-add-i64 ip 4 in
+    let stop = wrapping-add-i64 from n in
+    let next = block-past hd ip n in
+    if gt-i64 from sn then BodyBad Lz4FrameTruncated
+    else if eq-i64 h 0 then BodyEnd from op
+    else if gt-i64 n hd.most then BodyBad Lz4MaxBlockSizeInvalid
+    else if gt-i64 next sn || next <= ip then BodyBad Lz4FrameTruncated
+    else if hd.block-sums && ne-i64 (range-sum src from n) (le32 src stop) then BodyBad Lz4BlockChecksumInvalid
+    else if bit h 31 then
+      if gt-i64 n (wrapping-sub-i64 cap op) then BodyBad Lz4FrameLimit
+      else
+        let _ = copy-run out op src from n in
+        blocks src hd next out cap first (wrapping-add-i64 op n) dict
+    else
+      let full = wrapping-add-i64 op hd.most in
+      let top = if gt-i64 full cap then cap else full in
+      case decode src from stop out op (if hd.linked then first else op) top dict of
+        Decoded op2 -> blocks src hd next out cap first op2 dict
+        BlockBad e -> BodyBad (case e of
+          Lz4OutputTooSmall _ _ -> if gt-i64 full cap then Lz4FrameLimit else Lz4DecompressionFailed e
+          _ -> Lz4DecompressionFailed e)
+  else BodyBad Lz4FrameTruncated
+
+-- | Every frame from `at`, into `out[op .. cap)`: where the output ends. liblz4:
+-- LZ4F_decompress a frame at a time, and dstage_getSuffix at each one's end.
+#[decreases(len-i64 src - at)]
+frames: Bytes -> I64 -> Bytes -> I64 -> I64 -> Bytes -> Result Lz4FrameError I64
+frames src at out cap op dict =
+  let sn = len-i64 src in
+  if 0 <= at && at < sn then
+    case start src at of
+      Err e -> Err e
+      Ok (Skip next) -> if next <= at then Err Lz4FrameTruncated else frames src next out cap op dict
+      Ok (Frame hd) ->
+        case blocks src hd hd.body out cap op op dict of
+          BodyBad e -> Err e
+          BodyEnd past op2 ->
+            let n = wrapping-sub-i64 op2 op in
+            let next = if hd.content-sum then wrapping-add-i64 past 4 else past in
+            if ne-i64 hd.size 0 && ne-i64 hd.size n then Err Lz4FrameSizeWrong
+            else if gt-i64 next sn || next <= at then Err Lz4FrameTruncated
+            else if hd.content-sum && ne-i64 (range-sum out op n) (le32 src past) then Err Lz4ContentChecksumInvalid
+            else frames src next out cap op2 dict
+  else Ok op
+
+-- | One decode into a buffer of `room` bytes, or of `limit` when that is less.
+attempt: (limit: I64) -> (dict: Bytes) -> (src: Bytes) -> (room: I64) -> Result Lz4FrameError { b: Bytes | len-i64 b <= limit }
+attempt limit dict src room =
+  let cap = if gt-i64 room limit then limit else room in
+  let out = room-for cap in
+  case frames src 0 out cap 0 dict of
+    Err e -> Err e
+    Ok n -> case finish limit out n of
+      Some b -> Ok b
+      None -> Err Lz4FrameLimit
+
+-- | Every frame in `src`, decompressed and joined.
+lz4-frame-decompress: Bytes -> Result Lz4FrameError Bytes
+lz4-frame-decompress src = case lz4-frame-decompress-limit 9223372036854775807 src of
+  Ok b -> Ok b
+  Err e -> Err e
+
+-- | `lz4-frame-decompress`, refusing output longer than `limit`, which also bounds what is
+-- allocated for it.
+lz4-frame-decompress-limit: (limit: I64) -> (src: Bytes) -> Result Lz4FrameError { b: Bytes | len-i64 b <= limit }
+lz4-frame-decompress-limit limit src = lz4-frame-decompress-dict (new 0) limit src
+
+-- | `lz4-frame-decompress-limit` with the dictionary the frames were compressed with. The
+-- dictionary ID a header may give is not compared: matching it is the caller's.
+-- liblz4: LZ4F_decompress_usingDict.
+lz4-frame-decompress-dict: (dict: Bytes) -> (limit: I64) -> (src: Bytes) -> Result Lz4FrameError { b: Bytes | len-i64 b <= limit }
+lz4-frame-decompress-dict dict limit src =
+  if eq-i64 (len-i64 src) 0 then Err Lz4FrameTruncated
+  else
+    let guess = frames-room True src 0 0 in
+    case attempt limit dict src guess of
+      Ok b -> Ok b
+      Err e -> case e of
+        Lz4FrameLimit ->
+          let room = frames-room False src 0 0 in
+          if lt-i64 guess limit && gt-i64 room guess then attempt limit dict src room else Err e
+        _ -> Err e

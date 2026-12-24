@@ -8,24 +8,18 @@
 -- copy may reach back 65,535 bytes whatever block it starts in: a match is not lost at a cut.
 -- The bytes differ from the reference's; what they decompress to does not.
 
+import common/bytes (byte-put, shl, shr)
 import common/match (copy-literal, roomy)
 import data/bytes (
-  copy-range, get-u8-at, len, len-i64, load-le32-at, load-le64-at, new, set-u8-at, store-le32-at)
+  copy-range, get-u8-at, len, len-i64, load-le32-at, load-le64-at, new, store-le32-at)
 import data/machine (
   bit-and-i64, bit-or-i64, bit-xor-u64, eq-u64, eq-u8, trailing-zeros-u64, u32-to-i64,
-  wrapping-add-i64, wrapping-i64-to-u32, wrapping-i64-to-u8, wrapping-mul-i64, wrapping-shl-i64,
-  wrapping-shr-i64, wrapping-sub-i64)
+  wrapping-add-i64, wrapping-i64-to-u32, wrapping-mul-i64, wrapping-sub-i64)
 import data/nat (div, from-i64, to-i64)
 import data/result (Err, Ok, Result)
 import snappy/block (SnappyError, SnappyTooBig)
 
 export compress, compress-into, max-compressed-length, new-table
-
-shl: I64 -> I64 -> I64
-shl x n = wrapping-shl-i64 x (wrapping-i64-to-u32 n)
-
-shr: I64 -> I64 -> I64
-shr x n = wrapping-shr-i64 x (wrapping-i64-to-u32 n)
 
 -- | The most bytes `n` bytes compress to. Reference: MaxCompressedLength.
 max-compressed-length: Nat -> Nat
@@ -49,9 +43,6 @@ t-set: Bytes -> I64 -> I64 -> Unit
 t-set t h v =
   let n = len-i64 t in
   if 0 <= h && 4 <= n && from-i64 h <= from-i64 n - 4 then store-le32-at t h (wrapping-i64-to-u32 v) else ()
-
-byte-put: Bytes -> I64 -> I64 -> Unit
-byte-put b i v = if 0 <= i && i < len-i64 b then set-u8-at b i (wrapping-i64-to-u8 v) else ()
 
 -- | The four bytes of `v` at `i`.
 word-put: (ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (i: I64) -> (v: I64) -> Unit

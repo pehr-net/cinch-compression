@@ -7,12 +7,13 @@
 -- and every fault of structure, the output is allocated once, and a second pass fills it. The
 -- reference ships the format's description and no code for it.
 
+import common/bytes (byte-at, byte-put, le32, shl)
 import common/match (copy-run, roomy)
-import data/bytes (copy-range, get-u8-at, len, len-i64, load-le64-at, new, set-u8-at)
+import data/bytes (copy-range, get-u8-at, len, len-i64, load-le64-at, new)
 import data/machine (
-  bit-and-i64, bit-or-i64, bit-xor-u32, ne-i64, u32-to-i64, u8-to-i64, wrapping-add-i64, wrapping-i64-to-u32,
-  wrapping-i64-to-u8, wrapping-shl-i64, wrapping-shr-i64, wrapping-sub-i64)
-import data/nat (div, from-i64, to-i64)
+  bit-and-i64, bit-or-i64, bit-xor-u32, ne-i64, u32-to-i64, wrapping-add-i64, wrapping-shr-i64,
+  wrapping-sub-i64)
+import data/nat (div, from-i64)
 import data/result (Err, Ok, Result)
 import prim/simd-ext (hw-crc32c-u64, hw-crc32c-u8)
 import snappy/block (
@@ -22,21 +23,9 @@ import snappy/compress as c
 
 export frame-compress, frame-decompress, frame-decompress-limit
 
-shl: I64 -> I64 -> I64
-shl x n = wrapping-shl-i64 x (wrapping-i64-to-u32 n)
-
-byte-at: Bytes -> I64 -> I64
-byte-at b i = if 0 <= i && i < len-i64 b then u8-to-i64 (get-u8-at b i) else 0
-
-byte-put: Bytes -> I64 -> I64 -> Unit
-byte-put b i v = if 0 <= i && i < len-i64 b then set-u8-at b i (wrapping-i64-to-u8 v) else ()
-
 -- | Three bytes at `i`, low byte first.
 le24: Bytes -> I64 -> I64
 le24 b i = bit-or-i64 (byte-at b i) (bit-or-i64 (shl (byte-at b (wrapping-add-i64 i 1)) 8) (shl (byte-at b (wrapping-add-i64 i 2)) 16))
-
-le32: Bytes -> I64 -> I64
-le32 b i = bit-or-i64 (le24 b i) (shl (byte-at b (wrapping-add-i64 i 3)) 24)
 
 put-le24: Bytes -> I64 -> I64 -> Unit
 put-le24 b i v =

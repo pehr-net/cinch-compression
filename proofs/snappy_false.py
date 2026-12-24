@@ -15,15 +15,15 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MATCH, BLOCK, COMPRESS = 'common/match.cinch', 'snappy/block.cinch', 'snappy/compress.cinch'
+BYTES, MATCH, BLOCK, COMPRESS = 'common/bytes.cinch', 'common/match.cinch', 'snappy/block.cinch', 'snappy/compress.cinch'
 WORDS = """  let b = new 32 in
   let c = new 32 in
   if 16 <= len b && 16 <= len c then
     let sl = len b - 16 in
     let ol = len c - 16 in
 """
-DECODES = ['shl', 'shr', 'byte-at', 'word-tail', 'tag-word', 'done', 'truncated', 'bad-offset', 'too-long', 'too-short', 'elements']
-SCANS = ['shl', 'shr', 'hash', 't-get', 't-set', 'byte-put', 'word-put', 'emit-literal', 'emit-short', 'emit-copy', 'match-bytes', 'match-end', 'word-at', 'scan']
+DECODES = ['word-tail', 'tag-word', 'done', 'truncated', 'bad-offset', 'too-long', 'too-short', 'elements']
+SCANS = ['hash', 't-get', 't-set', 'word-put', 'emit-literal', 'emit-short', 'emit-copy', 'match-bytes', 'match-end', 'word-at', 'scan']
 
 # path: (module, functions, the one changed, its text, the text put in, what is wrong, main)
 PROGRAMS = {
@@ -36,11 +36,11 @@ PROGRAMS = {
         'a match that starts before the buffer is read there',
         WORDS + '    let _ = widen c ol (to-i64 ol) 0 (-1) 4 in 0\n  else 1'),
     'bounds/tag-load': (
-        BLOCK, ['shl', 'byte-at', 'word-tail', 'tag-word'], 'tag-word', 'ip <= slim', 'ip < len-i64 src',
+        BLOCK, ['word-tail', 'tag-word'], 'tag-word', 'ip <= slim', 'ip < len-i64 src',
         'the word at the last elements runs past the input',
         WORDS + '    if tag-word b sl (to-i64 sl) 30 == 0 then 0 else 1\n  else 1'),
     'bounds/byte-put': (
-        COMPRESS, ['byte-put'], 'byte-put', 'i < len-i64 b', 'i <= len-i64 b',
+        BYTES, ['byte-put'], 'byte-put', 'i < len-i64 b', 'i <= len-i64 b',
         'a byte may be written one past the end', '  let _ = byte-put (new 16) 16 1 in 0'),
     'bounds/hash-entry': (
         COMPRESS, ['t-get'], 't-get', 'from-i64 h <= from-i64 n - 4', 'h < n',

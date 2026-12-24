@@ -1,6 +1,6 @@
 {
- "date": "2026-12-24T16:45:59-0600",
- "port_commit": "ab0628df7",
+ "date": "2026-12-24T16:50:53-0600",
+ "port_commit": "66d95f7ea",
  "machine": "cinchb",
  "opt": 2,
  "compiler": {
@@ -195,6 +195,84 @@
    },
    "false": {
     "proofs/false/deflate-effects-foreign/libc-move.cinch": "refused"
+   }
+  },
+  "lz4:parser/bounds": {
+   "claim": "every byte read, write and copy in lz4/block, lz4/frame, common/bytes and common/match is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site",
+   "check": "proofs/lz4-check.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "common/bytes.cinch": "4472caae6b0afa30094d3617fb34ef5d0d44de87",
+    "common/match.cinch": "65668ba12eb701406c53f6f7c1f1c035c3cf60a6",
+    "lz4/block.cinch": "f49be198fcac12d80ef4c600ae9ee3d8e4a29e40",
+    "lz4/frame.cinch": "c68ebfad0cf26c7c39d5c742b3ba94c394ff612e",
+    "proofs/false/lz4-bounds/length-read.cinch": "069030dcea0fad10243e3790096730e31dc6a822",
+    "proofs/false/lz4-bounds/match-copy.cinch": "efd1a79a70f5ee6a5a9ffd24d8f1ac596f429afe",
+    "proofs/false/lz4-bounds/offset-read.cinch": "b07149399ff01f8a3ab67729d4c366ba455fa9fb",
+    "proofs/false/lz4-bounds/word-read.cinch": "0c121e532852e8958918fef1ae5418c1b25042d1",
+    "proofs/lz4-check.cinch": "ea2e9e6354bef2153cfa919d00c9cf7988368f97"
+   },
+   "false": {
+    "proofs/false/lz4-bounds/length-read.cinch": "refused",
+    "proofs/false/lz4-bounds/match-copy.cinch": "refused",
+    "proofs/false/lz4-bounds/offset-read.cinch": "refused",
+    "proofs/false/lz4-bounds/word-read.cinch": "refused"
+   }
+  },
+  "lz4:parser/no-fault": {
+   "claim": "no trap is reachable from any input in lz4/block, lz4/frame, common/bytes and common/match: every nat/from-i64 carries its 0 <= x evidence, nothing divides, and every shift is a total wrapping form; running out of memory is outside the claim",
+   "check": "proofs/lz4-check.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "common/bytes.cinch": "4472caae6b0afa30094d3617fb34ef5d0d44de87",
+    "common/match.cinch": "65668ba12eb701406c53f6f7c1f1c035c3cf60a6",
+    "lz4/block.cinch": "f49be198fcac12d80ef4c600ae9ee3d8e4a29e40",
+    "lz4/frame.cinch": "c68ebfad0cf26c7c39d5c742b3ba94c394ff612e",
+    "proofs/false/lz4-no-fault/copy-length.cinch": "4c3bc4dc1f3daac0bc040dbe05bd94b6f4d56d16",
+    "proofs/false/lz4-no-fault/output-size.cinch": "041856122e3b327440d63dc2fb9c442d4f7a972c",
+    "proofs/lz4-check.cinch": "ea2e9e6354bef2153cfa919d00c9cf7988368f97"
+   },
+   "false": {
+    "proofs/false/lz4-no-fault/copy-length.cinch": "refused",
+    "proofs/false/lz4-no-fault/output-size.cinch": "refused"
+   }
+  },
+  "lz4:parser/terminates": {
+   "claim": "every loop in lz4/block, lz4/frame, common/bytes and common/match terminates on every input, by a measure the checker proves (input left, bytes left to copy); the standard library's xxHash-32, which the frame's checksums call, is outside the claim",
+   "check": "proofs/lz4-check.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "common/bytes.cinch": "4472caae6b0afa30094d3617fb34ef5d0d44de87",
+    "common/match.cinch": "65668ba12eb701406c53f6f7c1f1c035c3cf60a6",
+    "lz4/block.cinch": "f49be198fcac12d80ef4c600ae9ee3d8e4a29e40",
+    "lz4/frame.cinch": "c68ebfad0cf26c7c39d5c742b3ba94c394ff612e",
+    "proofs/false/lz4-terminates/block-progress.cinch": "3321e3cb650a54faa072c7a8d5f0048295ca308a",
+    "proofs/false/lz4-terminates/length-progress.cinch": "79be121e725a9b81eedfc4e49f142dad26de2537",
+    "proofs/lz4-check.cinch": "ea2e9e6354bef2153cfa919d00c9cf7988368f97"
+   },
+   "false": {
+    "proofs/false/lz4-terminates/block-progress.cinch": "refused",
+    "proofs/false/lz4-terminates/length-progress.cinch": "refused"
+   }
+  },
+  "lz4:kernel/bounded-output": {
+   "claim": "a decompressor's output is never longer than the size or limit its caller gives: lz4-block-decompress, lz4-frame-decompress-limit and their dictionary forms state it in their result type",
+   "check": "proofs/lz4-check.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "lz4/block.cinch": "f49be198fcac12d80ef4c600ae9ee3d8e4a29e40",
+    "lz4/frame.cinch": "c68ebfad0cf26c7c39d5c742b3ba94c394ff612e",
+    "proofs/false/lz4-bounded-output/cut-length.cinch": "b6a7d6074d84f90dce3ebc3b913b56a2eb4660fa",
+    "proofs/false/lz4-bounded-output/whole-buffer.cinch": "a7be52630a553b074546089bea486672d1968fb6",
+    "proofs/lz4-check.cinch": "ea2e9e6354bef2153cfa919d00c9cf7988368f97"
+   },
+   "false": {
+    "proofs/false/lz4-bounded-output/cut-length.cinch": "refused",
+    "proofs/false/lz4-bounded-output/whole-buffer.cinch": "refused"
    }
   },
   "snappy:parser/bounds": {

@@ -1,0 +1,44 @@
+{
+ "suite": "liblz4 1.11.1 and lz4_flex 0.14.2",
+ "passed": 31689,
+ "total": 31689,
+ "date": "2026-12-24",
+ "sections": {
+  "s1-vectors": {
+   "cases": 529,
+   "failed": 0
+  },
+  "s2-blocks": {
+   "cases": 900,
+   "failed": 0
+  },
+  "s3-frames": {
+   "cases": 2480,
+   "failed": 0
+  },
+  "s4-truncated": {
+   "cases": 5429,
+   "failed": 0
+  },
+  "s5-corrupt": {
+   "cases": 21966,
+   "failed": 0
+  },
+  "s6-joined": {
+   "cases": 19,
+   "failed": 0
+  },
+  "s7-dictionaries": {
+   "cases": 320,
+   "failed": 0
+  },
+  "s8-limit": {
+   "cases": 22,
+   "failed": 0
+  },
+  "s9-large": {
+   "cases": 24,
+   "failed": 0
+  }
+ }
+}

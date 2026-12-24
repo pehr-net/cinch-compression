@@ -1,21 +1,12 @@
 -- | False terminates: snappy/block.cinch's `elements` with one fault:
 -- a literal whose length wraps may step back.
 -- Written by proofs/snappy_false.py.
+import common/bytes (byte-at, shl, shr)
 import common/match (copy-literal, copy-match)
-import data/bytes (get-u8-at, len, len-i64, load-le64-at, new)
+import data/bytes (len, load-le64-at, new)
 import data/machine (
-  bit-and-i64, bit-or-i64, u8-to-i64, wrapping-add-i64, wrapping-i64-to-u32, wrapping-shl-i64,
-  wrapping-shr-i64, wrapping-sub-i64, wrapping-u64-to-i64)
+  bit-and-i64, bit-or-i64, wrapping-add-i64, wrapping-sub-i64, wrapping-u64-to-i64)
 import data/nat (to-i64)
-
-shl: I64 -> I64 -> I64
-shl x n = wrapping-shl-i64 x (wrapping-i64-to-u32 n)
-
-shr: I64 -> I64 -> I64
-shr x n = wrapping-shr-i64 x (wrapping-i64-to-u32 n)
-
-byte-at: Bytes -> I64 -> I64
-byte-at b i = if 0 <= i && i < len-i64 b then u8-to-i64 (get-u8-at b i) else 0
 
 word-tail: Bytes -> I64 -> I64
 word-tail src i =

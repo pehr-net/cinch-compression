@@ -1,17 +1,10 @@
 -- | False bounds: snappy/block.cinch's `tag-word` with one fault:
 -- the word at the last elements runs past the input.
 -- Written by proofs/snappy_false.py.
-import data/bytes (get-u8-at, len, len-i64, load-le64-at, new)
-import data/machine (
-  bit-or-i64, u8-to-i64, wrapping-add-i64, wrapping-i64-to-u32, wrapping-shl-i64,
-  wrapping-u64-to-i64)
+import common/bytes (byte-at, shl)
+import data/bytes (len, len-i64, load-le64-at, new)
+import data/machine (bit-or-i64, wrapping-add-i64, wrapping-u64-to-i64)
 import data/nat (to-i64)
-
-shl: I64 -> I64 -> I64
-shl x n = wrapping-shl-i64 x (wrapping-i64-to-u32 n)
-
-byte-at: Bytes -> I64 -> I64
-byte-at b i = if 0 <= i && i < len-i64 b then u8-to-i64 (get-u8-at b i) else 0
 
 word-tail: Bytes -> I64 -> I64
 word-tail src i =
