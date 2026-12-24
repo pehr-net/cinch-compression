@@ -119,6 +119,25 @@ def agrees(got, want):
     return got == want
 
 
+BATCH_FILES = 500
+BATCH_BYTES = 32 << 20
+
+
+def batches(items):
+    """`items` (index, path) split into calls of the CLI of at most BATCH_FILES files and about
+    BATCH_BYTES of compressed input, so the memory one process holds stays bounded."""
+    batch, size = [], 0
+    for item in items:
+        n = item[1].stat().st_size
+        if batch and (len(batch) >= BATCH_FILES or size + n > BATCH_BYTES):
+            yield batch
+            batch, size = [], 0
+        batch.append(item)
+        size += n
+    if batch:
+        yield batch
+
+
 class Run:
     """The cases of one run, written under WORK and read by CLI a mode at a time."""
 
@@ -143,8 +162,7 @@ class Run:
             args = [self.cli, mode.split(':')[0]]
             if mode.startswith('zlib-dict:'):
                 args.append(str(self.dicts[mode]))
-            for at in range(0, len(items), 500):
-                batch = items[at:at + 500]
+            for batch in batches(items):
                 r = subprocess.run([*args, *(str(p) for _, p in batch)], capture_output=True, text=True, check=False)  # noqa: S603 -- our own program
                 lines = r.stdout.splitlines()
                 if r.returncode != 0 or len(lines) != len(batch):

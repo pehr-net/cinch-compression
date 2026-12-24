@@ -1,4 +1,4 @@
--- | Whether memory comes back between calls: `leak MODE FILE`, twenty rounds of MODE on FILE
+-- | Whether memory comes back between calls: `leak MODE FILE` (FILE unread by `nested`), twenty rounds of MODE on FILE
 -- read once. MODE `inflate`: inflate-raw of FILE; `alloc`: a Bytes of FILE's size, FILE
 -- copied in; `grow`: a Bytes of half that size, then one twice as big with the first copied
 -- in, as inflate's growth does. Prints the sum of the lengths; run under /usr/bin/time.
@@ -109,6 +109,58 @@ run-look-bound c op =
       let _ = (if bytes-len d <= bytes-len g then bytes-copy-range g d 0 0 (bytes-len d) else ()) in
       run-look-bound (Carry { buf = g, n = o }) o
 
+data Rd = {
+  ip: I64,
+  bc: I64,
+}
+
+data St3 = {
+  br: Rd,
+  out: Bytes,
+  op: I64,
+}
+
+-- | Fills `out` from `op` up by `step` bytes: Grow2 when they do not fit, as inflate's codes.
+fill: Bytes -> I64 -> I64 -> Step2
+fill out op step = if gt-i64 (wrapping-add-i64 op step) (bytes-len-i64 out) then Grow2 op else Done2 (wrapping-add-i64 op step)
+
+-- | inflate's run-codes with all of its shape: the state a nested record, returned in a
+-- Result, the grown buffer swapped into a rebuilt state.
+#[diverges]
+run3: St3 -> I64 -> Result String St3
+run3 st step =
+  case fill st.out st.op step of
+    Done2 o -> Ok (St3 { br = Rd { ip = wrapping-add-i64 st.br.ip 1, bc = st.br.bc }, out = st.out, op = o })
+    Grow2 o ->
+      let d = st.out in
+      let g = bytes-new (bytes-len d + bytes-len d) in
+      let _ = (if bytes-len d <= bytes-len g then bytes-copy-range g d 0 0 (bytes-len d) else ()) in
+      run3 (St3 { br = Rd { ip = st.br.ip, bc = st.br.bc }, out = g, op = o }) step
+
+-- | inflate's blocks: `k` blocks, each a non-tail call of run3 whose state the next continues.
+#[diverges]
+blocks3: St3 -> I64 -> I64 -> Result String St3
+blocks3 st k step =
+  if le-i64 k 0 then Ok st
+  else case run3 st step of
+    Err e -> Err e
+    Ok s2 -> blocks3 s2 (wrapping-sub-i64 k 1) step
+
+-- | inflate-at's shape: a 1 MiB start, 64 blocks of 64 KiB (4 MiB out, so 1 to 2 to 4 to 8
+-- MiB), the result copied out of the final state.
+nested: Unit -> I64
+nested _ =
+  let st = St3 { br = Rd { ip = 0, bc = 0 }, out = bytes-new 1048576, op = 0 } in
+  case blocks3 st 64 65536 of
+    Err _ -> 0
+    Ok fin ->
+      let b = bytes-new (to-nat fin.op) in
+      let _ = (if bytes-len b <= bytes-len fin.out then bytes-copy-range b fin.out 0 0 (bytes-len b) else ()) in
+      bytes-len-i64 b
+
+to-nat: I64 -> Nat
+to-nat x = if 0 <= x then nat-from-i64 x else 0
+
 once: String -> Bytes -> I64
 once mode b =
   let n = bytes-len-i64 b in
@@ -124,6 +176,7 @@ once mode b =
   else if mode == "inflate-hint" then (case inflate-at b 0 (bytes-new 0) 5345280 no-limit of
     Ok r -> bytes-len-i64 r.bytes
     Err _ -> 0)
+  else if mode == "nested" then nested ()
   else if mode == "hint-1m" then (case inflate-at b 0 (bytes-new 0) 1048576 no-limit of
     Ok r -> bytes-len-i64 r.bytes
     Err _ -> 0)

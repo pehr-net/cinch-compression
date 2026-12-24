@@ -1,0 +1,36 @@
+{
+ "suite": "deflate",
+ "passed": 18929,
+ "total": 18929,
+ "date": "2026-12-24",
+ "sections": {
+  "s1-infcover": {
+   "cases": 46,
+   "failed": 0
+  },
+  "s2-blocks": {
+   "cases": 671,
+   "failed": 0
+  },
+  "s3-truncated": {
+   "cases": 8081,
+   "failed": 0
+  },
+  "s4-corrupt": {
+   "cases": 10107,
+   "failed": 0
+  },
+  "s5-limit": {
+   "cases": 12,
+   "failed": 0
+  },
+  "s6-dictionary": {
+   "cases": 3,
+   "failed": 0
+  },
+  "s7-large": {
+   "cases": 9,
+   "failed": 0
+  }
+ }
+}

@@ -2,14 +2,14 @@
 
 Compression codecs for Cinch, written in Cinch and judged against the Rust crates and Python
 packages a program would otherwise call: DEFLATE (with the zlib and gzip framings) first, then
-LZ4, Snappy, Zstandard and bzip2, a directory each. **Status: DEFLATE decompression in
-conformance; nothing here is a release.**
+LZ4, Snappy, Zstandard and bzip2, a directory each. **Status: DEFLATE decompression passes
+conformance (18,929 cases); not yet timed; nothing here is a release.**
 
 ## What works
 
 | Codec | Decompress | Compress | Directory |
 | --- | --- | --- | --- |
-| DEFLATE, zlib, gzip | written, in conformance | not started | deflate/ |
+| DEFLATE, zlib, gzip | passes conformance; keeps memory when its output grows (below) | not started | deflate/ |
 | LZ4, Snappy, Zstandard, bzip2 | the standard library's, measured in the triage | the same | planned |
 
 ## Why this port exists, and the triage
@@ -19,7 +19,7 @@ against its Rust crate and Python package on four files of the Silesia corpus, b
 none is within reach of its competitors, and the standard library's zlib and gzip decoders walk
 lists, about 35 times slower than its own raw DEFLATE decoder, which is where Parquet's 374x on
 gzip pages comes from. One library's Zstandard frames at level 3 fail libzstd's check
-(being reduced, triage/zstd_reduce.py).
+(reduced to Silesia xml bytes 30,986 to 321,778, triage/zstd_reduce.py).
 
 ## Tracking upstream
 
@@ -77,12 +77,19 @@ Each entry:
 
 ## Conformance
 
-`python3 infra/run.py --conformance` builds deflate/cli and judges it by zlib, through Python's
-zlib module, in six sections (deflate/conformance.py says each in full): zlib's infcover
+The `conformance` step builds deflate/cli and judges it by zlib, through Python's zlib module, in
+seven sections (deflate/conformance.py says each in full): zlib's infcover
 vectors; every block type, level and strategy in all three framings on corpus slices; every
 prefix of small streams; every byte of small streams changed; the output cap, a 64 MiB bomb
 included; preset dictionaries; whole files of 10 to 41 MB, past the standard library's stack
-ceiling. A refusal must carry zlib's own message for the same fault.
+ceiling. A refusal must carry zlib's own message for the same fault. The newest run's counts are
+in conformance/deflate/result.json.
+
+Known fault: when inflate grows its output buffer part way through a call, the buffer it
+replaces is not freed (about 5 MB a call on Silesia xml with one growth, 11 MB with three;
+none when the caller gives the output size). Stage 3 keeps a reference it should drop;
+deflate/leak.cinch measures it, and the Cinch Patch Series holds the fix. Until then,
+conformance runs the CLI in batches of at most 32 MB of input.
 
 ## Working here
 

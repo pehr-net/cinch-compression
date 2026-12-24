@@ -50,16 +50,20 @@ skip-zeros: Bytes -> I64 -> I64
 skip-zeros b i =
   if lt-i64 i (bytes-len-i64 b) && eq-i64 (byte-at b i) 0 then skip-zeros b (wrapping-add-i64 i 1) else i
 
--- | The member header at `at`: where its DEFLATE stream starts.
+-- | The member header at `at`: where its DEFLATE stream starts. Each field is judged as soon as
+-- its bytes are there, as zlib does (magic at two bytes, method and flags at four), so a short
+-- header with a bad field is refused rather than called truncated.
 header: Bytes -> Bytes -> I64 -> Result InflateError I64
 header crc src at =
   let n = bytes-len-i64 src in
-  if gt-i64 (wrapping-add-i64 at 10) n then Err InflateTruncated
+  if gt-i64 (wrapping-add-i64 at 2) n then Err InflateTruncated
   else if ne-i64 (byte-at src at) 31 || ne-i64 (byte-at src (wrapping-add-i64 at 1)) 139 then Err (InflateCorrupt "incorrect header check")
+  else if gt-i64 (wrapping-add-i64 at 4) n then Err InflateTruncated
   else if ne-i64 (byte-at src (wrapping-add-i64 at 2)) 8 then Err (InflateCorrupt "unknown compression method")
   else
     let flg = byte-at src (wrapping-add-i64 at 3) in
     if ne-i64 (bit-and-i64 flg 224) 0 then Err (InflateCorrupt "unknown header flags set")
+    else if gt-i64 (wrapping-add-i64 at 10) n then Err InflateTruncated
     else
       let p1 = wrapping-add-i64 at 10 in
       let p2 = if ne-i64 (bit-and-i64 flg 4) 0 then wrapping-add-i64 (wrapping-add-i64 p1 2) (le16 src p1) else p1 in

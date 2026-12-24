@@ -24,7 +24,8 @@ import deflate/gzip
 import deflate/inflate
 import deflate/zlib
 import effect/process
-import triage/load
+import data/path
+import effect/fs
 
 -- | A line on standard output.
 say: String -> [IO] Unit
@@ -57,6 +58,14 @@ auto s =
   if eq-i64 (byte-at s 0) 31 && eq-i64 (byte-at s 1) 139 then gzip-decompress s
   else zlib-decompress s
 
+-- | The whole of the file at `path` (empty files included), or None.
+read-all: String -> [IO] Option Bytes
+read-all path = do
+  got <- fs-read (path-from-string path)
+  case got of
+    Ok b -> Some b
+    Err _ -> None
+
 said: Bytes -> Result InflateError Bytes -> String
 said crc r = case r of
   Ok b -> foldr string-concat "" ["ok ", string-from-i64 (bytes-len-i64 b), " ", string-from-i64 (crc32-update crc 0 b 0 (bytes-len-i64 b))]
@@ -70,7 +79,7 @@ each: Bytes -> (Bytes -> Result InflateError Bytes) -> List String -> Int -> [IO
 each crc f paths worst = case paths of
   Nil -> worst
   Cons p rest -> do
-    got <- slurp p
+    got <- read-all p
     case got of
       None -> do
         _ <- line ["unreadable"]
@@ -89,7 +98,7 @@ main = do
         if mode == "zlib-dict" then
           (case paths of
             Cons d rest -> do
-              got <- slurp d
+              got <- read-all d
               case got of
                 None -> 2
                 Some dict -> case decoder mode dict of

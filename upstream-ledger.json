@@ -94,9 +94,10 @@
       "deflate/conformance.py"
      ],
      "class": "correctness",
-     "disposition": "pending",
+     "disposition": "adopted",
      "recorded": "2026-12-23",
-     "why": "deflate/conformance.py reads it (section s1); adopted with the commit that lands it, once inflate passes."
+     "ours_commit": "b36ec557ca4ece52842625a015e3d6a143648b36",
+     "decided": "2026-12-24"
     }
    ]
   }
