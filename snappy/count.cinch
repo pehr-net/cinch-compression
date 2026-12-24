@@ -1,0 +1,97 @@
+-- | One direction of Snappy's block format, run once or not at all in one library, for counting
+-- its instructions under callgrind (steps/snappy-count.sh). A run less a run of none is the
+-- library's own cost: start-up, the file read and the input's copy are in both.
+--
+--   count LIBRARY DIRECTION FILE N
+--
+-- LIBRARY is `port` (this repository), `snap` (the Rust crate) or `libsnappy` (through
+-- python-snappy). DIRECTION is `compress`, or `decompress`, when FILE is a block. N is 0 or 1.
+-- It prints the bytes made.
+--
+-- Exit status: 0 done; 2 the file could not be read; 64 a bad command line.
+
+import data/bytes (len-i64)
+import data/string (concat, from-i64, to-bytes)
+import effect/process (args)
+import route/held (Held, held-ok, release, with-bytes)
+import route/py (py-bytes, py-len)
+import snappy/block (decompress)
+import snappy/compress (compress)
+import triage/load (slurp)
+
+foreign import ccall "std::vec::Vec::<u8>::len" vec-len: Held -> [IO] I64
+foreign import ccall "snap::raw::Encoder::new" snap-enc-new: [IO] Held
+foreign import ccall "snap::raw::Encoder::compress_vec" snap-enc: Held -> Held -> [IO] Held
+foreign import ccall "snap::raw::Decoder::new" snap-dec-new: [IO] Held
+foreign import ccall "snap::raw::Decoder::decompress_vec" snap-dec: Held -> Held -> [IO] Held
+foreign import ccall "py:snappy.compress" py-enc: Held -> [IO] Held
+foreign import ccall "py:snappy.decompress" py-dec: Held -> [IO] Held
+
+-- | A line on standard output.
+say: String -> [IO] Unit
+say s = ioWrite (to-bytes (concat s "\n"))
+
+-- | What a call that fails adds, so its total cannot be mistaken for a right one.
+failed: I64
+failed = -1000000000000
+
+rust-size: Held -> [IO] I64
+rust-size h = do
+  ok <- held-ok h
+  n <- (if ok then vec-len h else failed)
+  _ <- release h
+  n
+
+python-size: Held -> [IO] I64
+python-size h = do
+  ok <- held-ok h
+  n <- (if ok then py-len h else failed)
+  _ <- release h
+  n
+
+snap-one: Bool -> Held -> [IO] I64
+snap-one packing v = if packing then (do
+    e <- snap-enc-new
+    r <- snap-enc e v
+    _ <- release e
+    rust-size r)
+  else (do
+    d <- snap-dec-new
+    r <- snap-dec d v
+    _ <- release d
+    rust-size r)
+
+python-one: Bool -> Held -> [IO] I64
+python-one packing v = do
+  r <- (if packing then py-enc v else py-dec v)
+  python-size r
+
+port-one: Bool -> Bytes -> I64
+port-one packing b = case (if packing then compress b else decompress b) of
+  Ok r -> len-i64 r
+  Err _ -> failed
+
+-- | One call in `lib`, or everything about it but the call when not `wanted`.
+run: String -> Bool -> Bytes -> Bool -> [IO] I64
+run lib packing b wanted =
+  if lib == "port" then (if wanted then port-one packing b else 0)
+  else if lib == "snap" then with-bytes b (\v -> if wanted then snap-one packing v else 0)
+  else do
+    p <- py-bytes b
+    total <- (if wanted then python-one packing p else 0)
+    _ <- release p
+    total
+
+main: [IO] Int
+main = do
+  got <- args
+  case got of
+    Cons lib (Cons way (Cons path (Cons n Nil))) -> do
+      file <- slurp path
+      case file of
+        None -> 2
+        Some b -> do
+          total <- run lib (way == "compress") b (n == "1")
+          _ <- say (from-i64 total)
+          0
+    _ -> 64

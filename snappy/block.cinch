@@ -30,12 +30,15 @@ data SnappyError
   | SnappyTruncated: SnappyError
   -- | The output would pass the caller's limit.
   | SnappyLimit: SnappyError
+  -- | The input to compress is longer than the 2^32 - 1 bytes a block can state.
+  | SnappyTooBig: SnappyError
 
 snappy-error-message: SnappyError -> String
 snappy-error-message e = case e of
   SnappyCorrupt m -> m
   SnappyTruncated -> "unexpected end of input"
   SnappyLimit -> "output limit exceeded"
+  SnappyTooBig -> "input past 4294967295 bytes"
 
 shl: I64 -> I64 -> I64
 shl x n = wrapping-shl-i64 x (wrapping-i64-to-u32 n)
@@ -81,6 +84,11 @@ word-tail src i =
   let b4 = byte-at src (wrapping-add-i64 i 4) in
   bit-or-i64 (bit-or-i64 b0 (shl b1 8)) (bit-or-i64 (bit-or-i64 (shl b2 16) (shl b3 24)) (shl b4 32))
 
+-- | The bytes at `ip`, low byte first: an element's tag and the bytes of its length or offset.
+tag-word: (sl + 16 <= len src) => (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (ip: I64) -> I64
+tag-word src sl slim ip =
+  if 0 <= ip && ip <= slim then wrapping-u64-to-i64 (load-le64-at src ip) else word-tail src ip
+
 -- What the loop ends with.
 
 done: I64
@@ -106,7 +114,7 @@ elements: (sl + 16 <= len src, ol + 16 <= len out) => (src: Bytes) -> (sl: Nat) 
 elements src sl slim sn out ol olim lo on ip op =
   if sn <= ip then (if op == on then done else too-short)
   else
-    let w = (if 0 <= ip && ip <= slim then wrapping-u64-to-i64 (load-le64-at src ip) else word-tail src ip) in
+    let w = tag-word src sl slim ip in
     let kind = bit-and-i64 w 3 in
     let six = bit-and-i64 (shr w 2) 63 in
     if kind == 0 then

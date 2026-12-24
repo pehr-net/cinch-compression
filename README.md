@@ -133,6 +133,12 @@ its message. google/snappy describes the framing format and ships no code for it
 verdicts are the description's, and python-snappy's stream reader reads what we write.
 python-snappy 0.5's CRC-32C crashes on Python 3.14; the driver lends it its own.
 
+`compress` returns a `Result`: a block states its length in 32 bits, so a longer input is
+refused. A framed stream has no such limit.
+
+Snappy's false programs are written by `python3 proofs/snappy_false.py` from the modules' own
+functions, one fault each, and `--check` says when one no longer matches its module.
+
 The framing takes CRC-32C from `prim/simd-ext` rather than the standard library's
 `engine/simd/crc32c`: that module imports `prim/atomic`, which Stage 3 at dd48b4847 refuses to
 export when it compiles a module at a time.

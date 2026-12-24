@@ -1,16 +1,90 @@
--- | False terminates: snappy/block.cinch's loop without the test that the next element is past
--- this one, so a length that wraps could step back.
-import data/bytes (from-list, get-u8-at, len-i64)
+-- | False terminates: snappy/block.cinch's `elements` with one fault:
+-- a literal whose length wraps may step back.
+-- Written by proofs/snappy_false.py.
+import common/match (copy-literal, copy-match)
+import data/bytes (get-u8-at, len, len-i64, load-le64-at, new)
+import data/machine (
+  bit-and-i64, bit-or-i64, u8-to-i64, wrapping-add-i64, wrapping-i64-to-u32, wrapping-shl-i64,
+  wrapping-shr-i64, wrapping-sub-i64, wrapping-u64-to-i64)
+import data/nat (to-i64)
+
+shl: I64 -> I64 -> I64
+shl x n = wrapping-shl-i64 x (wrapping-i64-to-u32 n)
+
+shr: I64 -> I64 -> I64
+shr x n = wrapping-shr-i64 x (wrapping-i64-to-u32 n)
+
+byte-at: Bytes -> I64 -> I64
+byte-at b i = if 0 <= i && i < len-i64 b then u8-to-i64 (get-u8-at b i) else 0
+
+word-tail: Bytes -> I64 -> I64
+word-tail src i =
+  let b0 = byte-at src i in
+  let b1 = byte-at src (wrapping-add-i64 i 1) in
+  let b2 = byte-at src (wrapping-add-i64 i 2) in
+  let b3 = byte-at src (wrapping-add-i64 i 3) in
+  let b4 = byte-at src (wrapping-add-i64 i 4) in
+  bit-or-i64 (bit-or-i64 b0 (shl b1 8)) (bit-or-i64 (bit-or-i64 (shl b2 16) (shl b3 24)) (shl b4 32))
+
+tag-word: (sl + 16 <= len src) => (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (ip: I64) -> I64
+tag-word src sl slim ip =
+  if 0 <= ip && ip <= slim then wrapping-u64-to-i64 (load-le64-at src ip) else word-tail src ip
+
+done: I64
+done = 0
+
+truncated: I64
+truncated = 1
+
+bad-offset: I64
+bad-offset = 2
+
+too-long: I64
+too-long = 3
+
+too-short: I64
+too-short = 4
 
 #[decreases(sn - ip)]
-elements: Bytes -> I64 -> I64 -> I64 -> I64
-elements src sn ip n =
-  if sn <= ip then n
+elements: (sl + 16 <= len src, ol + 16 <= len out) => (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (sn: I64) -> (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (lo: I64) -> (on: I64) -> (ip: I64) -> (op: I64) -> I64
+elements src sl slim sn out ol olim lo on ip op =
+  if sn <= ip then (if op == on then done else too-short)
   else
-    let size = (if 0 <= ip && ip < len-i64 src then u8-to-i64 (get-u8-at src ip) else 0) in
-    let next = wrapping-add-i64 ip size in
-    if sn < next then n
-    else elements src sn next (wrapping-add-i64 n 1)
+    let w = tag-word src sl slim ip in
+    let kind = bit-and-i64 w 3 in
+    let six = bit-and-i64 (shr w 2) 63 in
+    if kind == 0 then
+      let extra = (if six < 60 then 0 else wrapping-sub-i64 six 59) in
+      let n = (if six < 60 then wrapping-add-i64 six 1
+               else wrapping-add-i64 (bit-and-i64 (shr w 8) (wrapping-sub-i64 (shl 1 (shl extra 3)) 1)) 1) in
+      let s = wrapping-add-i64 (wrapping-add-i64 ip 1) extra in
+      let next = wrapping-add-i64 s n in
+      let end = wrapping-add-i64 op n in
+      if sn < next then truncated
+      else if on < end then too-long
+      else
+        let _ = copy-literal out ol olim op src sl slim s n in
+        elements src sl slim sn out ol olim lo on next end
+    else
+      let n = (if kind == 1 then wrapping-add-i64 (bit-and-i64 six 7) 4 else wrapping-add-i64 six 1) in
+      let dist = (if kind == 1 then bit-or-i64 (shl (shr six 3) 8) (bit-and-i64 (shr w 8) 255)
+                  else if kind == 2 then bit-and-i64 (shr w 8) 65535
+                  else bit-and-i64 (shr w 8) 4294967295) in
+      let next = wrapping-add-i64 ip (if kind == 1 then 2 else if kind == 2 then 3 else 5) in
+      let end = wrapping-add-i64 op n in
+      if next <= ip || sn < next then truncated
+      else if dist < 1 || wrapping-sub-i64 op lo < dist then bad-offset
+      else if on < end then too-long
+      else
+        let _ = copy-match out ol olim op dist n in
+        elements src sl slim sn out ol olim lo on next end
 
 main: [IO] Int
-main = if elements (from-list [1, 1, 1]) 3 0 0 == 3 then 0 else 1
+main =
+  let b = new 32 in
+  let c = new 32 in
+  if 16 <= len b && 16 <= len c then
+    let sl = len b - 16 in
+    let ol = len c - 16 in
+    if elements b sl (to-i64 sl) 0 c ol (to-i64 ol) 0 0 0 0 == 0 then 0 else 1
+  else 1

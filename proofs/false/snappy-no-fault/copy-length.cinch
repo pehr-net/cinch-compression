@@ -1,5 +1,6 @@
--- | False no-fault: common/match.cinch's `copy-run` without its `0 <= n` test, so a negative
--- length reaches `nat/from-i64`.
+-- | False no-fault: common/match.cinch's `copy-run` with one fault:
+-- a negative length reaches nat/from-i64.
+-- Written by proofs/snappy_false.py.
 import data/bytes (copy-range, len, new)
 import data/nat (from-i64)
 
@@ -13,4 +14,5 @@ copy-run dst di src si n =
   else ()
 
 main: [IO] Int
-main = let _ = copy-run (new 16) 0 (new 16) 0 8 in 0
+main =
+  let _ = copy-run (new 16) 0 (new 16) 0 8 in 0

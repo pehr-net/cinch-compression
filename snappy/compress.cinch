@@ -16,6 +16,8 @@ import data/machine (
   wrapping-add-i64, wrapping-i64-to-u32, wrapping-i64-to-u8, wrapping-mul-i64, wrapping-shl-i64,
   wrapping-shr-i64, wrapping-sub-i64)
 import data/nat (div, from-i64, to-i64)
+import data/result (Err, Ok, Result)
+import snappy/block (SnappyError, SnappyTooBig)
 
 export compress, compress-into, max-compressed-length, new-table
 
@@ -29,8 +31,9 @@ shr x n = wrapping-shr-i64 x (wrapping-i64-to-u32 n)
 max-compressed-length: Nat -> Nat
 max-compressed-length n = 32 + n + div n 6
 
--- | The table of positions: 2^14 entries of 32 bits. An entry left from other input does no
--- harm: a candidate counts only when it is in this input and its bytes match.
+-- | The table of positions: 2^14 entries of 32 bits, each counted from the start of its block,
+-- which no block is long enough to overflow. An entry left from another block does no harm: a
+-- candidate counts only when it is behind the position in this block and its bytes match.
 new-table: Unit -> Bytes
 new-table _ = new 65536
 
@@ -133,8 +136,8 @@ scan src sl slim lo stop last t out ol olim ip emit op skip =
   else
     let v = word-at src sl slim ip in
     let h = hash v in
-    let cand = t-get t h in
-    let _ = t-set t h ip in
+    let cand = wrapping-add-i64 lo (t-get t h) in
+    let _ = t-set t h (wrapping-sub-i64 ip lo) in
     let dist = wrapping-sub-i64 ip cand in
     if lo <= cand && 0 < dist && dist < 65536 && word-at src sl slim cand == v then
       let op1 = emit-literal src sl slim emit (wrapping-sub-i64 ip emit) out ol olim op in
@@ -143,7 +146,7 @@ scan src sl slim lo stop last t out ol olim ip emit op skip =
       else
         let op2 = emit-copy out ol olim op1 dist (wrapping-sub-i64 end ip) in
         let back = wrapping-sub-i64 end 1 in
-        let _ = (if end <= last then t-set t (hash (word-at src sl slim back)) back else ()) in
+        let _ = (if end <= last then t-set t (hash (word-at src sl slim back)) (wrapping-sub-i64 back lo) else ()) in
         scan src sl slim lo stop last t out ol olim end end op2 32
     else
       let step = shr skip 5 in
@@ -165,8 +168,10 @@ put-varint out op n =
     let rest = shr n 7 in
     if rest < 0 || n <= rest then op else put-varint out (wrapping-add-i64 op 1) rest
 
--- | Compress `src[lo .. stop)` as one block into `out` at `op`, with the table `t`; the
--- position after it. `src` holds at least 16 bytes, and `out` room for `max-compressed-length`.
+-- | Compress `src[lo .. stop)` as one block into `out` at `op`, with the table `t`, which it
+-- reads and writes; the position after it. The caller sees that `src` holds at least 16 bytes,
+-- that the block is under 2^32, and that `out` has room for `max-compressed-length` of it: what
+-- does not fit is not written, and nothing says so.
 -- Reference: RawCompress.
 compress-into: Bytes -> I64 -> I64 -> Bytes -> Bytes -> I64 -> I64
 compress-into src lo stop t out op =
@@ -179,14 +184,16 @@ compress-into src lo stop t out op =
     scan src sl (to-i64 sl) lo stop (wrapping-sub-i64 stop 16) t out ol (to-i64 ol) lo lo body 32
   else body
 
--- | `src` compressed.
-compress: Bytes -> Bytes
+-- | `src` compressed, unless it is longer than a block can state.
+compress: Bytes -> Result SnappyError Bytes
 compress src =
-  let wide = new (max-compressed-length (len src)) in
-  let end = compress-into (roomy src) 0 (len-i64 src) (new-table ()) wide 0 in
-  if 0 <= end then
-    let size = from-i64 end in
-    let out = new size in
-    let _ = (if size <= len wide then copy-range out wide 0 0 size else ()) in
-    out
-  else new 0
+  if 4294967295 < len-i64 src then Err SnappyTooBig
+  else
+    let wide = new (max-compressed-length (len src)) in
+    let end = compress-into (roomy src) 0 (len-i64 src) (new-table ()) wide 0 in
+    if 0 <= end then
+      let size = from-i64 end in
+      let out = new size in
+      let _ = (if size <= len wide then copy-range out wide 0 0 size else ()) in
+      Ok out
+    else Err SnappyTooBig

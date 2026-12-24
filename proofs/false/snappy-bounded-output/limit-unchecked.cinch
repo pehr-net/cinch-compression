@@ -1,13 +1,36 @@
--- | False bounded output: snappy/block.cinch's `decompress-limit` handing `output-for` a stated
--- length it has not compared with the limit.
-import data/bytes (len-i64, new)
+-- | False bounded-output: snappy/block.cinch's `decompress-limit` with one fault:
+-- the length a block states is not compared with the limit.
+-- Written by proofs/snappy_false.py.
+import common/match (roomy)
+import data/bytes (copy-range, len, len-i64, new)
+import data/machine (wrapping-sub-i64)
 import data/nat (from-i64)
+import data/result (Err, Ok, Result)
+import snappy/block (
+  SnappyCorrupt, SnappyError, SnappyTruncated, decode, output-for, reachable, varint, verdict)
 
-output-for: (0 <= n, n <= limit) => (limit: I64) -> (n: I64) -> { out: Bytes | len-i64 out <= limit }
-output-for limit n = new (from-i64 n)
-
-claimed: I64 -> I64 -> Bytes
-claimed limit n = if 0 <= n then output-for limit n else new 0
+decompress-limit: I64 -> Bytes -> Result SnappyError Bytes
+decompress-limit limit src = case varint src 0 (len-i64 src) 0 0 of
+  (n, at) ->
+    if at == -1 then Err SnappyTruncated
+    else if at < 0 || n < 0 then Err (SnappyCorrupt "invalid length")
+    else if reachable (wrapping-sub-i64 (len-i64 src) at) n then
+      let size = from-i64 n in
+      let room = roomy src in
+      if 16 <= size then
+        let out = output-for limit n in
+        let code = decode room at (len-i64 src) out 0 n in
+        verdict code out
+      else
+        let wide = new 16 in
+        let code = decode room at (len-i64 src) wide 0 n in
+        let out = output-for limit n in
+        let _ = (if size <= 16 && size <= len out then copy-range out wide 0 0 size else ()) in
+        verdict code out
+    else Err (SnappyCorrupt "length past what the input can hold")
 
 main: [IO] Int
-main = if len-i64 (claimed 4 9) == 9 then 0 else 1
+main =
+  case decompress-limit 4 (new 1) of
+    Ok _ -> 0
+    Err _ -> 1

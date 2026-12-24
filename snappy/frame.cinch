@@ -140,6 +140,10 @@ fill src sn ip out op =
           else if checksum out op size == want then fill src sn next out end
           else Err (SnappyCorrupt "checksum mismatch")
 
+-- | What a stream whose chunks do not fill the length `measure` found is refused with.
+unfilled: SnappyError
+unfilled = SnappyCorrupt "chunks do not fill the output"
+
 -- | The framed stream `src` decompressed, refused past `limit` bytes of output.
 frame-decompress-limit: I64 -> Bytes -> Result SnappyError Bytes
 frame-decompress-limit limit src =
@@ -156,15 +160,15 @@ frame-decompress-limit limit src =
           let out = output-for limit n in
           case fill room (len-i64 src) 0 out 0 of
             Err e -> Err e
-            Ok _ -> Ok out
+            Ok op -> if op == n then Ok out else Err unfilled
         else
           let wide = new 16 in
           case fill room (len-i64 src) 0 wide 0 of
             Err e -> Err e
-            Ok _ ->
+            Ok op ->
               let out = output-for limit n in
               let _ = (if size <= len wide && size <= len out then copy-range out wide 0 0 size else ()) in
-              Ok out
+              if op == n then Ok out else Err unfilled
 
 -- | The framed stream `src` decompressed.
 frame-decompress: Bytes -> Result SnappyError Bytes
@@ -198,6 +202,7 @@ frame-compress src =
   let n = len src in
   let wide = new (76600 + n + 8 * (div n 65536 + 1)) in
   let _ = put-le24 wide 0 1791 in
+  let _ = byte-put wide 3 0 in
   let _ = put-le24 wide 4 6377075 in
   let _ = put-le24 wide 7 5861456 in
   let end = chunks (roomy src) (len-i64 src) 0 (c/new-table ()) wide 10 in

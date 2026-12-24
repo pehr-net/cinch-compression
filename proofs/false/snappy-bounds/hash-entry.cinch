@@ -1,9 +1,14 @@
--- | False bounds: snappy/compress.cinch's `t-get` with a test that lets an entry's last three
--- bytes fall past the table (`h < len-i64 t`).
+-- | False bounds: snappy/compress.cinch's `t-get` with one fault:
+-- the last three bytes of an entry may fall past the table.
+-- Written by proofs/snappy_false.py.
 import data/bytes (len-i64, load-le32-at, new)
+import data/machine (u32-to-i64)
 
 t-get: Bytes -> I64 -> I64
-t-get t h = if 0 <= h && h < len-i64 t then u32-to-i64 (load-le32-at t h) else 0
+t-get t h =
+  let n = len-i64 t in
+  if 0 <= h && 4 <= n && h < n then u32-to-i64 (load-le32-at t h) else 0
 
 main: [IO] Int
-main = if t-get (new 16) 14 == 0 then 0 else 1
+main =
+  if t-get (new 16) 14 == 0 then 0 else 1

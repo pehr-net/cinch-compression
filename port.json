@@ -72,6 +72,11 @@
     }
    ]
   },
+  "snappy-count": {
+   "help": "reads only: count the instructions a byte of Snappy's block format, both directions, here, in the snap crate and in libsnappy, on four Silesia files (argument: one file)",
+   "sandbox": "build",
+   "script": "steps/snappy-count.sh"
+  },
   "zstd-reduce": {
    "help": "reads only: reduce a Silesia file (argument 1) to the smallest input whose standard-library Zstandard frame at a level (argument 2) libzstd refuses",
    "sandbox": "build",
@@ -212,7 +217,7 @@
    "false": "proofs/false/snappy-bounds"
   },
   "snappy:parser/no-fault": {
-   "claim": "no trap is reachable from any input in common/match and snappy/block, compress and frame: every nat/from-i64 carries its 0 <= x evidence, the one divisor is a constant, and every shift is a total wrapping form; running out of memory is outside the claim",
+   "claim": "no trap is reachable from any input in common/match and snappy/block, compress and frame: every nat/from-i64 carries its 0 <= x evidence, every Nat subtraction the test that keeps it from going below zero, both divisors are constants (6 and 65536), and every shift is a total wrapping form; running out of memory is outside the claim",
    "check": "proofs/snappy-check.cinch",
    "proved": [
     "common/match.cinch",
@@ -223,7 +228,7 @@
    "false": "proofs/false/snappy-no-fault"
   },
   "snappy:parser/terminates": {
-   "claim": "every loop in common/match and snappy/block, compress and frame terminates on every input, by a measure the checker proves (input bytes left, bytes left to copy, length bytes left)",
+   "claim": "every loop in common/match and snappy/block, compress and frame terminates on every input, by a measure the checker proves (input bytes left, bytes left to copy or compare, the bytes of a length left to read, the value of one left to write)",
    "check": "proofs/snappy-check.cinch",
    "proved": [
     "common/match.cinch",
@@ -234,7 +239,7 @@
    "false": "proofs/false/snappy-terminates"
   },
   "snappy:kernel/bounded-output": {
-   "claim": "the buffer decompress-limit and frame-decompress-limit return is never longer than the caller's limit: both allocate it by output-for alone, whose type says so, and which takes a proof that the length is within the limit. decompress and frame-decompress pass the format's own limits (2^32 - 1 bytes, and none for a frame), and a stated length the input could not meet is refused before anything is allocated",
+   "claim": "the buffer output-for makes is never longer than the limit it is given: its type says so, and its caller proves the length is within the limit. By reading, not by the checker: decompress-limit and frame-decompress-limit return no other buffer, and refuse a stated length of more than 64 bytes for every 3 of input before allocating it. Beside that buffer they may use two of 16 bytes, for an output and an input shorter than that. decompress passes the format's own limit, 2^32 - 1 bytes, and frame-decompress none",
    "check": "proofs/snappy-check.cinch",
    "proved": [
     "snappy/block.cinch",
@@ -243,13 +248,13 @@
    "false": "proofs/false/snappy-bounded-output"
   },
   "snappy:parser/verify-implies-safe-read": {
-   "excluded": "the decoders check as they read: there is no separate validator whose verdict a reader relies on"
+   "excluded": "the block decoder checks as it reads. The framing reads its chunks' headers first (frame.cinch, measure) and fill relies on that for the output's length: memory safety does not rest on it, since every access has its own guard, and an output fill did not end exactly at that length is refused"
   },
   "snappy:parser/validator-matches-spec": {
    "excluded": "no spec of the two formats written apart from the code; acceptance rests on conformance against libsnappy (conformance/snappy/result.json)"
   },
   "snappy:parser/round-trip": {
-   "excluded": "not proved: that what compress writes decompresses to its input is tested, by libsnappy, on every compression case (conformance/snappy/result.json)"
+   "excluded": "not proved: neither that what compress writes decompresses to its input, nor that max-compressed-length is room enough for it (compress-into drops what does not fit). Both are tested by libsnappy on every compression case (conformance/snappy/result.json). An input past the 2^32 - 1 bytes a block can state is refused"
   },
   "snappy:parser/non-malleable": {
    "excluded": "Snappy claims no deterministic encoding: many blocks decompress to one output"
@@ -258,7 +263,7 @@
    "excluded": "the input is a Bytes this process owns, never shared during a call"
   },
   "snappy:effects/pure-core": {
-   "claim": "every export of common/match and snappy/block, compress and frame is a pure function of its arguments: none has an effect in its type, and none reaches a raw load or copy; trusted: prim/simd-ext, the standard library's CRC-32C instructions, which snappy/frame takes its checksum from",
+   "claim": "no export of common/match and snappy/block, compress and frame has an effect in its type, and none of the modules declares a prim or an axiom or calls the raw layer directly but for the one trusted. decode, compress-into and common/match's copy-match, copy-run and copy-literal write into buffers their caller passes, which the type does not say (effects/bounded-writes). Trusted: prim/simd-ext, the standard library's CRC-32C instructions, for the frame checksum",
    "entry": "proofs/snappy-check.cinch",
    "surface": [
     "common/match.cinch",
@@ -272,7 +277,7 @@
    "false": "proofs/false/snappy-effects-ambient"
   },
   "snappy:effects/capability-only": {
-   "claim": "no export of common/match and snappy/block, compress and frame does input or output, so none needs a capability or takes authority without one; trusted: prim/simd-ext, the standard library's CRC-32C instructions, which snappy/frame takes its checksum from",
+   "claim": "no export of common/match and snappy/block, compress and frame does input or output, so none needs a capability or takes authority without one. Trusted: prim/simd-ext, the standard library's CRC-32C instructions, for the frame checksum",
    "entry": "proofs/snappy-check.cinch",
    "surface": [
     "common/match.cinch",
@@ -301,7 +306,7 @@
    "excluded": "the exports meant for callers write into buffers they allocate and return; decode, compress-into and common/match's copies write into a buffer their caller hands them, within its bounds (parser/bounds), and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83)"
   },
   "snappy:parser/bounded-resources": {
-   "excluded": "covered by kernel/bounded-output and tail-call-only recursion; decompress and frame-decompress pass no limit of the caller's, so their output is bounded only by the format's 64 bytes from 3"
+   "excluded": "by reading: every loop's recursion is a tail call, and the output is held to the caller's limit (kernel/bounded-output); decompress and frame-decompress pass none of the caller's, so their output is bounded only by the format's 64 bytes from 3"
   },
   "snappy:kernel/matches-reference": {
    "excluded": "not proved: that the CRC-32C register steps, the copies and the element decoding equal a bytewise definition is tested by conformance against libsnappy alone"

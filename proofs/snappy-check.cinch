@@ -3,7 +3,7 @@
 -- access's bound, every partial operation's evidence and every loop's measure. Run, it takes
 -- a short input through both formats and exits 0 when both give it back.
 import data/bytes (from-list, len-i64)
-import snappy/block (SnappyError, decompress, decompress-limit)
+import snappy/block (SnappyError, decompress-limit)
 import snappy/compress (compress)
 import snappy/frame (frame-compress, frame-decompress, frame-decompress-limit)
 
@@ -13,9 +13,15 @@ holds n r = case r of
   Ok b -> if eq-i64 (len-i64 b) n then 1 else 0
   Err _ -> 0
 
+-- | `raw` compressed as a block and read back within `limit`.
+through: I64 -> Bytes -> Result SnappyError Bytes
+through limit raw = case compress raw of
+  Ok z -> decompress-limit limit z
+  Err e -> Err e
+
 main: [IO] Int
 main =
   let raw = from-list [1, 2, 3, 1, 2, 3, 1, 2, 3] in
-  let good = holds 9 (decompress (compress raw)) + holds 9 (frame-decompress (frame-compress raw)) in
-  let refused = holds 9 (decompress-limit 8 (compress raw)) + holds 9 (frame-decompress-limit 8 (frame-compress raw)) in
+  let good = holds 9 (through 9 raw) + holds 9 (frame-decompress (frame-compress raw)) in
+  let refused = holds 9 (through 8 raw) + holds 9 (frame-decompress-limit 8 (frame-compress raw)) in
   if good == 2 && refused == 0 then 0 else 1
