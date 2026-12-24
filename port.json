@@ -6,6 +6,7 @@
   "steps",
   "deflate",
   "zstd",
+  "bzip2",
   "proofs",
   "triage",
   "routes/crates/Cargo.toml",
@@ -54,6 +55,18 @@
     {
      "from": "result.json",
      "to": "conformance/zstd/result.json",
+     "as": "file"
+    }
+   ]
+  },
+  "bzip2-conformance": {
+   "help": "writes conformance/bzip2/result.json: bzip2/cli judged by libbzip2 at its pin, built here (bzip2/conformance.py)",
+   "sandbox": "build",
+   "script": "steps/bzip2-conformance.sh",
+   "bring_back": [
+    {
+     "from": "result.json",
+     "to": "conformance/bzip2/result.json",
      "as": "file"
     }
    ]

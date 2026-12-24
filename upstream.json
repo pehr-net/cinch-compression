@@ -101,6 +101,44 @@
     "tests/dict-files/": "zstd/conformance.py"
    }
   },
+  "bzip2": {
+   "repo": "https://sourceware.org/git/bzip2.git",
+   "tag": "bzip2-1.0.8",
+   "commit": "6a8690fc8d26c815e798c588f796eabe9d684cf0",
+   "licence": "bzip2-1.0.6",
+   "licence_file": "LICENSE",
+   "roles": [
+    "ported-from",
+    "conformance-suite",
+    "reference"
+   ],
+   "stable": "^bzip2-(\\d+)\\.(\\d+)\\.(\\d+)$",
+   "note": "The reference implementation, and the format's only definition: bzip2 has no specification beside it. bzip2/ follows its fast decoder, whole-buffer where bzip2's is resumable. Which input is refused, and as which fault, is what libbzip2 1.0.8 says, and what follows a first stream is read as bzip2(1) reads it. The conformance step builds the library and the program at this pin and judges by them. The randomising table (randtable.c) is copied as numbers, under bzip2/LICENSE.bzip2.",
+   "modules": {
+    "bzip2/crc.cinch": [
+     "crctable.c",
+     "bzlib_private.h"
+    ],
+    "bzip2/decompress.cinch": [
+     "decompress.c",
+     "bzlib.c",
+     "bzlib_private.h",
+     "bzip2.c"
+    ],
+    "bzip2/huffman.cinch": [
+     "huffman.c",
+     "decompress.c"
+    ],
+    "bzip2/randtable.cinch": [
+     "randtable.c"
+    ]
+   },
+   "reads": {
+    "*.c": "steps/bzip2-conformance.sh, built as the judge",
+    "sample1.bz2": "bzip2/conformance.py, with sample2, sample3 and their .ref files",
+    "randtable.c": "bzip2/conformance.py, compared with bzip2/randtable.cinch"
+   }
+  },
   "silesia": {
    "url": "https://sun.aei.polsl.pl/~sdeor/corpus/silesia.zip",
    "sha256": "0626e25f45c0ffb5dc801f13b7c82a3b75743ba07e3a71835a41e3d9f63c77af",

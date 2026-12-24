@@ -8,3 +8,7 @@ zlib, RFC 1950; gzip, RFC 1952; Zstandard, RFC 8878) and checked against the ref
 implementations' own test data, which is fetched at a pinned commit and never copied into this
 repository. Not affiliated with or endorsed by the zlib project, the Zstandard project, the
 Cinch project, or the authors of any library it is measured against.
+
+bzip2/ follows bzip2 1.0.8's source, the format having no other definition, and
+bzip2/randtable.cinch holds the numbers of its randtable.c. bzip2 and libbzip2 are copyright
+1996-2019 Julian R Seward; their licence is bzip2/LICENSE.bzip2.
