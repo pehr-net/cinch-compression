@@ -85,11 +85,14 @@ included; preset dictionaries; whole files of 10 to 41 MB, past the standard lib
 ceiling. A refusal must carry zlib's own message for the same fault. The newest run's counts are
 in conformance/deflate/result.json.
 
-Known fault: when inflate grows its output buffer part way through a call, the buffer it
-replaces is not freed (about 5 MB a call on Silesia xml with one growth, 11 MB with three;
-none when the caller gives the output size). Stage 3 keeps a reference it should drop;
-deflate/leak.cinch measures it, and the Cinch Patch Series holds the fix. Until then,
-conformance runs the CLI in batches of at most 32 MB of input.
+Known limit: when inflate grows its output buffer part way through a call, the buffer it
+replaces is not freed: on Silesia xml, twenty calls with three growths each peak at 237 MB,
+against 14 MB when the output size is known. The fault is in Stage 3's ownership lowering, the
+same on both runtimes tried (cinch-patch-series friction 61); `run.py leak` measures it.
+Until it is fixed, a caller that knows the output size passes it, and nothing grows:
+`zlib-decompress-sized SIZE SRC` for zlib, `inflate-at SRC AT DICT SIZE LIMIT` for raw DEFLATE;
+gzip sizes its first member from the trailer (ISIZE) by itself. Conformance runs the CLI in
+batches of at most 32 MB of input for the same reason.
 
 ## Working here
 

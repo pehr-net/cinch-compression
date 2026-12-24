@@ -9,7 +9,7 @@ import data/result
 import deflate/check
 import deflate/inflate
 
-export zlib-decompress, zlib-decompress-limit, zlib-decompress-dict
+export zlib-decompress, zlib-decompress-limit, zlib-decompress-dict, zlib-decompress-sized
 
 -- | Shifts of an I64 by an I64 count (0 to 63); the machine's take a U32 count.
 shl: I64 -> I64 -> I64
@@ -43,10 +43,19 @@ zlib-decompress src = zlib-decompress-dict (bytes-new 0) no-limit src
 zlib-decompress-limit: I64 -> Bytes -> Result InflateError Bytes
 zlib-decompress-limit limit src = zlib-decompress-dict (bytes-new 0) limit src
 
+-- | A whole zlib stream whose output is `size` bytes (a container's record of it, as Parquet's
+-- page header): the output is allocated once at that size. A wrong `size` costs only speed.
+zlib-decompress-sized: I64 -> Bytes -> Result InflateError Bytes
+zlib-decompress-sized size src = zlib-at (bytes-new 0) size no-limit src
+
 -- | A whole zlib stream with the preset dictionary `dict` (used only when the stream names
 -- one, and then it must be the one the stream names), refused past `limit` bytes of output.
 zlib-decompress-dict: Bytes -> I64 -> Bytes -> Result InflateError Bytes
-zlib-decompress-dict dict limit src =
+zlib-decompress-dict dict limit src = zlib-at dict 0 limit src
+
+-- | zlib-decompress-dict with `hint`, the expected output size (0 when unknown).
+zlib-at: Bytes -> I64 -> I64 -> Bytes -> Result InflateError Bytes
+zlib-at dict hint limit src =
   let n = bytes-len-i64 src in
   let cmf = byte-at src 0 in
   let flg = byte-at src 1 in
@@ -62,7 +71,7 @@ zlib-decompress-dict dict limit src =
     else
       let at = if fdict then 6 else 2 in
       let window = if fdict then dict else bytes-new 0 in
-      case inflate-at src at window 0 limit of
+      case inflate-at src at window hint limit of
         Err e -> Err e
         Ok r ->
           if gt-i64 (wrapping-add-i64 r.end 4) n then Err InflateTruncated

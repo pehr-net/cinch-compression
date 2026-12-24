@@ -116,7 +116,8 @@ join-into out end xs = case xs of
              else ()) in
     join-into out at rest
 
--- | A whole gzip file.
+-- | A whole gzip file. Its first member's output is allocated once, at the size its trailer
+-- records (ISIZE), so a one-member file needs no size from the caller.
 gzip-decompress: Bytes -> Result InflateError Bytes
 gzip-decompress src = gzip-decompress-limit no-limit src
 

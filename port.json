@@ -65,6 +65,11 @@
    "help": "reads only: build the standard-library fault reproductions with a cinch binary (argument 2, default ours) as upstream's README builds a program, and shrink fault $1 (zstd or zlib)",
    "sandbox": "build",
    "script": "steps/repro.sh"
+  },
+  "leak": {
+   "help": "reads only: build deflate/leak.cinch with each Stage 3 given and report each mode's peak memory and leak count (FILE MODES STAGE3...)",
+   "sandbox": "build",
+   "script": "steps/leak.sh"
   }
  }
 }

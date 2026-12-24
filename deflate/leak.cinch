@@ -1,8 +1,14 @@
--- | Whether memory comes back between calls: `leak MODE FILE` (FILE unread by `nested`), twenty rounds of MODE on FILE
--- read once. MODE `inflate`: inflate-raw of FILE; `alloc`: a Bytes of FILE's size, FILE
--- copied in; `grow`: a Bytes of half that size, then one twice as big with the first copied
--- in, as inflate's growth does. Prints the sum of the lengths; run under /usr/bin/time.
-
+-- | Whether memory comes back between calls (cinch-patch-series friction 61): `leak MODE FILE`
+-- runs twenty rounds of MODE, FILE read once (any readable file for the modes that ignore
+-- it), and prints the sum of the lengths; the `leak` step (steps/leak.sh) runs it under
+-- /usr/bin/time and CINCH_LEAK_CHECK=1 with each Stage 3 named.
+--   On a .deflate FILE: `inflate` (inflate-raw), `inflate-hint` (the exact size given, no
+--   growth), `hint-1m` and `hint-4m` (three and one growth): only the growing ones leak.
+--   Plain allocation over FILE: `alloc`, `grow`, `record`, `record-copy`, `field-out`,
+--   `tuple-out`.
+--   Reductions of inflate's shape, ignoring FILE: `carry`, `carry-same`, `run-look`,
+--   `run-look-bound`, `nested`, `nested-grow`, `nested-write`, `blocks-shape`, `grown`,
+--   `kept`. None of them leaks; what inflate has beyond them is not yet known.
 import data/bytes
 import data/core
 import data/list
@@ -137,6 +143,107 @@ run3 st step =
       let _ = (if bytes-len d <= bytes-len g then bytes-copy-range g d 0 0 (bytes-len d) else ()) in
       run3 (St3 { br = Rd { ip = st.br.ip, bc = st.br.bc }, out = g, op = o }) step
 
+-- | inflate's grow: `d` itself when it has room for `want` bytes, else a copy twice its size.
+grow3: Bytes -> I64 -> Bytes
+grow3 d want =
+  if le-i64 want (bytes-len-i64 d) then d
+  else
+    let g = bytes-new (bytes-len d + bytes-len d) in
+    let _ = (if bytes-len d <= bytes-len g then bytes-copy-range g d 0 0 (bytes-len d) else ()) in
+    g
+
+-- | run3 with the growth in grow3.
+#[diverges]
+run4: St3 -> I64 -> Result String St3
+run4 st step =
+  case fill st.out st.op step of
+    Done2 o -> Ok (St3 { br = Rd { ip = wrapping-add-i64 st.br.ip 1, bc = st.br.bc }, out = st.out, op = o })
+    Grow2 o ->
+      let g = grow3 st.out (wrapping-add-i64 o step) in
+      run4 (St3 { br = Rd { ip = st.br.ip, bc = st.br.bc }, out = g, op = o }) step
+
+#[diverges]
+blocks4: St3 -> I64 -> I64 -> Result String St3
+blocks4 st k step =
+  if le-i64 k 0 then Ok st
+  else case run4 st step of
+    Err e -> Err e
+    Ok s2 -> blocks4 s2 (wrapping-sub-i64 k 1) step
+
+-- | A function that returns a fresh Bytes or its argument, called with one that needs growth
+-- (`grown`) or not (`kept`), at top level.
+flat: Bool -> I64
+flat big =
+  let d = bytes-new 1048576 in
+  let g = grow3 d (if big then 2000000 else 10) in
+  bytes-len-i64 g
+
+nested4: Unit -> I64
+nested4 _ =
+  let st = St3 { br = Rd { ip = 0, bc = 0 }, out = bytes-new 1048576, op = 0 } in
+  case blocks4 st 64 65536 of
+    Err _ -> 0
+    Ok fin -> fin.op
+
+-- | fill, writing a byte into `out` at `op` first, as codes writes its literals.
+fill-w: Bytes -> I64 -> I64 -> Step2
+fill-w out op step =
+  let n = bytes-len-i64 out in
+  let _ = (if 0 <= op && op < n then bytes-set-u8-at out op (wrapping-i64-to-u8 7) else ()) in
+  if gt-i64 (wrapping-add-i64 op step) n then Grow2 op else Done2 (wrapping-add-i64 op step)
+
+-- | run4 with fill-w.
+#[diverges]
+run5: St3 -> I64 -> Result String St3
+run5 st step =
+  case fill-w st.out st.op step of
+    Done2 o -> Ok (St3 { br = Rd { ip = wrapping-add-i64 st.br.ip 1, bc = st.br.bc }, out = st.out, op = o })
+    Grow2 o ->
+      let g = grow3 st.out (wrapping-add-i64 o step) in
+      run5 (St3 { br = Rd { ip = st.br.ip, bc = st.br.bc }, out = g, op = o }) step
+
+#[diverges]
+blocks5: St3 -> I64 -> I64 -> Result String St3
+blocks5 st k step =
+  if le-i64 k 0 then Ok st
+  else case run5 st step of
+    Err e -> Err e
+    Ok s2 -> blocks5 s2 (wrapping-sub-i64 k 1) step
+
+-- | inflate's blocks exactly: a new state from `st.out` bound in a let, then a conditional
+-- whose branches each rebuild a state from `st.out` again, its result bound and matched.
+#[diverges]
+blocks6: St3 -> I64 -> I64 -> Result String St3
+blocks6 st k step =
+  if le-i64 k 0 then Ok st
+  else
+    let st1 = St3 { br = Rd { ip = st.br.ip, bc = 0 }, out = st.out, op = st.op } in
+    let done = (
+      if eq-i64 (bit-and-i64 k 7) 0 then run5 (St3 { br = Rd { ip = st.br.ip, bc = 1 }, out = st.out, op = st.op }) step
+      else if eq-i64 (bit-and-i64 k 7) 1 then run5 st1 step
+      else if eq-i64 (bit-and-i64 k 7) 2 then
+        (case run5 st1 0 of
+           Err e -> Err e
+           Ok s1 -> run5 (St3 { br = s1.br, out = st.out, op = st.op }) step)
+      else run5 st1 step) in
+    case done of
+      Err e -> Err e
+      Ok s2 -> blocks6 s2 (wrapping-sub-i64 k 1) step
+
+nested6: Unit -> I64
+nested6 _ =
+  let st = St3 { br = Rd { ip = 0, bc = 0 }, out = bytes-new 1048576, op = 0 } in
+  case blocks6 st 64 65536 of
+    Err _ -> 0
+    Ok fin -> fin.op
+
+nested5: Unit -> I64
+nested5 _ =
+  let st = St3 { br = Rd { ip = 0, bc = 0 }, out = bytes-new 1048576, op = 0 } in
+  case blocks5 st 64 65536 of
+    Err _ -> 0
+    Ok fin -> fin.op
+
 -- | inflate's blocks: `k` blocks, each a non-tail call of run3 whose state the next continues.
 #[diverges]
 blocks3: St3 -> I64 -> I64 -> Result String St3
@@ -154,8 +261,9 @@ nested _ =
   case blocks3 st 64 65536 of
     Err _ -> 0
     Ok fin ->
+      let o = fin.out in
       let b = bytes-new (to-nat fin.op) in
-      let _ = (if bytes-len b <= bytes-len fin.out then bytes-copy-range b fin.out 0 0 (bytes-len b) else ()) in
+      let _ = (if bytes-len b <= bytes-len o then bytes-copy-range b o 0 0 (bytes-len b) else ()) in
       bytes-len-i64 b
 
 to-nat: I64 -> Nat
@@ -177,6 +285,11 @@ once mode b =
     Ok r -> bytes-len-i64 r.bytes
     Err _ -> 0)
   else if mode == "nested" then nested ()
+  else if mode == "nested-grow" then nested4 ()
+  else if mode == "nested-write" then nested5 ()
+  else if mode == "blocks-shape" then nested6 ()
+  else if mode == "grown" then flat True
+  else if mode == "kept" then flat False
   else if mode == "hint-1m" then (case inflate-at b 0 (bytes-new 0) 1048576 no-limit of
     Ok r -> bytes-len-i64 r.bytes
     Err _ -> 0)
