@@ -9,6 +9,8 @@ import data/machine
 import data/nat
 
 export crc32-tables, crc32-update, adler32-update
+-- The steps the fast paths take, which proofs/deflate-checksums.cinch states against their definitions.
+export bit-step, step8, adler8-a, adler8-s, fold16, mod-base
 
 -- | Shifts of an I64 by an I64 count (0 to 63); the machine's take a U32 count.
 shl: I64 -> I64 -> I64
@@ -167,58 +169,3 @@ adler-chunks b i stop a s =
 adler32-update: I64 -> Bytes -> I64 -> I64 -> I64
 adler32-update adler b from n =
   adler-chunks b from (wrapping-add-i64 from n) (bit-and-i64 adler 65535) (bit-and-i64 (shr adler 16) 65535)
-
--- Proofs ------------------------------------------------------------------------------
--- deflate:kernel/matches-reference, partly: each step the fast paths take equals the bytewise
--- definition. What links them (that the tables hold step8's values, and that the loops apply
--- the steps in order) is by construction and tested (conformance's every zlib and gzip check).
-
--- | The byte-wise CRC-32 update: the byte xored in, then eight bit steps (RFC 1952 section 8).
-crc-byte-ref: I64 -> I64 -> I64
-crc-byte-ref c v = step8 (bit-xor-i64 c v)
-
--- | crc-bytes' update with table 0 read as step8: crc-bytes computes exactly this.
-crc-byte-table: I64 -> I64 -> I64
-crc-byte-table c v = bit-xor-i64 (shr c 8) (step8 (bit-and-i64 (bit-xor-i64 c v) 255))
-
--- A table lookup on the low byte, the rest shifted down, is the byte's eight bit steps: this
--- is why one table suffices for a byte (and, applied to each table from the one before, why
--- table k holds a byte followed by k zero bytes).
-proof crc-table-step: (c: I64) -> (v: I64) -> (c-lo: le-i64 0 c == True) -> (c-hi: lt-i64 c 4294967296 == True) -> (v-lo: le-i64 0 v == True) -> (v-hi: lt-i64 v 256 == True) -> crc-byte-table c v == crc-byte-ref c v
-crc-table-step c v c-lo c-hi v-lo v-hi = by bv_decide
-
--- | The byte-wise Adler-32 update (RFC 1950 section 9), eight times.
-adler-ref-a: I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64
-adler-ref-a a b0 b1 b2 b3 b4 b5 b6 b7 =
-  wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 a b0) b1) b2) b3) b4) b5) b6) b7
-
-adler-ref-s: I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64
-adler-ref-s a s b0 b1 b2 b3 b4 b5 b6 b7 =
-  let a1 = wrapping-add-i64 a b0 in
-  let a2 = wrapping-add-i64 a1 b1 in
-  let a3 = wrapping-add-i64 a2 b2 in
-  let a4 = wrapping-add-i64 a3 b3 in
-  let a5 = wrapping-add-i64 a4 b4 in
-  let a6 = wrapping-add-i64 a5 b5 in
-  let a7 = wrapping-add-i64 a6 b6 in
-  let a8 = wrapping-add-i64 a7 b7 in
-  wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 s a1) a2) a3) a4) a5) a6) a7) a8
-
--- adler-words' eight-byte step equals eight byte-wise steps, for any values (both sides are
--- the same polynomial in wrapping arithmetic).
-proof adler8-a-matches: (a: I64) -> (b0: I64) -> (b1: I64) -> (b2: I64) -> (b3: I64) -> (b4: I64) -> (b5: I64) -> (b6: I64) -> (b7: I64) -> adler8-a a b0 b1 b2 b3 b4 b5 b6 b7 == adler-ref-a a b0 b1 b2 b3 b4 b5 b6 b7
-adler8-a-matches a b0 b1 b2 b3 b4 b5 b6 b7 = by bv_decide
-
-proof adler8-s-matches: (a: I64) -> (s: I64) -> (b0: I64) -> (b1: I64) -> (b2: I64) -> (b3: I64) -> (b4: I64) -> (b5: I64) -> (b6: I64) -> (b7: I64) -> adler8-s a s b0 b1 b2 b3 b4 b5 b6 b7 == adler-ref-s a s b0 b1 b2 b3 b4 b5 b6 b7
-adler8-s-matches a s b0 b1 b2 b3 b4 b5 b6 b7 = by bv_decide
-
--- A fold removes a multiple of 65521 (the high half times 65521), so the residue is kept,
-proof fold16-keeps-residue: (x: I64) -> (lo: le-i64 0 x == True) -> x == wrapping-add-i64 (fold16 x) (wrapping-mul-i64 (shr x 16) 65521)
-fold16-keeps-residue x lo = by bv_decide
-
--- and below 2^48 three folds and one subtraction land in 0 to 65520.
-proof mod-base-in-range: (x: I64) -> (lo: le-i64 0 x == True) -> (hi: lt-i64 x 281474976710656 == True) -> lt-i64 (mod-base x) 65521 == True
-mod-base-in-range x lo hi = by bv_decide
-
-proof mod-base-not-negative: (x: I64) -> (lo: le-i64 0 x == True) -> (hi: lt-i64 x 281474976710656 == True) -> le-i64 0 (mod-base x) == True
-mod-base-not-negative x lo hi = by bv_decide
