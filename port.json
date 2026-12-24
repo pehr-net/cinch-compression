@@ -186,5 +186,191 @@
   "deflate:effects/bounded-writes": {
    "excluded": "the decoder writes into output buffers it allocates itself and returns, not into buffers a caller lends; that every write is in bounds is parser/bounds, and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83)"
   }
+ },
+ "environment": {
+  "deflate:trusted-base": {
+   "obligation-generation": {
+    "relied_on_by": "every claim"
+   },
+   "arithmetic-checker": {
+    "relied_on_by": "every claim"
+   },
+   "bit-vector-checker": {
+    "relied_on_by": [
+     "kernel/matches-reference"
+    ]
+   },
+   "core-recheck": {
+    "relied_on_by": "every claim"
+   },
+   "runtime": {
+    "relied_on_by": [
+     "parser/bounds",
+     "parser/no-fault"
+    ]
+   },
+   "foreign-code": {
+    "not_relied_on": "effects/foreign-listed holds with an empty list"
+   },
+   "adler-first-sum": {
+    "assumed": "Adler-32's eight-byte step gives the byte-wise first sum",
+    "relied_on_by": [
+     "kernel/matches-reference"
+    ],
+    "tested": "conformance's zlib cases, whose checksums zlib wrote",
+    "lemmas": [
+     "proofs/deflate-checksums.cinch:adler-word-a-matches"
+    ]
+   },
+   "adler-second-sum": {
+    "assumed": "Adler-32's eight-byte step gives the byte-wise second sum",
+    "relied_on_by": [
+     "kernel/matches-reference"
+    ],
+    "tested": "conformance's zlib cases, whose checksums zlib wrote",
+    "lemmas": [
+     "proofs/deflate-checksums.cinch:adler-word-s-matches"
+    ]
+   },
+   "fold-residue": {
+    "assumed": "a fold keeps the residue modulo 65521",
+    "relied_on_by": [
+     "kernel/matches-reference"
+    ],
+    "tested": "conformance's zlib cases, whose checksums zlib wrote",
+    "lemmas": [
+     "proofs/deflate-checksums.cinch:fold16-keeps-residue"
+    ]
+   },
+   "residue-below-modulus": {
+    "assumed": "three folds and a subtraction land below 65521",
+    "relied_on_by": [
+     "kernel/matches-reference"
+    ],
+    "tested": "conformance's zlib cases, whose checksums zlib wrote",
+    "lemmas": [
+     "proofs/deflate-checksums.cinch:mod-base-in-range"
+    ]
+   },
+   "residue-not-negative": {
+    "assumed": "three folds and a subtraction do not land below 0",
+    "relied_on_by": [
+     "kernel/matches-reference"
+    ],
+    "tested": "conformance's zlib cases, whose checksums zlib wrote",
+    "lemmas": [
+     "proofs/deflate-checksums.cinch:mod-base-not-negative"
+    ]
+   },
+   "crc-tables": {
+    "assumed": "the CRC-32 tables hold step8's values and the loops apply the steps in order",
+    "relied_on_by": [
+     "kernel/matches-reference"
+    ],
+    "tested": "conformance's gzip and zlib cases, and the check program's two known values"
+   },
+   "memory": {
+    "assumed": "memory suffices: running out is outside every claim",
+    "relied_on_by": "every claim",
+    "tested": "nothing",
+    "note": "a caller's limit bounds the output, not every allocation"
+   },
+   "platform": {
+    "assumed": "64-bit Linux",
+    "relied_on_by": "every claim",
+    "tested": "conformance, 18,929 of 18,929, on the test machines only"
+   },
+   "sat-checker": {
+    "not_relied_on": "the port has no primitive body of its own"
+   },
+   "compiler-build": {
+    "relied_on_by": "every claim"
+   },
+   "lowering": {
+    "relied_on_by": "every claim"
+   },
+   "declared-preconditions": {
+    "relied_on_by": [
+     "parser/bounds",
+     "parser/no-fault"
+    ]
+   }
+  },
+  "deflate:isolation": {
+   "files": {
+    "excluded_by": [
+     "effects/pure-core"
+    ],
+    "not_shown": "what the standard library's own bodies do"
+   },
+   "network": {
+    "excluded_by": [
+     "effects/pure-core"
+    ],
+    "not_shown": "what the standard library's own bodies do"
+   },
+   "environment-variables": {
+    "excluded_by": [
+     "effects/pure-core"
+    ],
+    "not_shown": "what the standard library's own bodies do"
+   },
+   "processes": {
+    "excluded_by": [
+     "effects/pure-core"
+    ],
+    "not_shown": "what the standard library's own bodies do"
+   },
+   "clock": {
+    "excluded_by": [
+     "effects/pure-core"
+    ],
+    "not_shown": "what the standard library's own bodies do"
+   },
+   "randomness": {
+    "excluded_by": [
+     "effects/pure-core"
+    ],
+    "not_shown": "what the standard library's own bodies do"
+   },
+   "foreign-calls": {
+    "excluded_by": [
+     "effects/foreign-listed"
+    ],
+    "not_shown": "the runtime built-ins the library uses, which the list leaves out"
+   },
+   "caller-buffers": {
+    "open": "read from the source: it writes only to buffers it allocates. The type cannot say so: a function that takes a Bytes and writes to it builds on plain dd48b4847",
+    "not_shown": "that no write reaches a buffer the caller holds"
+   },
+   "input-changed-by-task": {
+    "open": "tried on plain dd48b4847: Cinch refuses a program that hands one Bytes to two tasks, one decoding it and one writing to it, and builds the same program with a Bytes for each",
+    "not_shown": "a proof about the decoder: this is one program of the language's own rule, and no claim here keeps it checked"
+   },
+   "input-changed-by-foreign-code": {
+    "open": "no Cinch proof can see it: a condition the bindings state",
+    "not_shown": "the decoder reads some input bytes twice, so a change could give a wrong answer; each read is still tested against the length"
+   },
+   "memory-exhaustion": {
+    "open": "the runtime stops the program with exit code 73",
+    "not_shown": "how much memory a call needs"
+   },
+   "standard-streams": {
+    "excluded_by": [
+     "effects/pure-core"
+    ],
+    "not_shown": "what the standard library's own bodies do"
+   },
+   "raw-memory": {
+    "excluded_by": [
+     "effects/pure-core"
+    ],
+    "not_shown": "what the standard library's own bodies do"
+   },
+   "input-changed-by-another-process": {
+    "open": "a caller can lend a mapped file; a condition the bindings state",
+    "not_shown": "the decoder reads some input bytes twice, so a change could give a wrong answer; each read is still tested against the length"
+   }
+  }
  }
 }
