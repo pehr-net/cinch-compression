@@ -10,7 +10,7 @@
 -- One 8-byte load holds an element's tag and the bytes of its length or offset. The loop's
 -- state is four integers beside the two buffers, and its verdict is one: it allocates nothing.
 
-import copy/match
+import common/match
 import data/bytes
 import data/core
 import data/machine (

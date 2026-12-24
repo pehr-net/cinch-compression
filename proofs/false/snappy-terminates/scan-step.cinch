@@ -1,0 +1,13 @@
+-- | False terminates: snappy/compress.cinch's scan without the test that its step moves on, so
+-- a step of 0 stays where it is.
+import data/bytes
+import data/core
+
+#[decreases(stop - ip)]
+scan: I64 -> I64 -> I64 -> I64
+scan stop ip skip =
+  if stop <= ip then ip
+  else scan stop (wrapping-add-i64 ip (wrapping-shr-i64 skip 5)) (wrapping-add-i64 skip 1)
+
+main: [IO] Int
+main = if scan 100 0 32 < 100 then 1 else 0

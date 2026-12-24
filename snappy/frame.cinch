@@ -7,7 +7,7 @@
 -- and every fault of structure, the output is allocated once, and a second pass fills it. The
 -- reference ships the format's description and no code for it.
 
-import copy/match
+import common/match
 import data/bytes
 import data/core
 import data/machine (

@@ -6,7 +6,7 @@
   "steps",
   "deflate",
   "zstd",
-  "copy",
+  "common",
   "snappy",
   "proofs",
   "triage",
@@ -201,6 +201,39 @@
   },
   "deflate:effects/bounded-writes": {
    "excluded": "the decoder writes into output buffers it allocates itself and returns, not into buffers a caller lends; that every write is in bounds is parser/bounds, and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83)"
+  },
+  "snappy:parser/bounds": {
+   "claim": "every byte read, write and copy in common/match and snappy/block, compress and frame is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site",
+   "check": "proofs/snappy-check.cinch",
+   "proved": [
+    "common/match.cinch",
+    "snappy/block.cinch",
+    "snappy/compress.cinch",
+    "snappy/frame.cinch"
+   ],
+   "false": "proofs/false/snappy-bounds"
+  },
+  "snappy:parser/no-fault": {
+   "claim": "no trap is reachable from any input in common/match and snappy/block, compress and frame: every nat/from-i64 carries its 0 <= x evidence, the one divisor is a constant, and every shift is a total wrapping form; running out of memory is outside the claim",
+   "check": "proofs/snappy-check.cinch",
+   "proved": [
+    "common/match.cinch",
+    "snappy/block.cinch",
+    "snappy/compress.cinch",
+    "snappy/frame.cinch"
+   ],
+   "false": "proofs/false/snappy-no-fault"
+  },
+  "snappy:parser/terminates": {
+   "claim": "every loop in common/match and snappy/block, compress and frame terminates on every input, by a measure the checker proves (input bytes left, bytes left to copy, length bytes left)",
+   "check": "proofs/snappy-check.cinch",
+   "proved": [
+    "common/match.cinch",
+    "snappy/block.cinch",
+    "snappy/compress.cinch",
+    "snappy/frame.cinch"
+   ],
+   "false": "proofs/false/snappy-terminates"
   }
  }
 }

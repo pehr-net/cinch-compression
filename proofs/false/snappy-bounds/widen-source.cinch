@@ -1,0 +1,23 @@
+-- | False bounds: common/match.cinch's `widen` without the test that its source is not before the
+-- buffer, so a distance past the output's start reads there.
+import data/bytes
+import data/core
+import data/nat (to-i64)
+
+#[decreases(n)]
+widen: (ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (d: I64) -> (s: I64) -> (n: I64) -> Unit
+widen out ol olim d s n =
+  let gap = wrapping-sub-i64 d s in
+  if 0 < n && 1 <= gap && s <= olim && 0 <= d && d <= olim then
+    let w = load-le64-at out s in
+    let _ = store-le64-at out d w in
+    widen out ol olim (wrapping-add-i64 d gap) s (wrapping-sub-i64 n gap)
+  else ()
+
+main: [IO] Int
+main =
+  let b = new 32 in
+  if 16 <= len b then
+    let ol = len b - 16 in
+    let _ = widen b ol (to-i64 ol) 0 (-1) 4 in 0
+  else 1

@@ -8,7 +8,7 @@
 -- copy may reach back 65,535 bytes whatever block it starts in: a match is not lost at a cut.
 -- The bytes differ from the reference's; what they decompress to does not.
 
-import copy/match
+import common/match
 import data/bytes
 import data/core
 import data/machine (

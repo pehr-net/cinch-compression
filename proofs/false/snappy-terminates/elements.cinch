@@ -1,0 +1,17 @@
+-- | False terminates: snappy/block.cinch's loop without the test that the next element is past
+-- this one, so a length that wraps could step back.
+import data/bytes
+import data/core
+
+#[decreases(sn - ip)]
+elements: Bytes -> I64 -> I64 -> I64 -> I64
+elements src sn ip n =
+  if sn <= ip then n
+  else
+    let size = (if 0 <= ip && ip < len-i64 src then u8-to-i64 (get-u8-at src ip) else 0) in
+    let next = wrapping-add-i64 ip size in
+    if sn < next then n
+    else elements src sn next (wrapping-add-i64 n 1)
+
+main: [IO] Int
+main = if elements (from-list [1, 1, 1]) 3 0 0 == 3 then 0 else 1

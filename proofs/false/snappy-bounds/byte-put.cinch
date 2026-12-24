@@ -1,0 +1,9 @@
+-- | False bounds: snappy/compress.cinch's `byte-put` one byte too loose (`i <= len-i64 b`).
+import data/bytes
+import data/core
+
+byte-put: Bytes -> I64 -> I64 -> Unit
+byte-put b i v = if 0 <= i && i <= len-i64 b then set-u8-at b i (wrapping-i64-to-u8 v) else ()
+
+main: [IO] Int
+main = let _ = byte-put (new 16) 16 1 in 0

@@ -1,0 +1,11 @@
+-- | False no-fault: snappy/block.cinch's allocation without the test that the claimed length
+-- is not negative.
+import data/bytes
+import data/core
+import data/nat
+
+output-for: I64 -> I64 -> Bytes
+output-for limit n = if n <= limit then new (from-i64 n) else new 0
+
+main: [IO] Int
+main = if len (output-for 100 9) == 9 then 0 else 1

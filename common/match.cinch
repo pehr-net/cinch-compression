@@ -9,6 +9,9 @@
 -- Each buffer comes with the last position a 16-byte access may start at, as a Nat and as the
 -- same number in I64, taken once by the caller: every access here is checked against it by two
 -- I64 comparisons.
+--
+-- No caller's mistake is a fault here: a distance under 1 or before the buffer copies nothing,
+-- and a copy that would pass the end of a buffer stops there.
 
 import data/bytes
 import data/core
@@ -67,8 +70,8 @@ widen out ol olim d s n =
     else copy-bytes out d out s n
   else ()
 
--- | A match of `n` bytes at distance `dist`, copied to `op`; the caller has checked that
--- `1 <= dist <= op` and `op + n <= len out`.
+-- | A match of `n` bytes at distance `dist`, copied to `op`. It is whole when
+-- `1 <= dist <= op` and `op + n <= len out`, which the caller checks.
 copy-match: (ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (op: I64) -> (dist: I64) -> (n: I64) -> Unit
 copy-match out ol olim op dist n =
   let s = wrapping-sub-i64 op dist in
@@ -85,8 +88,8 @@ copy-run dst di src si n =
     if din + cn <= len dst && sin + cn <= len src then copy-range dst src din sin cn else ()
   else ()
 
--- | `n` bytes of input from `s`, copied to `op`; the caller has checked that they are in both
--- buffers, which are two.
+-- | `n` bytes of input from `s`, copied to `op` in another buffer. It is whole when both
+-- buffers hold it, which the caller checks.
 copy-literal: (sl + 16 <= len src, ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (op: I64) -> (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (s: I64) -> (n: I64) -> Unit
 copy-literal out ol olim op src sl slim s n =
   if n <= 128 then copy-16 out ol olim op src sl slim s n
