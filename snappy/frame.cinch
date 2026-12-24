@@ -11,8 +11,8 @@ import common/match
 import data/bytes
 import data/core
 import data/machine (
-  bit-and-i64, bit-or-i64, from-i64, u32-to-i64, u8-to-i64, wrapping-add-i64,
-  wrapping-i64-to-u32, wrapping-i64-to-u8, wrapping-shl-i64, wrapping-shr-i64, wrapping-sub-i64)
+  bit-and-i64, bit-or-i64, u32-to-i64, u8-to-i64, wrapping-add-i64, wrapping-i64-to-u32,
+  wrapping-i64-to-u8, wrapping-shl-i64, wrapping-shr-i64, wrapping-sub-i64)
 import data/nat (div, from-i64, to-i64)
 import data/result (Err, Ok, Result)
 import engine/simd/crc32c as crc32c

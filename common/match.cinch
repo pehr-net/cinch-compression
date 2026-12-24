@@ -15,7 +15,7 @@
 
 import data/bytes
 import data/core
-import data/machine (from-i64, wrapping-add-i64, wrapping-sub-i64)
+import data/machine (wrapping-add-i64, wrapping-sub-i64)
 import data/nat (from-i64, to-i64)
 
 export copy-literal, copy-match, copy-run, roomy
