@@ -1,0 +1,11 @@
+-- | False purity and false capability use: an inflate whose limit comes from the environment
+-- (env-limit/inflate.cinch). The effects keys are read from that module's interface.
+import data/bytes
+import data/core
+import data/result hiding (from, map)
+import proofs/false/deflate-effects-ambient/env-limit/inflate as limited
+
+main: [IO] Int
+main = case limited/inflate-raw (from-list [3, 0]) of
+  Ok _ -> 0
+  Err _ -> 1

@@ -137,6 +137,43 @@
     "proofs/deflate-checksums.cinch"
    ],
    "false": "proofs/false/deflate-matches-reference"
+  },
+  "deflate:effects/pure-core": {
+   "claim": "every export of deflate/inflate, gzip, zlib and check is a pure function of its arguments: none has an effect in its type",
+   "entry": "proofs/deflate-check.cinch",
+   "surface": [
+    "deflate/inflate.cinch",
+    "deflate/gzip.cinch",
+    "deflate/zlib.cinch",
+    "deflate/check.cinch"
+   ],
+   "false": "proofs/false/deflate-effects-ambient"
+  },
+  "deflate:effects/capability-only": {
+   "claim": "no export of deflate/inflate, gzip, zlib or check does input or output, so none needs a capability or takes authority without one",
+   "entry": "proofs/deflate-check.cinch",
+   "surface": [
+    "deflate/inflate.cinch",
+    "deflate/gzip.cinch",
+    "deflate/zlib.cinch",
+    "deflate/check.cinch"
+   ],
+   "false": "proofs/false/deflate-effects-ambient"
+  },
+  "deflate:effects/foreign-listed": {
+   "claim": "deflate/inflate, gzip, zlib and check call no C symbol of their own; what the standard library calls is the compiler's",
+   "entry": "proofs/deflate-check.cinch",
+   "surface": [
+    "deflate/inflate.cinch",
+    "deflate/gzip.cinch",
+    "deflate/zlib.cinch",
+    "deflate/check.cinch"
+   ],
+   "foreign": [],
+   "false": "proofs/false/deflate-effects-foreign"
+  },
+  "deflate:effects/bounded-writes": {
+   "excluded": "the decoder writes into output buffers it allocates itself and returns, not into buffers a caller lends; that every write is in bounds is parser/bounds, and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83)"
   }
  }
 }

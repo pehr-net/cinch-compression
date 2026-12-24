@@ -1,0 +1,14 @@
+-- | A deflate/inflate that breaks two effects claims: `inflate-raw` takes its output limit from
+-- the environment, so it is not pure, and it reads there with no capability in its type.
+import data/bytes
+import data/core
+import data/result hiding (from, map)
+import deflate/inflate as inflate
+import effect/env as env
+
+export inflate-raw
+
+inflate-raw: Bytes -> [IO] Result inflate/InflateError Bytes
+inflate-raw b = case env/get "INFLATE_LIMIT" of
+  Ok _ -> inflate/inflate-raw-limit 65536 b
+  Err _ -> inflate/inflate-raw b
