@@ -111,9 +111,7 @@
    "false": "proofs/false/deflate-no-fault"
   },
   "deflate:parser/terminates": {
-   "claim": "every loop in deflate/inflate, gzip, zlib and check terminates on every input, by a measure the checker proves (input bits left, bits still wanted, table entries left, code lengths left, members left, checksum bytes left), except codes and run-codes",
-   "status": "partial",
-   "tested": "codes and run-codes terminate on every conformance stream (18,929 of 18,929); their progress rests on decode-table invariants the checker cannot read (friction 66)",
+   "claim": "every loop in deflate/inflate, gzip, zlib and check terminates on every input, by a measure the checker proves (output room left, output growth left, input bits left, bits still wanted, table entries left, code lengths left, members left, checksum bytes left)",
    "check": "proofs/deflate-check.cinch",
    "proved": [
     "deflate/inflate.cinch",

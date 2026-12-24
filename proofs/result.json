@@ -1,8 +1,8 @@
 {
- "date": "2026-12-24T11:57:22-0600",
- "port_commit": "51623e294",
+ "date": "2026-12-24T14:56:13-0600",
+ "port_commit": "9eb0815c4-dirty",
  "machine": "chatg",
- "stage3": "/var/lib/cinch-arrow/work/cinch-stage3-up/build/bootstrap/stage3",
+ "stage3": "/var/lib/cinch-arrow/work/base-stage3/dd48b48474aad47897522d8d913bd199ddaefb62/build/bootstrap/stage3",
  "opt": 2,
  "claims": {
   "deflate:parser/bounds": {
@@ -13,7 +13,7 @@
    "files": {
     "deflate/check.cinch": "19467835b0d7f81f1c28a40b472f9c0d0ca120a4",
     "deflate/gzip.cinch": "6c108de25923e3e3b3bbc66b7b7d9ee87ffc4ab1",
-    "deflate/inflate.cinch": "c838e6d2b4eabf8a132a8d43a881b8b0f211bd55",
+    "deflate/inflate.cinch": "dfdf94f5a2a1f2a7912a304f65b4d1ccd2275b1e",
     "deflate/zlib.cinch": "9d31dac72c2793fb89d2cf3ecbbe3a142de76601",
     "proofs/deflate-check.cinch": "8584d8906ce6f9f67aad89355be4eb279f3bae9e",
     "proofs/false/deflate-bounds/byte-write.cinch": "8110c206b798e9bf6da0ca36ce4c56911020d349",
@@ -48,7 +48,7 @@
    "files": {
     "deflate/check.cinch": "19467835b0d7f81f1c28a40b472f9c0d0ca120a4",
     "deflate/gzip.cinch": "6c108de25923e3e3b3bbc66b7b7d9ee87ffc4ab1",
-    "deflate/inflate.cinch": "c838e6d2b4eabf8a132a8d43a881b8b0f211bd55",
+    "deflate/inflate.cinch": "dfdf94f5a2a1f2a7912a304f65b4d1ccd2275b1e",
     "deflate/zlib.cinch": "9d31dac72c2793fb89d2cf3ecbbe3a142de76601",
     "proofs/deflate-check.cinch": "8584d8906ce6f9f67aad89355be4eb279f3bae9e",
     "proofs/false/deflate-no-fault/copy-length.cinch": "9137909d8d46d42a4811dd2a3fdd91ae2829ca39",
@@ -62,20 +62,22 @@
    }
   },
   "deflate:parser/terminates": {
-   "claim": "every loop in deflate/inflate, gzip, zlib and check terminates on every input, by a measure the checker proves (input bits left, bits still wanted, table entries left, code lengths left, members left, checksum bytes left), except codes and run-codes",
+   "claim": "every loop in deflate/inflate, gzip, zlib and check terminates on every input, by a measure the checker proves (output room left, output growth left, input bits left, bits still wanted, table entries left, code lengths left, members left, checksum bytes left)",
    "check": "proofs/deflate-check.cinch",
    "built": true,
    "obligations": null,
    "files": {
     "deflate/check.cinch": "19467835b0d7f81f1c28a40b472f9c0d0ca120a4",
     "deflate/gzip.cinch": "6c108de25923e3e3b3bbc66b7b7d9ee87ffc4ab1",
-    "deflate/inflate.cinch": "c838e6d2b4eabf8a132a8d43a881b8b0f211bd55",
+    "deflate/inflate.cinch": "dfdf94f5a2a1f2a7912a304f65b4d1ccd2275b1e",
     "deflate/zlib.cinch": "9d31dac72c2793fb89d2cf3ecbbe3a142de76601",
     "proofs/deflate-check.cinch": "8584d8906ce6f9f67aad89355be4eb279f3bae9e",
     "proofs/false/deflate-terminates/bits-wanted.cinch": "c5398f5176345133e08b2bb4e85d3b5d6e05e460",
     "proofs/false/deflate-terminates/block-progress.cinch": "22ae03e79231fe5109d292e1ed2699d5e3dd70cc",
     "proofs/false/deflate-terminates/check-crc-byte-progress.cinch": "7279fca1c1be6f051eb0975ba7972ff6b30efd7f",
+    "proofs/false/deflate-terminates/match-progress.cinch": "72f6a5a4e35c0f150d7f63f982db9d92816c4577",
     "proofs/false/deflate-terminates/member-start.cinch": "d68266f44494ad2d502d30eabe14117400d08c0d",
+    "proofs/false/deflate-terminates/output-growth.cinch": "44c43ef01528058b91ee46361566fcf54b58a092",
     "proofs/false/deflate-terminates/repeat-count.cinch": "d6a678f63e65097491ba290b72230e1438edb276",
     "proofs/false/deflate-terminates/table-fill.cinch": "dad4957a0724f4867857f111f0f0e0a596cfdd7f"
    },
@@ -83,7 +85,9 @@
     "proofs/false/deflate-terminates/bits-wanted.cinch": "refused",
     "proofs/false/deflate-terminates/block-progress.cinch": "refused",
     "proofs/false/deflate-terminates/check-crc-byte-progress.cinch": "refused",
+    "proofs/false/deflate-terminates/match-progress.cinch": "refused",
     "proofs/false/deflate-terminates/member-start.cinch": "refused",
+    "proofs/false/deflate-terminates/output-growth.cinch": "refused",
     "proofs/false/deflate-terminates/repeat-count.cinch": "refused",
     "proofs/false/deflate-terminates/table-fill.cinch": "refused"
    }
@@ -118,7 +122,7 @@
    "files": {
     "deflate/check.cinch": "19467835b0d7f81f1c28a40b472f9c0d0ca120a4",
     "deflate/gzip.cinch": "6c108de25923e3e3b3bbc66b7b7d9ee87ffc4ab1",
-    "deflate/inflate.cinch": "c838e6d2b4eabf8a132a8d43a881b8b0f211bd55",
+    "deflate/inflate.cinch": "dfdf94f5a2a1f2a7912a304f65b4d1ccd2275b1e",
     "deflate/zlib.cinch": "9d31dac72c2793fb89d2cf3ecbbe3a142de76601",
     "proofs/deflate-check.cinch": "8584d8906ce6f9f67aad89355be4eb279f3bae9e",
     "proofs/false/deflate-effects-ambient/env-limit.cinch": "9038b8a377b66d2b2dc78527916e484a000d8000",
@@ -143,7 +147,7 @@
    "files": {
     "deflate/check.cinch": "19467835b0d7f81f1c28a40b472f9c0d0ca120a4",
     "deflate/gzip.cinch": "6c108de25923e3e3b3bbc66b7b7d9ee87ffc4ab1",
-    "deflate/inflate.cinch": "c838e6d2b4eabf8a132a8d43a881b8b0f211bd55",
+    "deflate/inflate.cinch": "dfdf94f5a2a1f2a7912a304f65b4d1ccd2275b1e",
     "deflate/zlib.cinch": "9d31dac72c2793fb89d2cf3ecbbe3a142de76601",
     "proofs/deflate-check.cinch": "8584d8906ce6f9f67aad89355be4eb279f3bae9e",
     "proofs/false/deflate-effects-ambient/env-limit.cinch": "9038b8a377b66d2b2dc78527916e484a000d8000",
@@ -168,7 +172,7 @@
    "files": {
     "deflate/check.cinch": "19467835b0d7f81f1c28a40b472f9c0d0ca120a4",
     "deflate/gzip.cinch": "6c108de25923e3e3b3bbc66b7b7d9ee87ffc4ab1",
-    "deflate/inflate.cinch": "c838e6d2b4eabf8a132a8d43a881b8b0f211bd55",
+    "deflate/inflate.cinch": "dfdf94f5a2a1f2a7912a304f65b4d1ccd2275b1e",
     "deflate/zlib.cinch": "9d31dac72c2793fb89d2cf3ecbbe3a142de76601",
     "proofs/deflate-check.cinch": "8584d8906ce6f9f67aad89355be4eb279f3bae9e",
     "proofs/false/deflate-effects-foreign/libc-move.cinch": "ae8ead9d1005a4f2259977bc91436beef604435e",
