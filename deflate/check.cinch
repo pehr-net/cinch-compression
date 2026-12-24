@@ -151,21 +151,22 @@ mod-base x =
   let f3 = fold16 (fold16 (fold16 x)) in
   if ge-i64 f3 65521 then wrapping-sub-i64 f3 65521 else f3
 
--- | A chunk of at most 1 MiB, then both sums reduced; the next chunk.
+-- | A chunk of `step` bytes (1 MiB, which keeps both sums below 2^48 for mod-base), or what is
+-- left before `stop`, then both sums reduced; the next chunk. `stop` beyond 2^62 is no buffer's
+-- length.
 #[decreases(stop - i)]
-adler-chunks: Bytes -> I64 -> I64 -> I64 -> I64 -> I64
-adler-chunks b i stop a s =
-  if ge-i64 i stop then bit-or-i64 (shl s 16) a
-  else
-    let left = wrapping-sub-i64 stop i in
-    let n = if gt-i64 left 1048576 then 1048576 else left in
-    let words = bit-and-i64 n (bit-not-i64 7) in
+adler-chunks: Bytes -> I64 -> I64 -> I64 -> I64 -> I64 -> I64
+adler-chunks b i step stop a s =
+  if i < stop && 1 <= step && step <= 1048576 && stop <= 4611686018427387904 then
+    let end = if lt-i64 (wrapping-sub-i64 stop i) step then stop else wrapping-add-i64 i step in
+    let words = bit-and-i64 (wrapping-sub-i64 end i) (bit-not-i64 7) in
     case adler-words b i (wrapping-sub-i64 (wrapping-add-i64 i words) 8) a s of
       (a1, s1) ->
-        case adler-bytes b (wrapping-add-i64 i words) (wrapping-add-i64 i n) a1 s1 of
-          (a2, s2) -> adler-chunks b (wrapping-add-i64 i n) stop (mod-base a2) (mod-base s2)
+        case adler-bytes b (wrapping-add-i64 i words) end a1 s1 of
+          (a2, s2) -> adler-chunks b (wrapping-add-i64 i step) step stop (mod-base a2) (mod-base s2)
+  else bit-or-i64 (shl s 16) a
 
 -- | The Adler-32 `adler` (1 to begin) carried over `b[from .. from + n)`.
 adler32-update: I64 -> Bytes -> I64 -> I64 -> I64
 adler32-update adler b from n =
-  adler-chunks b from (wrapping-add-i64 from n) (bit-and-i64 adler 65535) (bit-and-i64 (shr adler 16) 65535)
+  adler-chunks b from 1048576 (wrapping-add-i64 from n) (bit-and-i64 adler 65535) (bit-and-i64 (shr adler 16) 65535)
