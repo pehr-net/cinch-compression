@@ -11,7 +11,7 @@ is a release.** The table says how far each codec is.
 | --- | --- | --- | --- |
 | DEFLATE, zlib, gzip | passes conformance (18,929 cases); keeps memory when its output grows (below) | not started | deflate/ |
 | Zstandard | passes conformance (29,442 cases); not yet timed | the standard library's | zstd/ |
-| LZ4, block and frame | passes conformance (31,689 cases); not yet timed | the standard library's | lz4/ |
+| LZ4, block and frame, both ways | passes conformance (32,865 cases); not yet timed | passes, the same run; not yet timed | lz4/ |
 | Snappy, block and framed | the standard library's, measured in the triage | the same | snappy/, planned |
 | bzip2 | the standard library's, measured in the triage | the same | bzip2/, planned |
 
