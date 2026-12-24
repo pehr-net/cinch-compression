@@ -1,0 +1,9 @@
+-- | False purity and false capability use: a decompress whose limit comes from the environment
+-- (env-limit/block.cinch). The effects keys are read from that module's interface.
+import data/bytes (from-list)
+import proofs/false/snappy-effects-ambient/env-limit/block as limited
+
+main: [IO] Int
+main = case limited/decompress (from-list [0]) of
+  Ok _ -> 0
+  Err _ -> 1

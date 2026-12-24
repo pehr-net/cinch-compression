@@ -256,6 +256,55 @@
   },
   "snappy:parser/single-fetch": {
    "excluded": "the input is a Bytes this process owns, never shared during a call"
+  },
+  "snappy:effects/pure-core": {
+   "claim": "every export of common/match and snappy/block, compress and frame is a pure function of its arguments: none has an effect in its type, and none reaches a raw load or copy; trusted: prim/simd-ext, the standard library's CRC-32C instructions, which snappy/frame takes its checksum from",
+   "entry": "proofs/snappy-check.cinch",
+   "surface": [
+    "common/match.cinch",
+    "snappy/block.cinch",
+    "snappy/compress.cinch",
+    "snappy/frame.cinch"
+   ],
+   "trusts": [
+    "prim/simd-ext"
+   ],
+   "false": "proofs/false/snappy-effects-ambient"
+  },
+  "snappy:effects/capability-only": {
+   "claim": "no export of common/match and snappy/block, compress and frame does input or output, so none needs a capability or takes authority without one; trusted: prim/simd-ext, the standard library's CRC-32C instructions, which snappy/frame takes its checksum from",
+   "entry": "proofs/snappy-check.cinch",
+   "surface": [
+    "common/match.cinch",
+    "snappy/block.cinch",
+    "snappy/compress.cinch",
+    "snappy/frame.cinch"
+   ],
+   "trusts": [
+    "prim/simd-ext"
+   ],
+   "false": "proofs/false/snappy-effects-ambient"
+  },
+  "snappy:effects/foreign-listed": {
+   "claim": "common/match and snappy/block, compress and frame call no C symbol of their own; what the standard library calls is the compiler's",
+   "entry": "proofs/snappy-check.cinch",
+   "surface": [
+    "common/match.cinch",
+    "snappy/block.cinch",
+    "snappy/compress.cinch",
+    "snappy/frame.cinch"
+   ],
+   "foreign": [],
+   "false": "proofs/false/snappy-effects-foreign"
+  },
+  "snappy:effects/bounded-writes": {
+   "excluded": "the exports meant for callers write into buffers they allocate and return; decode, compress-into and common/match's copies write into a buffer their caller hands them, within its bounds (parser/bounds), and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83)"
+  },
+  "snappy:parser/bounded-resources": {
+   "excluded": "covered by kernel/bounded-output and tail-call-only recursion; decompress and frame-decompress pass no limit of the caller's, so their output is bounded only by the format's 64 bytes from 3"
+  },
+  "snappy:kernel/matches-reference": {
+   "excluded": "not proved: that the CRC-32C register steps, the copies and the element decoding equal a bytewise definition is tested by conformance against libsnappy alone"
   }
  }
 }

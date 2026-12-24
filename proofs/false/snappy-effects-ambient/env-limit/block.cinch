@@ -1,0 +1,11 @@
+-- | A snappy/block that breaks two effects claims: `decompress` takes its output limit from
+-- the environment, so it is not pure, and it reads there with no capability in its type.
+import effect/env as env
+import snappy/block as block
+
+export decompress
+
+decompress: Bytes -> [IO] Result block/SnappyError Bytes
+decompress b = case env/get "SNAPPY_LIMIT" of
+  Ok _ -> block/decompress-limit 65536 b
+  Err _ -> block/decompress b
