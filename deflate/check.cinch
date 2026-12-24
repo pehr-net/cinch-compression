@@ -5,6 +5,7 @@
 
 import data/bytes
 import data/core
+import data/machine
 
 export crc32-tables, crc32-update, adler32-update
 
@@ -28,22 +29,25 @@ t-set t i v =
   let j = shl i 2 in
   if 0 <= j && j <= wrapping-sub-i64 n 4 then bytes-store-le32-at t j (wrapping-i64-to-u32 v) else ()
 
-#[diverges]
-crc-byte-entry: I64 -> I64 -> I64
-crc-byte-entry c k =
-  if eq-i64 k 0 then c
-  else crc-byte-entry (if eq-i64 (bit-and-i64 c 1) 1 then bit-xor-i64 (shr c 1) 3988292384 else shr c 1) (wrapping-sub-i64 k 1)
+-- | One bit of CRC-32 division, least significant bit first, by the reflected polynomial
+-- 0xEDB88320 (RFC 1952 section 8): the definition the tables are computed from.
+bit-step: I64 -> I64
+bit-step c = if eq-i64 (bit-and-i64 c 1) 1 then bit-xor-i64 (shr c 1) 3988292384 else shr c 1
 
-#[diverges]
+-- | Eight bit steps: one byte's worth of division.
+step8: I64 -> I64
+step8 c = bit-step (bit-step (bit-step (bit-step (bit-step (bit-step (bit-step (bit-step c)))))))
+
+#[decreases(256 - i)]
 crc-first: Bytes -> I64 -> Unit
 crc-first t i =
   if lt-i64 i 256 then
-    let _ = t-set t i (crc-byte-entry i 8) in
+    let _ = t-set t i (step8 i) in
     crc-first t (wrapping-add-i64 i 1)
   else ()
 
 -- | Table k from table k - 1: each entry one more byte of zeros through the CRC.
-#[diverges]
+#[decreases(1792 - i)]
 crc-next: Bytes -> I64 -> Unit
 crc-next t i =
   if lt-i64 i 1792 then
@@ -64,7 +68,7 @@ crc32-tables _ =
 look: Bytes -> I64 -> I64 -> I64 -> I64
 look t k v shift = t-get t (bit-or-i64 (shl k 8) (bit-and-i64 (shr v shift) 255))
 
-#[diverges]
+#[decreases(bytes-len-i64 b - i)]
 crc-words: Bytes -> Bytes -> I64 -> I64 -> I64 -> I64
 crc-words t b i stop c =
   let n = bytes-len-i64 b in
@@ -77,7 +81,7 @@ crc-words t b i stop c =
     crc-words t b (wrapping-add-i64 i 8) stop (bit-xor-i64 x y)
   else c
 
-#[diverges]
+#[decreases(stop - i)]
 crc-bytes: Bytes -> Bytes -> I64 -> I64 -> I64 -> I64
 crc-bytes t b i stop c =
   if lt-i64 i stop && 0 <= i && i < bytes-len-i64 b then
@@ -97,7 +101,7 @@ crc32-update t crc b from n =
 
 -- Adler-32 ------------------------------------------------------------------------
 
-#[diverges]
+#[decreases(bytes-len-i64 b - i)]
 adler-words: Bytes -> I64 -> I64 -> I64 -> I64 -> (I64, I64)
 adler-words b i stop a s =
   let n = bytes-len-i64 b in
@@ -111,12 +115,10 @@ adler-words b i stop a s =
     let b5 = bit-and-i64 (shr w 40) 255 in
     let b6 = bit-and-i64 (shr w 48) 255 in
     let b7 = bit-and-i64 (shr w 56) 255 in
-    let sum = wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 b0 b1) (wrapping-add-i64 b2 b3)) (wrapping-add-i64 (wrapping-add-i64 b4 b5) (wrapping-add-i64 b6 b7)) in
-    let weighted = wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-mul-i64 b0 8) (wrapping-mul-i64 b1 7)) (wrapping-add-i64 (wrapping-mul-i64 b2 6) (wrapping-mul-i64 b3 5))) (wrapping-add-i64 (wrapping-add-i64 (shl b4 2) (wrapping-mul-i64 b5 3)) (wrapping-add-i64 (shl b6 1) b7)) in
-    adler-words b (wrapping-add-i64 i 8) stop (wrapping-add-i64 a sum) (wrapping-add-i64 (wrapping-add-i64 s (shl a 3)) weighted)
+    adler-words b (wrapping-add-i64 i 8) stop (adler8-a a b0 b1 b2 b3 b4 b5 b6 b7) (adler8-s a s b0 b1 b2 b3 b4 b5 b6 b7)
   else (a, s)
 
-#[diverges]
+#[decreases(stop - i)]
 adler-bytes: Bytes -> I64 -> I64 -> I64 -> I64 -> (I64, I64)
 adler-bytes b i stop a s =
   if lt-i64 i stop && 0 <= i && i < bytes-len-i64 b then
@@ -124,17 +126,30 @@ adler-bytes b i stop a s =
     adler-bytes b (wrapping-add-i64 i 1) stop a2 (wrapping-add-i64 s a2)
   else (a, s)
 
+-- | Adler-32's sums after eight bytes `b0` to `b7`, taken in one step: `a` gains their sum, and
+-- `s` gains eight times the old `a` plus each byte weighted by how many sums it enters.
+adler8-a: I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64
+adler8-a a b0 b1 b2 b3 b4 b5 b6 b7 =
+  wrapping-add-i64 a (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 b0 b1) (wrapping-add-i64 b2 b3)) (wrapping-add-i64 (wrapping-add-i64 b4 b5) (wrapping-add-i64 b6 b7)))
+
+adler8-s: I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64
+adler8-s a s b0 b1 b2 b3 b4 b5 b6 b7 =
+  let weighted = wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-mul-i64 b0 8) (wrapping-mul-i64 b1 7)) (wrapping-add-i64 (wrapping-mul-i64 b2 6) (wrapping-mul-i64 b3 5))) (wrapping-add-i64 (wrapping-add-i64 (shl b4 2) (wrapping-mul-i64 b5 3)) (wrapping-add-i64 (shl b6 1) b7)) in
+  wrapping-add-i64 (wrapping-add-i64 s (shl a 3)) weighted
+
+-- | One fold of `x` toward its residue modulo 65521: 2^16 is 15 modulo 65521.
+fold16: I64 -> I64
+fold16 x = wrapping-add-i64 (bit-and-i64 x 65535) (wrapping-mul-i64 (shr x 16) 15)
+
 -- | `x` modulo 65521, for `x` below 2^48 (a 1 MiB chunk keeps both sums there): 2^16 is 15 modulo 65521, so folding the high half
 -- in as 15 times itself keeps the residue, and three folds and a subtraction finish it.
 mod-base: I64 -> I64
 mod-base x =
-  let f1 = wrapping-add-i64 (bit-and-i64 x 65535) (wrapping-mul-i64 (shr x 16) 15) in
-  let f2 = wrapping-add-i64 (bit-and-i64 f1 65535) (wrapping-mul-i64 (shr f1 16) 15) in
-  let f3 = wrapping-add-i64 (bit-and-i64 f2 65535) (wrapping-mul-i64 (shr f2 16) 15) in
+  let f3 = fold16 (fold16 (fold16 x)) in
   if ge-i64 f3 65521 then wrapping-sub-i64 f3 65521 else f3
 
 -- | A chunk of at most 1 MiB, then both sums reduced; the next chunk.
-#[diverges]
+#[decreases(stop - i)]
 adler-chunks: Bytes -> I64 -> I64 -> I64 -> I64 -> I64
 adler-chunks b i stop a s =
   if ge-i64 i stop then bit-or-i64 (shl s 16) a
@@ -151,3 +166,58 @@ adler-chunks b i stop a s =
 adler32-update: I64 -> Bytes -> I64 -> I64 -> I64
 adler32-update adler b from n =
   adler-chunks b from (wrapping-add-i64 from n) (bit-and-i64 adler 65535) (bit-and-i64 (shr adler 16) 65535)
+
+-- Proofs ------------------------------------------------------------------------------
+-- deflate:kernel/matches-reference, partly: each step the fast paths take equals the bytewise
+-- definition. What links them (that the tables hold step8's values, and that the loops apply
+-- the steps in order) is by construction and tested (conformance's every zlib and gzip check).
+
+-- | The byte-wise CRC-32 update: the byte xored in, then eight bit steps (RFC 1952 section 8).
+crc-byte-ref: I64 -> I64 -> I64
+crc-byte-ref c v = step8 (bit-xor-i64 c v)
+
+-- | crc-bytes' update with table 0 read as step8: crc-bytes computes exactly this.
+crc-byte-table: I64 -> I64 -> I64
+crc-byte-table c v = bit-xor-i64 (shr c 8) (step8 (bit-and-i64 (bit-xor-i64 c v) 255))
+
+-- A table lookup on the low byte, the rest shifted down, is the byte's eight bit steps: this
+-- is why one table suffices for a byte (and, applied to each table from the one before, why
+-- table k holds a byte followed by k zero bytes).
+proof crc-table-step: (c: I64) -> (v: I64) -> (c-lo: le-i64 0 c == True) -> (c-hi: lt-i64 c 4294967296 == True) -> (v-lo: le-i64 0 v == True) -> (v-hi: lt-i64 v 256 == True) -> crc-byte-table c v == crc-byte-ref c v
+crc-table-step c v c-lo c-hi v-lo v-hi = by bv_decide
+
+-- | The byte-wise Adler-32 update (RFC 1950 section 9), eight times.
+adler-ref-a: I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64
+adler-ref-a a b0 b1 b2 b3 b4 b5 b6 b7 =
+  wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 a b0) b1) b2) b3) b4) b5) b6) b7
+
+adler-ref-s: I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64
+adler-ref-s a s b0 b1 b2 b3 b4 b5 b6 b7 =
+  let a1 = wrapping-add-i64 a b0 in
+  let a2 = wrapping-add-i64 a1 b1 in
+  let a3 = wrapping-add-i64 a2 b2 in
+  let a4 = wrapping-add-i64 a3 b3 in
+  let a5 = wrapping-add-i64 a4 b4 in
+  let a6 = wrapping-add-i64 a5 b5 in
+  let a7 = wrapping-add-i64 a6 b6 in
+  let a8 = wrapping-add-i64 a7 b7 in
+  wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 s a1) a2) a3) a4) a5) a6) a7) a8
+
+-- adler-words' eight-byte step equals eight byte-wise steps, for any values (both sides are
+-- the same polynomial in wrapping arithmetic).
+proof adler8-a-matches: (a: I64) -> (b0: I64) -> (b1: I64) -> (b2: I64) -> (b3: I64) -> (b4: I64) -> (b5: I64) -> (b6: I64) -> (b7: I64) -> adler8-a a b0 b1 b2 b3 b4 b5 b6 b7 == adler-ref-a a b0 b1 b2 b3 b4 b5 b6 b7
+adler8-a-matches a b0 b1 b2 b3 b4 b5 b6 b7 = by bv_decide
+
+proof adler8-s-matches: (a: I64) -> (s: I64) -> (b0: I64) -> (b1: I64) -> (b2: I64) -> (b3: I64) -> (b4: I64) -> (b5: I64) -> (b6: I64) -> (b7: I64) -> adler8-s a s b0 b1 b2 b3 b4 b5 b6 b7 == adler-ref-s a s b0 b1 b2 b3 b4 b5 b6 b7
+adler8-s-matches a s b0 b1 b2 b3 b4 b5 b6 b7 = by bv_decide
+
+-- A fold removes a multiple of 65521 (the high half times 65521), so the residue is kept,
+proof fold16-keeps-residue: (x: I64) -> (lo: le-i64 0 x == True) -> x == wrapping-add-i64 (fold16 x) (wrapping-mul-i64 (shr x 16) 65521)
+fold16-keeps-residue x lo = by bv_decide
+
+-- and below 2^48 three folds and one subtraction land in 0 to 65520.
+proof mod-base-in-range: (x: I64) -> (lo: le-i64 0 x == True) -> (hi: lt-i64 x 281474976710656 == True) -> lt-i64 (mod-base x) 65521 == True
+mod-base-in-range x lo hi = by bv_decide
+
+proof mod-base-not-negative: (x: I64) -> (lo: le-i64 0 x == True) -> (hi: lt-i64 x 281474976710656 == True) -> le-i64 0 (mod-base x) == True
+mod-base-not-negative x lo hi = by bv_decide

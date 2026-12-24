@@ -1,0 +1,31 @@
+-- expect: refuse "bv_decide"
+-- adler8-s with the first byte weighted 7 instead of 8: it no longer equals eight byte-wise
+-- steps.
+import data/core
+import data/machine
+
+shl: I64 -> I64 -> I64
+shl x n = wrapping-shl-i64 x (wrapping-i64-to-u32 n)
+
+bad-s: I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64
+bad-s a s b0 b1 b2 b3 b4 b5 b6 b7 =
+  let weighted = wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-mul-i64 b0 7) (wrapping-mul-i64 b1 7)) (wrapping-add-i64 (wrapping-mul-i64 b2 6) (wrapping-mul-i64 b3 5))) (wrapping-add-i64 (wrapping-add-i64 (shl b4 2) (wrapping-mul-i64 b5 3)) (wrapping-add-i64 (shl b6 1) b7)) in
+  wrapping-add-i64 (wrapping-add-i64 s (shl a 3)) weighted
+
+ref-s: I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64
+ref-s a s b0 b1 b2 b3 b4 b5 b6 b7 =
+  let a1 = wrapping-add-i64 a b0 in
+  let a2 = wrapping-add-i64 a1 b1 in
+  let a3 = wrapping-add-i64 a2 b2 in
+  let a4 = wrapping-add-i64 a3 b3 in
+  let a5 = wrapping-add-i64 a4 b4 in
+  let a6 = wrapping-add-i64 a5 b5 in
+  let a7 = wrapping-add-i64 a6 b6 in
+  let a8 = wrapping-add-i64 a7 b7 in
+  wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 s a1) a2) a3) a4) a5) a6) a7) a8
+
+proof adler8-s-matches: (a: I64) -> (s: I64) -> (b0: I64) -> (b1: I64) -> (b2: I64) -> (b3: I64) -> (b4: I64) -> (b5: I64) -> (b6: I64) -> (b7: I64) -> bad-s a s b0 b1 b2 b3 b4 b5 b6 b7 == ref-s a s b0 b1 b2 b3 b4 b5 b6 b7
+adler8-s-matches a s b0 b1 b2 b3 b4 b5 b6 b7 = by bv_decide
+
+main: Unit -> Int
+main _ = 0

@@ -1,0 +1,16 @@
+-- expect: refuse "bv_decide"
+-- fold16-keeps-residue against 65520: a fold removes multiples of 65521, not 65520.
+import data/core
+import data/machine
+
+shr: I64 -> I64 -> I64
+shr x n = wrapping-shr-i64 x (wrapping-i64-to-u32 n)
+
+fold16: I64 -> I64
+fold16 x = wrapping-add-i64 (bit-and-i64 x 65535) (wrapping-mul-i64 (shr x 16) 15)
+
+proof fold16-keeps-residue: (x: I64) -> (lo: le-i64 0 x == True) -> x == wrapping-add-i64 (fold16 x) (wrapping-mul-i64 (shr x 16) 65520)
+fold16-keeps-residue x lo = by bv_decide
+
+main: Unit -> Int
+main _ = 0

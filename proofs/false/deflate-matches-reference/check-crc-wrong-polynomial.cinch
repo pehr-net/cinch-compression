@@ -1,0 +1,26 @@
+-- expect: refuse "bv_decide"
+-- crc-table-step with the table computed from a polynomial one bit off (0xEDB88321): the table
+-- lookup no longer equals the reference's eight bit steps.
+import data/core
+import data/machine
+
+shr: I64 -> I64 -> I64
+shr x n = wrapping-shr-i64 x (wrapping-i64-to-u32 n)
+
+bit-step: I64 -> I64
+bit-step c = if eq-i64 (bit-and-i64 c 1) 1 then bit-xor-i64 (shr c 1) 3988292384 else shr c 1
+
+bad-step: I64 -> I64
+bad-step c = if eq-i64 (bit-and-i64 c 1) 1 then bit-xor-i64 (shr c 1) 3988292385 else shr c 1
+
+step8: I64 -> I64
+step8 c = bit-step (bit-step (bit-step (bit-step (bit-step (bit-step (bit-step (bit-step c)))))))
+
+bad8: I64 -> I64
+bad8 c = bad-step (bad-step (bad-step (bad-step (bad-step (bad-step (bad-step (bad-step c)))))))
+
+proof crc-table-step: (c: I64) -> (v: I64) -> (c-lo: le-i64 0 c == True) -> (c-hi: lt-i64 c 4294967296 == True) -> (v-lo: le-i64 0 v == True) -> (v-hi: lt-i64 v 256 == True) -> bit-xor-i64 (shr c 8) (bad8 (bit-and-i64 (bit-xor-i64 c v) 255)) == step8 (bit-xor-i64 c v)
+crc-table-step c v c-lo c-hi v-lo v-hi = by bv_decide
+
+main: Unit -> Int
+main _ = 0

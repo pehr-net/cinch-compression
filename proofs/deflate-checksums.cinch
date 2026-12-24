@@ -1,0 +1,16 @@
+-- | The check program of deflate:kernel/matches-reference: building it builds deflate/check
+-- whole, so its proofs (crc-table-step, adler8-a-matches, adler8-s-matches,
+-- fold16-keeps-residue, mod-base-in-range, mod-base-not-negative) are discharged, or the build
+-- fails. It runs one CRC-32 and one Adler-32 of "123456789" against their check values
+-- (0xCBF43926, 0x091E01DE) and exits 0 when both match.
+
+import data/bytes
+import data/core
+import data/string
+import deflate/check
+
+main: Unit -> Int
+main _ =
+  let b = string-to-bytes "123456789" in
+  let t = crc32-tables () in
+  if eq-i64 (crc32-update t 0 b 0 9) 3421780262 && eq-i64 (adler32-update 1 b 0 9) 152961502 then 0 else 1
