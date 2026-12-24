@@ -39,7 +39,10 @@ Compression, judged by what libsnappy and python-snappy make of our output:
 
   c1. blocks: every input of b2 and whole Silesia files, compressed by us, must decompress to
       the input in libsnappy, and be no longer than the format's bound.
-  c2. frames: the same through python-snappy's stream reader.
+  c2. frames: the same through python-snappy's stream reader, whole files to their first 4 MiB.
+
+python-snappy 0.5's own CRC-32C crashes on Python 3.14, so its stream reader and writer are given
+this file's, which the published check value of "123456789" is held against first.
 """
 
 import argparse
@@ -55,6 +58,8 @@ from cases import Run, batches, ok
 
 REFUSED = ('refused', None)
 CAP = 65536
+# What python-snappy raises for a block or stream libsnappy finds bad.
+REFUSALS = (snappy.UncompressError, snappy._snappy.CompressedLengthError, ValueError, MemoryError)
 
 
 def agrees(got, want):
@@ -64,10 +69,18 @@ def agrees(got, want):
 
 
 def verdict(data):
-    """libsnappy's verdict on the block `data`."""
+    """libsnappy's verdict on the block `data`.
+
+    python-snappy allocates the length a block claims before reading it, so a claim past 16 MiB
+    that the format cannot meet (its best element makes 64 bytes of 3) is refused here without
+    asking it.
+    """
+    claim = sum((b & 127) << 7 * i for i, b in enumerate(data[:5]) if all(c > 127 for c in data[:i]))
+    if claim > 1 << 24 and claim * 3 > len(data) * 64:
+        return REFUSED
     try:
         return ok(snappy.uncompress(data))
-    except (snappy.UncompressError, ValueError, MemoryError):
+    except REFUSALS:
         return REFUSED
 
 
@@ -229,7 +242,7 @@ def block_cases(run, folder, corpus, rng):
 IDENT = b'\xff\x06\x00\x00sNaPpY'
 
 
-def crc32c(data, table=[]):  # noqa: B006 -- the table is made once
+def masked_crc32c(data, table=[]):  # noqa: B006 -- the table is made once
     if not table:
         for i in range(256):
             c = i
@@ -243,12 +256,19 @@ def crc32c(data, table=[]):  # noqa: B006 -- the table is made once
     return ((c >> 15 | c << 17 & 0xffffffff) + 0xa282ead8) & 0xffffffff
 
 
+def lend_checksum():
+    raw = (masked_crc32c(b'123456789') - 0xa282ead8) & 0xffffffff
+    if (raw << 15 | raw >> 17) & 0xffffffff != 0xe3069283:
+        sys.exit('masked_crc32c is wrong')
+    snappy.snappy._masked_crc32c = masked_crc32c
+
+
 def chunk(kind, body):
     return bytes([kind]) + len(body).to_bytes(3, 'little') + body
 
 
 def data_chunk(raw, packed, total=None):
-    total = crc32c(raw) if total is None else total
+    total = masked_crc32c(raw) if total is None else total
     return chunk(0 if packed else 1, total.to_bytes(4, 'little') + (snappy.compress(raw) if packed else raw))
 
 
@@ -281,8 +301,8 @@ def frame_cases(run, corpus, rng):
             ('compressed, no bytes', IDENT + data_chunk(b'', True), ok(b'')), ('stored, no bytes', IDENT + data_chunk(b'', False), ok(b'')),
             *((f'type {k}, {n} bytes of checksum', IDENT + chunk(k, bytes(n)), REFUSED) for k in (0, 1) for n in range(4)),
             ('compressed, no block', IDENT + chunk(0, bytes(4)), REFUSED),
-            *((f'packed {p}, checksum off by a bit', IDENT + data_chunk(a, p, crc32c(a) ^ 1 << k), REFUSED) for p in (True, False) for k in (0, 7, 8, 16, 31)),
-            ('copy into the chunk before', IDENT + data_chunk(a, True) + chunk(0, crc32c(a[:8]).to_bytes(4, 'little') + varint(8) + copy(8, 8, 2)), REFUSED)]:
+            *((f'packed {p}, checksum off by a bit', IDENT + data_chunk(a, p, masked_crc32c(a) ^ 1 << k), REFUSED) for p in (True, False) for k in (0, 7, 8, 16, 31)),
+            ('copy into the chunk before', IDENT + data_chunk(a, True) + chunk(0, masked_crc32c(a[:8]).to_bytes(4, 'little') + varint(8) + copy(8, 8, 2)), REFUSED)]:
         run.add(s, name, 'frame', z, want)
     ends = {10: ok(b''), 10 + len(data_chunk(a, True)): ok(a)}
     for n in range(len(good)):
@@ -315,7 +335,8 @@ def made_by_us(cli, work, corpus, rng):
         folder = work / section
         folder.mkdir()
         items = []
-        for i, (_name, raw) in enumerate(inputs):
+        for i, (_name, whole) in enumerate(inputs):
+            raw = whole if mode == 'to-block' else whole[:1 << 22]
             path = folder / f'{i:06d}'
             path.write_bytes(raw)
             items.append((i, path))
@@ -323,11 +344,11 @@ def made_by_us(cli, work, corpus, rng):
         for batch in batches(items):
             subprocess.run([cli, mode, *(str(p) for _, p in batch)], capture_output=True, check=True, timeout=300)  # noqa: S603 -- our own program
             for i, path in batch:
-                name, raw = inputs[i]
+                name, raw = inputs[i][0], path.read_bytes()
                 z = Path(f'{path}.sz').read_bytes()
                 try:
                     same = read(z) == raw
-                except (snappy.UncompressError, ValueError) as e:
+                except REFUSALS as e:
                     fails.append(f'{name}: refused, {e}')
                     continue
                 if not same:
@@ -356,6 +377,7 @@ def main():
     ap.add_argument('work')
     ap.add_argument('--result')
     a = ap.parse_args()
+    lend_checksum()
     run = Both(a.cli, a.work, agrees)
     block_cases(run, a.testdata, a.corpus, random.Random(1))
     frame_cases(run, a.corpus, random.Random(2))

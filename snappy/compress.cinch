@@ -111,7 +111,9 @@ match-end src sl slim a b stop =
     let diff = bit-xor-u64 x y in
     if eq-u64 diff 0 then
       let next = wrapping-add-i64 b 8 in
-      if next <= b then b else match-end src sl slim (wrapping-add-i64 a 8) next stop
+      if stop <= next then stop
+      else if next <= b then b
+      else match-end src sl slim (wrapping-add-i64 a 8) next stop
     else
       let end = wrapping-add-i64 b (shr (u32-to-i64 (trailing-zeros-u64 diff)) 3) in
       if stop < end then stop else end
@@ -121,8 +123,9 @@ word-at: (sl + 16 <= len src) => (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | 
 word-at src sl slim i = if 0 <= i && i <= slim then u32-to-i64 (load-le32-at src i) else 0
 
 -- | Compress `src[lo .. stop)`: bytes before `ip` are looked at, those before `emit` written to
--- `out` up to `op`, and `skip` over 32 is the step to the next position. The position after the
--- last byte written. Reference: the loop of CompressFragment.
+-- `out` up to `op`, and `skip` over 32 is the step to the next position, back to one at each
+-- 64 KiB as the reference's is at each fragment. The position after the last byte written.
+-- Reference: the loop of CompressFragment.
 #[decreases(stop - ip)]
 scan: (sl + 16 <= len src, ol + 16 <= len out) => (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (lo: I64) -> (stop: I64) -> (last: I64) -> (t: Bytes) -> (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (ip: I64) -> (emit: I64) -> (op: I64) -> (skip: I64) -> I64
 scan src sl slim lo stop last t out ol olim ip emit op skip =
@@ -146,7 +149,9 @@ scan src sl slim lo stop last t out ol olim ip emit op skip =
       let step = shr skip 5 in
       let next = wrapping-add-i64 ip step in
       if next <= ip then op
-      else scan src sl slim lo stop last t out ol olim next emit op (wrapping-add-i64 skip step)
+      else
+        let more = (if shr next 16 == shr ip 16 then wrapping-add-i64 skip step else 32) in
+        scan src sl slim lo stop last t out ol olim next emit op more
 
 -- | The length `n` as a varint at `op`; the position after it.
 #[decreases(n)]

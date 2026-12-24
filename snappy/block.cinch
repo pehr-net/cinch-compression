@@ -20,7 +20,7 @@ import data/result (Err, Ok, Result)
 
 export SnappyError (..), snappy-error-message
 export decompress, decompress-limit, uncompressed-length
-export decode, reachable, varint, verdict
+export decode, output-for, reachable, varint, verdict
 
 -- | Why a block was refused. The reference says only that it is corrupt.
 data SnappyError
@@ -161,6 +161,11 @@ decode src at stop out lo on =
 reachable: I64 -> I64 -> Bool
 reachable rest n = wrapping-mul-i64 n 3 <= wrapping-mul-i64 rest 64
 
+-- | The buffer an output of `n` bytes is returned in: its type says it is within `limit`, so a
+-- caller of this proves the length it was given is.
+output-for: (0 <= n, n <= limit) => (limit: I64) -> (n: I64) -> { out: Bytes | len-i64 out <= limit }
+output-for limit n = new (from-i64 n)
+
 -- | The block `src` decompressed, refused past `limit` bytes of output. Reference: RawUncompress.
 decompress-limit: I64 -> Bytes -> Result SnappyError Bytes
 decompress-limit limit src = case varint src 0 (len-i64 src) 0 0 of
@@ -172,14 +177,14 @@ decompress-limit limit src = case varint src 0 (len-i64 src) 0 0 of
       let size = from-i64 n in
       let room = roomy src in
       if 16 <= size then
-        let out = new size in
+        let out = output-for limit n in
         let code = decode room at (len-i64 src) out 0 n in
         verdict code out
       else
         let wide = new 16 in
         let code = decode room at (len-i64 src) wide 0 n in
-        let out = new size in
-        let _ = (if size <= 16 then copy-range out wide 0 0 size else ()) in
+        let out = output-for limit n in
+        let _ = (if size <= 16 && size <= len out then copy-range out wide 0 0 size else ()) in
         verdict code out
     else Err (SnappyCorrupt "length past what the input can hold")
 

@@ -234,6 +234,30 @@
     "snappy/frame.cinch"
    ],
    "false": "proofs/false/snappy-terminates"
+  },
+  "snappy:kernel/bounded-output": {
+   "claim": "the buffer decompress-limit and frame-decompress-limit return is never longer than the caller's limit: both allocate it by output-for alone, whose type says so, and which takes a proof that the length is within the limit. decompress and frame-decompress pass the format's own limits (2^32 - 1 bytes, and none for a frame), and a stated length the input could not meet is refused before anything is allocated",
+   "check": "proofs/snappy-check.cinch",
+   "proved": [
+    "snappy/block.cinch",
+    "snappy/frame.cinch"
+   ],
+   "false": "proofs/false/snappy-bounded-output"
+  },
+  "snappy:parser/verify-implies-safe-read": {
+   "excluded": "the decoders check as they read: there is no separate validator whose verdict a reader relies on"
+  },
+  "snappy:parser/validator-matches-spec": {
+   "excluded": "no spec of the two formats written apart from the code; acceptance rests on conformance against libsnappy (conformance/snappy/result.json)"
+  },
+  "snappy:parser/round-trip": {
+   "excluded": "not proved: that what compress writes decompresses to its input is tested, by libsnappy, on every compression case (conformance/snappy/result.json)"
+  },
+  "snappy:parser/non-malleable": {
+   "excluded": "Snappy claims no deterministic encoding: many blocks decompress to one output"
+  },
+  "snappy:parser/single-fetch": {
+   "excluded": "the input is a Bytes this process owns, never shared during a call"
   }
  }
 }

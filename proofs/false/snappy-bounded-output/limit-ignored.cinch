@@ -1,0 +1,10 @@
+-- | False bounded output: snappy/block.cinch's `output-for` without the proof that the length
+-- is within the limit, so a block may claim more than the caller allows.
+import data/bytes (len-i64, new)
+import data/nat (from-i64)
+
+output-for: (0 <= n) => (limit: I64) -> (n: I64) -> { out: Bytes | len-i64 out <= limit }
+output-for limit n = new (from-i64 n)
+
+main: [IO] Int
+main = if len-i64 (output-for 4 9) == 9 then 0 else 1

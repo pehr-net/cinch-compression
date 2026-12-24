@@ -16,7 +16,8 @@ import data/nat (div, from-i64, to-i64)
 import data/result (Err, Ok, Result)
 import prim/simd-ext (hw-crc32c-u64, hw-crc32c-u8)
 import snappy/block (
-  SnappyCorrupt, SnappyError, SnappyLimit, SnappyTruncated, decode, reachable, varint, verdict)
+  SnappyCorrupt, SnappyError, SnappyLimit, SnappyTruncated, decode, output-for, reachable, varint,
+  verdict)
 import snappy/compress as c
 
 export frame-compress, frame-decompress, frame-decompress-limit
@@ -151,14 +152,18 @@ frame-decompress-limit limit src =
       else
         let size = from-i64 n in
         let room = roomy src in
-        let wide = new (if 16 <= size then size else 16) in
-        case fill room (len-i64 src) 0 wide 0 of
-          Err e -> Err e
-          Ok _ ->
-            if 16 <= size then Ok wide
-            else
-              let out = new size in
-              let _ = (if size <= len wide then copy-range out wide 0 0 size else ()) in
+        if 16 <= size then
+          let out = output-for limit n in
+          case fill room (len-i64 src) 0 out 0 of
+            Err e -> Err e
+            Ok _ -> Ok out
+        else
+          let wide = new 16 in
+          case fill room (len-i64 src) 0 wide 0 of
+            Err e -> Err e
+            Ok _ ->
+              let out = output-for limit n in
+              let _ = (if size <= len wide && size <= len out then copy-range out wide 0 0 size else ()) in
               Ok out
 
 -- | The framed stream `src` decompressed.
