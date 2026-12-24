@@ -435,12 +435,12 @@ codes src ip bb bc out op lt dt =
   let sn = len-i64 src in
   let on = len-i64 out in
   if gt-i64 op (wrapping-sub-i64 on 266) then StepGrow ip bb bc op
-  else if lt-i64 bc 48 && 0 <= ip && 8 <= sn && from-i64 ip <= from-i64 sn - 8 then
-    let w = load-le64-at src ip in
-    let k = shr (wrapping-sub-i64 63 bc) 3 in
-    codes src (wrapping-add-i64 ip k) (bit-or-u64 bb (wrapping-shl-u64 w (wrapping-i64-to-u32 bc))) (wrapping-add-i64 bc (shl k 3)) out op lt dt
   else if lt-i64 bc 48 then
-    (if gt-i64 ip (wrapping-add-i64 sn 8) then StepErr InflateTruncated
+    (if 0 <= ip && 8 <= sn && from-i64 ip <= from-i64 sn - 8 then
+       let w = load-le64-at src ip in
+       let k = shr (wrapping-sub-i64 63 bc) 3 in
+       codes src (wrapping-add-i64 ip k) (bit-or-u64 bb (wrapping-shl-u64 w (wrapping-i64-to-u32 bc))) (wrapping-add-i64 bc (shl k 3)) out op lt dt
+     else if gt-i64 ip (wrapping-add-i64 sn 8) then StepErr InflateTruncated
      else
        let b = wrapping-i64-to-u64 (byte-at src ip) in
        codes src (wrapping-add-i64 ip 1) (bit-or-u64 bb (wrapping-shl-u64 b (wrapping-i64-to-u32 bc))) (wrapping-add-i64 bc 8) out op lt dt)
