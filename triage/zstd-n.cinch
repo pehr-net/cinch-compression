@@ -1,0 +1,88 @@
+-- | One library's Zstandard decompression, repeated, to measure the decompression alone:
+--
+--   zstd-n LIBRARY RAW FILE.zst [FILE.zst ...]
+--
+-- LIBRARY is `cinch` (this repository's zstd/decompress), `ruzstd` (Rust) or `zstd-c` (the zstd
+-- crate, libzstd in C), the last two through cinch-bindings' `crates` route, each given RAW's
+-- size as the room its output needs. The first FILE is read once and decompressed once per FILE
+-- argument, so two runs whose argument counts differ by k differ by k decompressions and
+-- nothing else. Prints the bytes out of the last one.
+--
+-- Exit status: 0 done; 1 a decompression failed; 2 a file unread; 64 a bad command line.
+
+import data/bytes (len-i64)
+import data/list (Cons, List, Nil)
+import data/option (None, Option, Some)
+import data/result (Err, Ok, Result)
+import data/string (concat, from-i64, to-bytes)
+import effect/process (args)
+import route/held (Held, release, with-bytes)
+import triage/load (slurp)
+import zstd/decompress (zstd-decompress)
+
+foreign import ccall "std::vec::Vec::<u8>::with_capacity" vec-with-capacity: I64 -> [IO] Held
+foreign import ccall "std::vec::Vec::<u8>::len" vec-len: Held -> [IO] I64
+foreign import ccall "ruzstd::decoding::FrameDecoder::new" ruzstd-new: [IO] Held
+foreign import ccall "ruzstd::decoding::FrameDecoder::decode_all_to_vec" ruzstd-dec: Held -> Held -> Held -> [IO] Unit
+foreign import ccall "zstd::bulk::decompress" zstd-dec: Held -> I64 -> [IO] Held
+
+-- | The bytes a Rust vector holds, which this drops.
+length-of: Held -> [IO] I64
+length-of v = do
+  n <- vec-len v
+  _ <- release v
+  n
+
+ruzstd-of: I64 -> Held -> [IO] I64
+ruzstd-of size v = do
+  d <- ruzstd-new
+  out <- vec-with-capacity size
+  _ <- ruzstd-dec d v out
+  _ <- release d
+  length-of out
+
+c-of: I64 -> Held -> [IO] I64
+c-of size v = do
+  out <- zstd-dec v size
+  length-of out
+
+cinch-once: Bytes -> [IO] I64
+cinch-once b = case zstd-decompress b of
+  Ok r -> len-i64 r
+  Err _ -> -1
+
+repeat: (Bytes -> [IO] I64) -> Bytes -> List String -> I64 -> [IO] I64
+repeat f b xs last = case xs of
+  Nil -> last
+  Cons _ rest -> do
+    n <- f b
+    repeat f b rest n
+
+-- | Decompress `b` once per name in `xs` with `lib`, print the last length, and exit by it.
+all-of: String -> I64 -> Bytes -> List String -> [IO] Int
+all-of lib size b xs = do
+  n <- (
+    if lib == "ruzstd" then repeat (\s -> with-bytes s (\v -> ruzstd-of size v)) b xs 0
+    else if lib == "zstd-c" then repeat (\s -> with-bytes s (\v -> c-of size v)) b xs 0
+    else repeat (\s -> cinch-once s) b xs 0)
+  _ <- ioWrite (to-bytes (concat (from-i64 n) "\n"))
+  if n < 0 then 1 else 0
+
+start: String -> String -> List String -> [IO] Int
+start lib raw paths = case paths of
+  Nil -> 64
+  Cons path _ -> do
+    whole <- slurp raw
+    got <- slurp path
+    case whole of
+      None -> 2
+      Some w -> case got of
+        None -> 2
+        Some b -> all-of lib (len-i64 w) b paths
+
+main: [IO] Int
+main = do
+  words <- args
+  case words of
+    Ok (Cons lib (Cons raw paths)) -> start lib raw paths
+    _ -> 64

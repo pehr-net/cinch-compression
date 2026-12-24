@@ -1,0 +1,30 @@
+-- | An output made in pieces, as one: for a decoder whose format says a frame's or a block's
+-- size only as it is read, which makes each at its own size and joins them once at the end.
+
+import common/match (copy-run)
+import data/bytes (len-i64, new)
+import data/list (Cons, List, Nil)
+import data/nat (from-i64)
+
+export join
+
+-- | The pieces, last first, whose lengths come to `total`, as one. A single piece is returned
+-- as it is.
+join: List Bytes -> I64 -> Bytes
+join pieces total = case pieces of
+  Nil -> new 0
+  Cons b rest -> case rest of
+    Nil -> b
+    Cons _ _ ->
+      let out = new (if 0 <= total then from-i64 total else 0) in
+      let _ = place out pieces total in
+      out
+
+-- | The pieces, last first, copied into `out`, the last ending at `end`.
+place: Bytes -> List Bytes -> I64 -> Unit
+place out pieces end = case pieces of
+  Nil -> ()
+  Cons b rest ->
+    let at = wrapping-sub-i64 end (len-i64 b) in
+    let _ = copy-run out at b 0 (len-i64 b) in
+    place out rest at

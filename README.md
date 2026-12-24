@@ -23,11 +23,17 @@ A codec's directory holds what belongs to its format. What a second codec needs 
 - `common/bytes`: byte and little-endian reads and writes that are no-ops out of range, and
   I64 shifts.
 - `common/match`: the match copy and the literal copy. They need no slack past the output.
+- `common/find`: how far two places in a buffer agree, eight bytes at a time, for a compressor's
+  match search.
+- `common/pieces`: an output made in pieces, joined once, for a format that says a frame's or a
+  block's size only as it is read.
 - `steps/cases.py`: the conformance runner; `steps/stage3.sh`: the build.
 
 A codec leaves a shared function for one of its own only on a measurement, and says so beside
-it. How output grows stays with the codec: a format that states or allows measuring its size
-allocates once.
+it. A format that states its output's size, or allows measuring it, allocates once. Reading bits
+stays with the codec, because each format's order is its own: DEFLATE reads from the low bit up,
+bzip2 from the top bit down, Zstandard backwards from the stream's end, and LZ4 and Snappy read
+whole bytes.
 
 A new codec adds its own row to the table above, its own section below, and its own keys in
 port.json, upstream.json and upstream-ledger.json, and changes no other codec's.
