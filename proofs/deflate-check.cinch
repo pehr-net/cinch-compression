@@ -19,6 +19,9 @@ empty r = case r of
 main: [IO] Int
 main =
   let raw = from-list [3, 0] in
-  let n = empty (inflate-raw raw) + empty (inflate-raw-limit 0 raw)
+  let limited = (case inflate-raw-limit 0 raw of
+    Ok b -> Ok b
+    Err e -> Err e) in
+  let n = empty (inflate-raw raw) + empty limited
         + empty (zlib-decompress raw) + empty (gzip-decompress raw) in
   if n == 2 then 0 else 1
