@@ -71,7 +71,8 @@ no-limit = 9223372036854775807
 
 -- Tables ---------------------------------------------------------------------------
 --
--- An entry is 32 bits: the bits it consumes (0-4), its extra bits (5-8), its kind (9-11),
+-- An entry is 32 bits: the bits it consumes, its code and extra bits together (0-4), its
+-- code's own length, where the extra bits start (5-8), its kind (9-11),
 -- and its value (16-31): a literal byte, a length or distance base, or a second-level
 -- table's offset. Kinds: 0 literal (or a code length), 1 length or distance, 2 end of
 -- block, 3 second-level table, 4 invalid.
@@ -93,7 +94,7 @@ k-bad = 4
 
 entry: I64 -> I64 -> I64 -> I64 -> I64
 entry kind len extra val =
-  bit-or-i64 (bit-or-i64 len (shl extra 5)) (bit-or-i64 (shl kind 9) (shl val 16))
+  bit-or-i64 (bit-or-i64 (wrapping-add-i64 len extra) (shl len 5)) (bit-or-i64 (shl kind 9) (shl val 16))
 
 bad-entry: I64
 bad-entry = entry k-bad 0 0 0
@@ -101,8 +102,14 @@ bad-entry = entry k-bad 0 0 0
 e-len: I64 -> I64
 e-len e = bit-and-i64 e 31
 
-e-extra: I64 -> I64
-e-extra e = bit-and-i64 (shr e 5) 15
+e-code-len: I64 -> I64
+e-code-len e = bit-and-i64 (shr e 5) 15
+
+-- | An entry's value plus its extra bits, read from `bb` past its code: libdeflate's
+-- `entry >> 16 + (bitbuf & BITMASK(entry & 31)) >> code length`.
+e-plus-extra: I64 -> U64 -> I64
+e-plus-extra e bb =
+  wrapping-add-i64 (e-val e) (wrapping-u64-to-i64 (wrapping-shr-u64 (bit-and-u64 bb (mask-u64 (e-len e))) (wrapping-i64-to-u32 (e-code-len e))))
 
 e-kind: I64 -> I64
 e-kind e = bit-and-i64 (shr e 9) 7
@@ -453,18 +460,15 @@ codes src ip bb bc out op lt dt =
       let _ = byte-put out op (e-val e) in
       codes src ip (wrapping-shr-u64 bb (wrapping-i64-to-u32 l)) (wrapping-sub-i64 bc l) out (wrapping-add-i64 op 1) lt dt
     else if eq-i64 kind k-base then
-      let x = e-extra e in
-      let len = wrapping-add-i64 (e-val e) (wrapping-u64-to-i64 (bit-and-u64 (wrapping-shr-u64 bb (wrapping-i64-to-u32 l)) (mask-u64 x))) in
-      let used = wrapping-add-i64 l x in
+      let len = e-plus-extra e bb in
+      let used = l in
       let bb2 = wrapping-shr-u64 bb (wrapping-i64-to-u32 used) in
       let d0 = tab-get dt (wrapping-u64-to-i64 (bit-and-u64 bb2 255)) in
       let d = (if eq-i64 (e-kind d0) k-sub then tab-get dt (wrapping-add-i64 (e-val d0) (wrapping-u64-to-i64 (bit-and-u64 (wrapping-shr-u64 bb2 8) 127))) else d0) in
       if ne-i64 (e-kind d) k-base then fault src ip bc (wrapping-add-i64 used (e-len d)) "invalid distance code"
       else
-        let dl = e-len d in
-        let dx = e-extra d in
-        let dist = wrapping-add-i64 (e-val d) (wrapping-u64-to-i64 (bit-and-u64 (wrapping-shr-u64 bb2 (wrapping-i64-to-u32 dl)) (mask-u64 dx))) in
-        let dused = wrapping-add-i64 dl dx in
+        let dist = e-plus-extra d bb2 in
+        let dused = e-len d in
         if gt-i64 dist op then fault src ip bc (wrapping-add-i64 used dused) "invalid distance too far back"
         else
           let _ = copy-match out op dist len in
