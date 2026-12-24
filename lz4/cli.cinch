@@ -1,0 +1,119 @@
+-- | Decompress LZ4 files and say what came of each, for the conformance run
+-- (lz4/conformance.py):
+--
+--   cli MODE FILE [FILE ...]
+--
+-- MODE is `plain`, frames; `cap`, which refuses output past 65536 bytes; or `block`, where a
+-- file is the output's size in eight bytes, least significant first, and then one raw block.
+-- `dict` and `block-dict` are `plain` and `block` with the first FILE as the dictionary for
+-- the rest.
+--
+-- One line per file: `ok LENGTH CRC32` (the output's length and CRC-32, in decimal), `limit`,
+-- `truncated`, `refused MESSAGE` (liblz4's name for a frame's fault, lz4_flex's message for a
+-- block's), or `unreadable`.
+--
+-- Exit status: 0 every file was read; 2 one could not be; 64 a bad command line.
+
+import common/copy (copy-into, to-nat)
+import data/bytes (len-i64, load-le64-at, new)
+import data/list (Cons, List, Nil, foldr)
+import data/option (None, Option, Some)
+import data/path (from-string)
+import data/result (Err, Ok, Result)
+import data/string (concat, from-i64, to-bytes)
+import deflate/check (crc32-tables, crc32-update)
+import effect/fs (read)
+import effect/process (args)
+import lz4/block (Lz4BlockError, lz4-block-decompress, lz4-block-decompress-dict, lz4-block-error-message)
+import lz4/frame (Lz4FrameError (..), lz4-frame-decompress, lz4-frame-decompress-dict, lz4-frame-decompress-limit, lz4-frame-error-message)
+
+-- | A line on standard output.
+line: String -> [IO] Unit
+line s = ioWrite (to-bytes (concat s "\n"))
+
+cap: I64
+cap = 65536
+
+no-limit: I64
+no-limit = 9223372036854775807
+
+-- | The whole of the file at `path` (empty files included), or None.
+read-all: String -> [IO] Option Bytes
+read-all path = do
+  got <- read (from-string path)
+  case got of
+    Ok b -> Some b
+    Err _ -> None
+
+good: Bytes -> Bytes -> String
+good crc b = foldr concat "" ["ok ", from-i64 (len-i64 b), " ", from-i64 (crc32-update crc 0 b 0 (len-i64 b))]
+
+frame-said: Bytes -> Result Lz4FrameError Bytes -> String
+frame-said crc r = case r of
+  Ok b -> good crc b
+  Err e -> case e of
+    Lz4FrameLimit -> "limit"
+    Lz4FrameTruncated -> "truncated"
+    _ -> concat "refused " (lz4-frame-error-message e)
+
+block-said: Bytes -> Result Lz4BlockError Bytes -> String
+block-said crc r = case r of
+  Ok b -> good crc b
+  Err e -> concat "refused " (lz4-block-error-message e)
+
+-- | The output size a block file starts with, and the block after it.
+split: Bytes -> (I64, Bytes)
+split b =
+  let n = len-i64 b in
+  if 8 <= n then
+    let rest = wrapping-sub-i64 n 8 in
+    let block = new (to-nat rest) in
+    let _ = copy-into block 0 b 8 rest in
+    (wrapping-u64-to-i64 (load-le64-at b 0), block)
+  else (0, b)
+
+framed: Bytes -> (Bytes -> Result Lz4FrameError Bytes) -> Bytes -> String
+framed crc f b = frame-said crc (f b)
+
+blocked: Bytes -> (I64 -> Bytes -> Result Lz4BlockError Bytes) -> Bytes -> String
+blocked crc f b = case split b of
+  (size, block) -> block-said crc (f size block)
+
+each: (Bytes -> String) -> List String -> Int -> [IO] Int
+each say paths worst = case paths of
+  Nil -> worst
+  Cons p rest -> do
+    got <- read-all p
+    case got of
+      None -> do
+        _ <- line "unreadable"
+        each say rest 2
+      Some b -> do
+        _ <- line (say b)
+        each say rest worst
+
+-- | `each` with the first path's file handed to `say` as the dictionary.
+with-dict: (Bytes -> Bytes -> String) -> List String -> [IO] Int
+with-dict say paths = case paths of
+  Nil -> 64
+  Cons d rest -> do
+    got <- read-all d
+    case got of
+      None -> 2
+      Some dict -> each (say dict) rest 0
+
+main: [IO] Int
+main = do
+  words <- args
+  let crc = crc32-tables ()
+  case words of
+    Ok ws -> case ws of
+      Cons mode paths ->
+        if mode == "plain" then each (framed crc (\s -> lz4-frame-decompress s)) paths 0
+        else if mode == "cap" then each (framed crc (\s -> lz4-frame-decompress-limit cap s)) paths 0
+        else if mode == "block" then each (blocked crc (\n s -> lz4-block-decompress n s)) paths 0
+        else if mode == "dict" then with-dict (\d -> framed crc (\s -> lz4-frame-decompress-dict d no-limit s)) paths
+        else if mode == "block-dict" then with-dict (\d -> blocked crc (\n s -> lz4-block-decompress-dict d n s)) paths
+        else 64
+      Nil -> 64
+    _ -> 64

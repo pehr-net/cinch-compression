@@ -1,0 +1,20 @@
+-- | False bounded-output: lz4/block.cinch's `finish` cutting the output to a length it does not
+-- compare with the limit.
+import common/copy (copy-into)
+import data/bytes (len-i64, new)
+import data/nat (from-i64)
+import data/option (None, Option, Some)
+
+finish: (most: I64) -> (out: Bytes) -> (n: I64) -> Option { b: Bytes | len-i64 b <= most }
+finish most out n =
+  if len-i64 out <= n && len-i64 out <= most then Some out
+  else if 0 <= n then
+    let b = new (from-i64 n) in
+    let _ = copy-into b 0 out 0 n in
+    Some b
+  else None
+
+main: [IO] Int
+main = case finish 4 (new 8) 4 of
+  Some _ -> 0
+  None -> 1

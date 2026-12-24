@@ -6,6 +6,8 @@
   "steps",
   "deflate",
   "zstd",
+  "lz4",
+  "common",
   "proofs",
   "triage",
   "routes/crates/Cargo.toml",
@@ -25,7 +27,7 @@
  ],
  "steps": {
   "fetch": {
-   "help": "writes PORT_SRC and the cargo home: the Silesia corpus, zlib and libdeflate at their pins (upstream.json), and the crates routes/crates/Cargo.lock names, running none of them",
+   "help": "writes PORT_SRC and the cargo home: the Silesia corpus and every git upstream at its pin (upstream.json), and the crates routes/crates and lz4/judge lock, running none of them",
    "sandbox": "fetch",
    "script": "steps/fetch.sh"
   },
@@ -54,6 +56,18 @@
     {
      "from": "result.json",
      "to": "conformance/zstd/result.json",
+     "as": "file"
+    }
+   ]
+  },
+  "lz4-conformance": {
+   "help": "writes conformance/lz4/result.json: lz4/cli judged by liblz4 and lz4_flex at their pins, built here (lz4/conformance.py)",
+   "sandbox": "build",
+   "script": "steps/lz4-conformance.sh",
+   "bring_back": [
+    {
+     "from": "result.json",
+     "to": "conformance/lz4/result.json",
      "as": "file"
     }
    ]
@@ -187,6 +201,45 @@
   },
   "deflate:effects/bounded-writes": {
    "excluded": "the decoder writes into output buffers it allocates itself and returns, not into buffers a caller lends; that every write is in bounds is parser/bounds, and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83)"
+  },
+  "lz4:parser/bounds": {
+   "claim": "every byte read, write and copy in lz4/block, lz4/frame and common/copy is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site",
+   "check": "proofs/lz4-check.cinch",
+   "proved": [
+    "lz4/block.cinch",
+    "lz4/frame.cinch",
+    "common/copy.cinch"
+   ],
+   "false": "proofs/false/lz4-bounds"
+  },
+  "lz4:parser/no-fault": {
+   "claim": "no trap is reachable from any input in lz4/block, lz4/frame and common/copy: every nat/from-i64 carries its 0 <= x evidence, nothing divides, and every shift is a total wrapping form; running out of memory is outside the claim",
+   "check": "proofs/lz4-check.cinch",
+   "proved": [
+    "lz4/block.cinch",
+    "lz4/frame.cinch",
+    "common/copy.cinch"
+   ],
+   "false": "proofs/false/lz4-no-fault"
+  },
+  "lz4:parser/terminates": {
+   "claim": "every loop in lz4/block, lz4/frame and common/copy terminates on every input, by a measure the checker proves (input left, bytes left to copy)",
+   "check": "proofs/lz4-check.cinch",
+   "proved": [
+    "lz4/block.cinch",
+    "lz4/frame.cinch",
+    "common/copy.cinch"
+   ],
+   "false": "proofs/false/lz4-terminates"
+  },
+  "lz4:kernel/bounded-output": {
+   "claim": "a decompressor's output is never longer than the size or limit its caller gives: lz4-block-decompress, lz4-frame-decompress-limit and their dictionary forms state it in their result type",
+   "check": "proofs/lz4-check.cinch",
+   "proved": [
+    "lz4/block.cinch",
+    "lz4/frame.cinch"
+   ],
+   "false": "proofs/false/lz4-bounded-output"
   }
  }
 }

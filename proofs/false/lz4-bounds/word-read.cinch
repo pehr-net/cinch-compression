@@ -1,0 +1,12 @@
+-- | False bounds: common/copy.cinch's `le32`, which reads LZ4's magic, block sizes and
+-- checksums, with 2 bytes of room asked for its 4.
+import data/bytes (len-i64, load-le32-at, new)
+import data/nat (from-i64)
+
+le32: Bytes -> I64 -> I64
+le32 b i =
+  let n = len-i64 b in
+  if 0 <= i && 4 <= n && from-i64 i <= from-i64 n - 2 then u32-to-i64 (load-le32-at b i) else 0
+
+main: [IO] Int
+main = if eq-i64 (le32 (new 8) 0) 0 then 0 else 1

@@ -1,0 +1,19 @@
+-- | False bounds: common/copy.cinch's `copy-words` without its test on the destination's end,
+-- so a match writes past the output.
+import data/bytes (len-i64, load-le64-at, new, store-le64-at)
+import data/nat (from-i64)
+
+copy-words: Bytes -> I64 -> Bytes -> I64 -> I64 -> Unit
+copy-words dst d src s n =
+  if gt-i64 n 0 then
+    let dn = len-i64 dst in
+    let sn = len-i64 src in
+    if 0 <= s && 0 <= d && 8 <= sn && 8 <= dn && from-i64 s <= from-i64 sn - 8 then
+      let w = load-le64-at src s in
+      let _ = store-le64-at dst d w in
+      copy-words dst (wrapping-add-i64 d 8) src (wrapping-add-i64 s 8) (wrapping-sub-i64 n 8)
+    else ()
+  else ()
+
+main: [IO] Int
+main = let _ = copy-words (new 16) 0 (new 16) 0 8 in 0

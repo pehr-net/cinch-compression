@@ -12,7 +12,8 @@ here is a release.**
 | --- | --- | --- | --- |
 | DEFLATE, zlib, gzip | passes conformance; keeps memory when its output grows (below) | not started | deflate/ |
 | Zstandard | passes conformance | the standard library's | zstd/ |
-| LZ4, Snappy, bzip2 | the standard library's, measured in the triage | the same | planned |
+| LZ4, block and frame | written, conformance not yet run | not started | lz4/ |
+| Snappy, bzip2 | the standard library's, measured in the triage | the same | planned |
 
 ## Why this port exists, and the triage
 
@@ -32,7 +33,8 @@ holds it:
 - u1. **Follow a named implementation, not only the specification.** Each module names the
   implementation whose code and techniques it follows, pinned in `upstream.json` with the role
   `ported-from`, and each function names the upstream function it follows, so a change upstream
-  lands on a named function here. Zstandard follows libzstd, its reference. DEFLATE
+  lands on a named function here. Zstandard follows libzstd, its reference. LZ4 follows lz4_flex,
+  Rust's safe decoder; liblz4, its reference, is the authority on what a frame means. DEFLATE
   decompression follows libdeflate (the fastest whole-buffer decompressor, the shape our API
   has); zlib is the authority on what a stream
   means and how each fault is named (`conformance-suite`, `reference`); zlib-rs and Python's
@@ -95,6 +97,14 @@ ones; dictionaries; the output cap; whole Silesia files. A refusal must carry li
 message. The judge is built without libzstd's fast literal loop, which accepts a Huffman stream
 with bits left over; its portable loop refuses one, as RFC 8878 requires and as we do.
 
+The `lz4-conformance` step judges lz4/cli by liblz4 and lz4_flex, both built at their pins, in
+nine sections (lz4/conformance.py says each in full): vectors and golden files; blocks and frames
+at fast and HC levels; prefixes; changed bytes; joined and skippable frames; dictionaries; the
+output cap and content sizes that lie; whole Silesia files. A frame's refusal must carry
+liblz4's error name, and a raw block's lz4_flex's message. Where the two differ on a block, we
+read as lz4_flex does: one that breaks only the format's end conditions is read, and a match at
+distance 0, which liblz4 reads as zeros, is refused.
+
 Known limit: when inflate grows its output buffer part way through a call, the buffer it
 replaces is not freed: on Silesia xml, twenty calls with three growths each peak at 237 MB,
 against 14 MB when the output size is known. The fault is in Stage 3's ownership lowering, the
@@ -111,9 +121,10 @@ checkout) and a runner (`CINCH_PORTS_RUNNER`, private-runner's `infra/portrunner
 
 ```bash
 python3 ../cinch-ports/run.py --list                       # the steps, and what each writes
-python3 ../cinch-ports/run.py fetch                        # corpus, zlib, libdeflate, zstd, crates
+python3 ../cinch-ports/run.py fetch                        # corpus, the upstreams at their pins, crates
 python3 ../cinch-ports/run.py conformance                  # deflate judged by zlib
 python3 ../cinch-ports/run.py zstd-conformance             # zstd judged by libzstd
+python3 ../cinch-ports/run.py lz4-conformance              # lz4 judged by liblz4 and lz4_flex
 python3 ../cinch-ports/run.py entry -- deflate/probe.cinch FILE
 python3 ../cinch-ports/run.py triage --target girdwood     # timing: chatg, in a window
 ```
@@ -126,6 +137,8 @@ on chatg inside a window the hub opens; everything else runs on either VM.
 
 - `zstd/`: Zstandard frames, blocks and sequences; the FSE and Huffman tables; the conformance driver.
 - `deflate/`: inflate, the zlib and gzip framings, CRC-32 and Adler-32, the conformance driver.
+- `lz4/`: LZ4 blocks and frames; the conformance driver, and in `judge/` lz4_flex's side of it.
+- `common/`: byte reads and writes and the match copy, for any LZ77 decoder.
 - `triage/`: the standard library's codecs against the competitors, the zstd reducer, records.
 - `routes/crates/`: the competitor crates the `crates` route calls, pinned in Cargo.lock.
 - `steps/`, `port.json`: the kit's steps for this repository.

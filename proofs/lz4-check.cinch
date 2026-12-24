@@ -1,0 +1,23 @@
+-- | The check of cinch-compression's LZ4 parser and kernel proof set (port.json "proofs").
+-- Building it with Stage 3 checks lz4/block, lz4/frame and common/copy whole: every byte
+-- access's bound, every partial operation's evidence, every loop's measure, and the output
+-- bound each decompressor states in its type. Run, it reads one literal block and one empty
+-- frame, and exits 0 when both come out right and an empty input is refused.
+import data/bytes (from-list, len-i64)
+import data/result (Err, Ok, Result)
+import lz4/block (lz4-block-decompress)
+import lz4/frame (lz4-frame-decompress)
+
+-- | 1 when `r` is an output of `n` bytes, else 0.
+long: I64 -> Result e Bytes -> Int
+long n r = case r of
+  Ok b -> if eq-i64 (len-i64 b) n then 1 else 0
+  Err _ -> 0
+
+main: [IO] Int
+main =
+  let block = from-list [32, 104, 105] in
+  let frame = from-list [4, 34, 77, 24, 96, 64, 130, 0, 0, 0, 0] in
+  let n = long 2 (lz4-block-decompress 2 block) + long 0 (lz4-frame-decompress frame)
+        + long 0 (lz4-frame-decompress (from-list [])) in
+  if n == 2 then 0 else 1
