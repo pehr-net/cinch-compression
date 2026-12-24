@@ -1,9 +1,21 @@
 {
- "date": "2026-12-24T14:56:13-0600",
- "port_commit": "9eb0815c4-dirty",
- "machine": "chatg",
- "stage3": "/var/lib/cinch-arrow/work/base-stage3/dd48b48474aad47897522d8d913bd199ddaefb62/build/bootstrap/stage3",
+ "date": "2026-12-24T17:44:41-0600",
+ "port_commit": "7bab80bee",
+ "machine": "cinchb",
  "opt": 2,
+ "compiler": {
+  "name": "Cinch Stage 3",
+  "upstream_rev": "dd48b48474aad47897522d8d913bd199ddaefb62",
+  "upstream_date": "2026-12-24",
+  "patches": [],
+  "tree_diff_sha256": null,
+  "stage3_sha256": "34daddd195625ed613a2c95cbb310ffd1e82a20e470bc2080ffb42f0abe835b3",
+  "driver_sha256": "61da4b34743fb858257a3e83921a933a2419ac94b1d135a2b6ff67ae19d9862c",
+  "driver_key": "97e431ecb4d7b7fa",
+  "target": "x86_64-pc-linux-gnu",
+  "llvm": "Ubuntu clang version 21.1.8 (6ubuntu1)",
+  "os": "Ubuntu 26.04.1 LTS"
+ },
  "claims": {
   "deflate:parser/bounds": {
    "claim": "every byte read, write and copy in deflate/inflate, gzip, zlib and check is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site",
@@ -38,7 +50,8 @@
     "proofs/false/deflate-bounds/stored-copy.cinch": "refused",
     "proofs/false/deflate-bounds/table-entry-read.cinch": "refused",
     "proofs/false/deflate-bounds/word-read.cinch": "refused"
-   }
+   },
+   "assumed": []
   },
   "deflate:parser/no-fault": {
    "claim": "no trap is reachable from any input in deflate/inflate, gzip, zlib and check: every nat/from-i64 carries its 0 <= x evidence, nothing divides, and every shift is a total wrapping form; running out of memory is outside the claim",
@@ -59,7 +72,8 @@
     "proofs/false/deflate-no-fault/copy-length.cinch": "refused",
     "proofs/false/deflate-no-fault/member-offset.cinch": "refused",
     "proofs/false/deflate-no-fault/size-to-nat.cinch": "refused"
-   }
+   },
+   "assumed": []
   },
   "deflate:parser/terminates": {
    "claim": "every loop in deflate/inflate, gzip, zlib and check terminates on every input, by a measure the checker proves (output room left, output growth left, input bits left, bits still wanted, table entries left, code lengths left, members left, checksum bytes left)",
@@ -90,7 +104,8 @@
     "proofs/false/deflate-terminates/output-growth.cinch": "refused",
     "proofs/false/deflate-terminates/repeat-count.cinch": "refused",
     "proofs/false/deflate-terminates/table-fill.cinch": "refused"
-   }
+   },
+   "assumed": []
   },
   "deflate:kernel/matches-reference": {
    "claim": "each step deflate/check's CRC-32 and Adler-32 take equals the bytewise definition: a table lookup equals eight bit steps of the reflected polynomial 0xEDB88320 (RFC 1952 section 8), Adler-32's eight-byte step, both sums taken from the loaded word by lane arithmetic, equals eight byte steps (RFC 1950 section 9), and mod-base keeps the residue modulo 65521 and lands in 0 to 65520 below 2^48. Proved: the CRC-32 table step (crc-table-step). Assumed, not proved, as axioms: both Adler-32 lemmas (adler-word-a-matches, adler-word-s-matches) and the three mod-base lemmas (fold16-keeps-residue, mod-base-in-range, mod-base-not-negative), because no tactic at 078988572 proves a three-term identity of wrapping additions or a 64-bit multiply by a lane constant (cinch-patch-series friction 89)",
@@ -105,7 +120,14 @@
    "false": {
     "proofs/false/deflate-matches-reference/check-crc-no-byte-mask.cinch": "refused",
     "proofs/false/deflate-matches-reference/check-crc-wrong-polynomial.cinch": "refused"
-   }
+   },
+   "assumed": [
+    "proofs/deflate-checksums.cinch:adler-word-a-matches",
+    "proofs/deflate-checksums.cinch:adler-word-s-matches",
+    "proofs/deflate-checksums.cinch:fold16-keeps-residue",
+    "proofs/deflate-checksums.cinch:mod-base-in-range",
+    "proofs/deflate-checksums.cinch:mod-base-not-negative"
+   ]
   },
   "deflate:effects/pure-core": {
    "claim": "every export of deflate/inflate, gzip, zlib and check is a pure function of its arguments: none has an effect in its type",
@@ -117,6 +139,7 @@
     "deflate/check.cinch"
    ],
    "foreign": null,
+   "trusts": null,
    "outcome": "proved",
    "reasons": [],
    "files": {
@@ -142,6 +165,7 @@
     "deflate/check.cinch"
    ],
    "foreign": null,
+   "trusts": null,
    "outcome": "proved",
    "reasons": [],
    "files": {
@@ -167,6 +191,7 @@
     "deflate/check.cinch"
    ],
    "foreign": [],
+   "trusts": null,
    "outcome": "proved",
    "reasons": [],
    "files": {
@@ -181,6 +206,88 @@
    "false": {
     "proofs/false/deflate-effects-foreign/libc-move.cinch": "refused"
    }
+  },
+  "lz4:parser/bounds": {
+   "claim": "every byte read, write and copy in lz4/block, lz4/frame, common/bytes and common/match is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site",
+   "check": "proofs/lz4-check.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "common/bytes.cinch": "4472caae6b0afa30094d3617fb34ef5d0d44de87",
+    "common/match.cinch": "65668ba12eb701406c53f6f7c1f1c035c3cf60a6",
+    "lz4/block.cinch": "f49be198fcac12d80ef4c600ae9ee3d8e4a29e40",
+    "lz4/frame.cinch": "c68ebfad0cf26c7c39d5c742b3ba94c394ff612e",
+    "proofs/false/lz4-bounds/length-read.cinch": "069030dcea0fad10243e3790096730e31dc6a822",
+    "proofs/false/lz4-bounds/match-copy.cinch": "efd1a79a70f5ee6a5a9ffd24d8f1ac596f429afe",
+    "proofs/false/lz4-bounds/offset-read.cinch": "b07149399ff01f8a3ab67729d4c366ba455fa9fb",
+    "proofs/false/lz4-bounds/word-read.cinch": "0c121e532852e8958918fef1ae5418c1b25042d1",
+    "proofs/lz4-check.cinch": "ea2e9e6354bef2153cfa919d00c9cf7988368f97"
+   },
+   "false": {
+    "proofs/false/lz4-bounds/length-read.cinch": "refused",
+    "proofs/false/lz4-bounds/match-copy.cinch": "refused",
+    "proofs/false/lz4-bounds/offset-read.cinch": "refused",
+    "proofs/false/lz4-bounds/word-read.cinch": "refused"
+   },
+   "assumed": []
+  },
+  "lz4:parser/no-fault": {
+   "claim": "no trap is reachable from any input in lz4/block, lz4/frame, common/bytes and common/match: every nat/from-i64 carries its 0 <= x evidence, nothing divides, and every shift is a total wrapping form; running out of memory is outside the claim",
+   "check": "proofs/lz4-check.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "common/bytes.cinch": "4472caae6b0afa30094d3617fb34ef5d0d44de87",
+    "common/match.cinch": "65668ba12eb701406c53f6f7c1f1c035c3cf60a6",
+    "lz4/block.cinch": "f49be198fcac12d80ef4c600ae9ee3d8e4a29e40",
+    "lz4/frame.cinch": "c68ebfad0cf26c7c39d5c742b3ba94c394ff612e",
+    "proofs/false/lz4-no-fault/copy-length.cinch": "4c3bc4dc1f3daac0bc040dbe05bd94b6f4d56d16",
+    "proofs/false/lz4-no-fault/output-size.cinch": "041856122e3b327440d63dc2fb9c442d4f7a972c",
+    "proofs/lz4-check.cinch": "ea2e9e6354bef2153cfa919d00c9cf7988368f97"
+   },
+   "false": {
+    "proofs/false/lz4-no-fault/copy-length.cinch": "refused",
+    "proofs/false/lz4-no-fault/output-size.cinch": "refused"
+   },
+   "assumed": []
+  },
+  "lz4:parser/terminates": {
+   "claim": "every loop in lz4/block, lz4/frame, common/bytes and common/match terminates on every input, by a measure the checker proves (input left, bytes left to copy); the standard library's xxHash-32, which the frame's checksums call, is outside the claim",
+   "check": "proofs/lz4-check.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "common/bytes.cinch": "4472caae6b0afa30094d3617fb34ef5d0d44de87",
+    "common/match.cinch": "65668ba12eb701406c53f6f7c1f1c035c3cf60a6",
+    "lz4/block.cinch": "f49be198fcac12d80ef4c600ae9ee3d8e4a29e40",
+    "lz4/frame.cinch": "c68ebfad0cf26c7c39d5c742b3ba94c394ff612e",
+    "proofs/false/lz4-terminates/block-progress.cinch": "3321e3cb650a54faa072c7a8d5f0048295ca308a",
+    "proofs/false/lz4-terminates/length-progress.cinch": "79be121e725a9b81eedfc4e49f142dad26de2537",
+    "proofs/lz4-check.cinch": "ea2e9e6354bef2153cfa919d00c9cf7988368f97"
+   },
+   "false": {
+    "proofs/false/lz4-terminates/block-progress.cinch": "refused",
+    "proofs/false/lz4-terminates/length-progress.cinch": "refused"
+   },
+   "assumed": []
+  },
+  "lz4:kernel/bounded-output": {
+   "claim": "a decompressor's output is never longer than the size or limit its caller gives: lz4-block-decompress, lz4-frame-decompress-limit and their dictionary forms state it in their result type",
+   "check": "proofs/lz4-check.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "lz4/block.cinch": "f49be198fcac12d80ef4c600ae9ee3d8e4a29e40",
+    "lz4/frame.cinch": "c68ebfad0cf26c7c39d5c742b3ba94c394ff612e",
+    "proofs/false/lz4-bounded-output/cut-length.cinch": "b6a7d6074d84f90dce3ebc3b913b56a2eb4660fa",
+    "proofs/false/lz4-bounded-output/whole-buffer.cinch": "a7be52630a553b074546089bea486672d1968fb6",
+    "proofs/lz4-check.cinch": "ea2e9e6354bef2153cfa919d00c9cf7988368f97"
+   },
+   "false": {
+    "proofs/false/lz4-bounded-output/cut-length.cinch": "refused",
+    "proofs/false/lz4-bounded-output/whole-buffer.cinch": "refused"
+   },
+   "assumed": []
   }
  }
 }

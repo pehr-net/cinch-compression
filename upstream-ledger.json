@@ -100,6 +100,149 @@
      "decided": "2026-12-24"
     }
    ]
+  },
+  "zstd": {
+   "since": "916e8e70b33317d469a41ee837e47317807815c8",
+   "commits": [],
+   "at_pin": [
+    {
+     "id": "zstd-huffman-x2",
+     "what": "A Huffman table whose entries hold two symbols where both codes fit (HUF_readDTableX2_wksp), chosen over the one-symbol table by the literals' sizes (HUF_selectDecoder).",
+     "paths": [
+      "lib/decompress/huf_decompress.c"
+     ],
+     "ours": [
+      "zstd/entropy.cinch: huff-from, huf-fours"
+     ],
+     "class": "speed",
+     "disposition": "pending",
+     "why": "Measured on chatg once conformance passes.",
+     "recorded": "2026-12-24"
+    },
+    {
+     "id": "zstd-prefetch-sequences",
+     "what": "A second sequence loop that decodes eight sequences ahead and prefetches their matches, taken when a block has many far offsets (ZSTD_decompressSequencesLong).",
+     "paths": [
+      "lib/decompress/zstd_decompress_block.c"
+     ],
+     "ours": [
+      "zstd/decompress.cinch: sequences"
+     ],
+     "class": "speed",
+     "disposition": "pending",
+     "why": "Prefetch is there to call (prim/atomic); measured on chatg, on a file with far offsets, after the two literal techniques.",
+     "recorded": "2026-12-24"
+    },
+    {
+     "id": "zstd-streaming",
+     "what": "Decoding a frame in pieces with memory bounded by its window (ZSTD_decompressStream), and the window limit that needs (ZSTD_d_windowLogMax).",
+     "paths": [
+      "lib/decompress/zstd_decompress.c"
+     ],
+     "ours": [
+      "zstd/decompress.cinch"
+     ],
+     "class": "feature",
+     "disposition": "pending",
+     "why": "The whole-buffer API comes first: a Parquet page and an HTTP body are whole.",
+     "recorded": "2026-12-24"
+    },
+    {
+     "id": "zstd-legacy",
+     "what": "Frames of the formats before v0.8 (lib/legacy).",
+     "paths": [
+      "lib/legacy/"
+     ],
+     "ours": [],
+     "class": "feature",
+     "disposition": "not-applicable",
+     "why": "RFC 8878 does not define them, and libzstd builds without them unless asked.",
+     "recorded": "2026-12-24",
+     "decided": "2026-12-24"
+    }
+   ]
+  },
+  "lz4_flex": {
+   "since": "bce9eb0b5eb409838d2b0ed85d09de1ad11e4f7c",
+   "commits": [],
+   "at_pin": [
+    {
+     "id": "lz4_flex-RUSTSEC-2026-0041",
+     "what": "CVE-2026-32829: match offsets were not validated (0.11.5 and before, 0.12.0), so a block could return bytes left in the output buffer; the pin has the fix.",
+     "paths": [
+      "src/block/decompress_safe.rs",
+      "src/block/decompress.rs"
+     ],
+     "ours": [
+      "lz4/block.cinch: sequences"
+     ],
+     "class": "security",
+     "disposition": "not-applicable",
+     "why": "The fault never was in ours: an offset of 0 and one before the output or the dictionary are refused, and a new buffer is zeroed. Conformance sections s1, s4, s5 and s7 hold the cases.",
+     "recorded": "2026-12-24",
+     "decided": "2026-12-24"
+    },
+    {
+     "id": "lz4_flex-compress",
+     "what": "Block and frame compression (the hash-table compressor, FrameEncoder).",
+     "paths": [
+      "src/block/compress.rs",
+      "src/frame/compress.rs"
+     ],
+     "ours": [],
+     "class": "feature",
+     "disposition": "pending",
+     "why": "Next, after the decoder passes conformance.",
+     "recorded": "2026-12-24"
+    },
+    {
+     "id": "lz4_flex-streaming-frames",
+     "what": "FrameDecoder reads any io::Read a block at a time.",
+     "paths": [
+      "src/frame/decompress.rs"
+     ],
+     "ours": [
+      "lz4/frame.cinch: frames"
+     ],
+     "class": "feature",
+     "disposition": "pending",
+     "why": "Waits for a caller: Parquet and Arrow IPC hold whole buffers.",
+     "recorded": "2026-12-24"
+    }
+   ]
+  },
+  "lz4": {
+   "since": "aa4647fad575d01a874aaaadcdbe8e6a40e072f5",
+   "commits": [],
+   "at_pin": [
+    {
+     "id": "lz4-hc",
+     "what": "The HC compressors, levels 3 to 12 (lib/lz4hc.c).",
+     "paths": [
+      "lib/lz4hc.c"
+     ],
+     "ours": [],
+     "class": "feature",
+     "disposition": "pending",
+     "why": "After the fast compressor.",
+     "recorded": "2026-12-24"
+    },
+    {
+     "id": "lz4-block-codes",
+     "what": "LZ4_decompress_safe tells a full output (-2) and a match before the start (-3) from any other fault.",
+     "paths": [
+      "lib/lz4.c"
+     ],
+     "ours": [
+      "lz4/block.cinch: Lz4BlockError"
+     ],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "why": "lz4_flex's five faults, which ours are, already tell both apart.",
+     "recorded": "2026-12-24",
+     "decided": "2026-12-24"
+    }
+   ]
   }
  }
 }
