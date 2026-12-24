@@ -1,5 +1,7 @@
 -- | False matches-reference: mod-base-in-range with the input's bound raised from 2^48 to 2^60: three folds no longer
 -- bring it below twice 65521, so one subtraction can leave 65521 or more.
+-- Held out of the claim's false programs while `mod-base-in-range` is an axiom (friction 89): the
+-- prover refuses the true lemma too, so this refusal distinguishes nothing until it is proved.
 import data/core
 import data/machine
 

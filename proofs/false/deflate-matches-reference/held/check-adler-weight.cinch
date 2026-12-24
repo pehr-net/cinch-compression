@@ -1,5 +1,7 @@
 -- | False matches-reference: adler8-s with the first byte weighted 7 instead of 8: it no longer equals eight byte-wise
 -- steps.
+-- Held out of the claim's false programs while `adler8-s-matches` is an axiom (friction 89): the
+-- prover refuses the true lemma too, so this refusal distinguishes nothing until it is proved.
 import data/core
 import data/machine
 

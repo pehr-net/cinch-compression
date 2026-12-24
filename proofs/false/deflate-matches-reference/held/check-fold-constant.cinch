@@ -1,4 +1,6 @@
 -- | False matches-reference: fold16-keeps-residue against 65520: a fold removes multiples of 65521, not 65520.
+-- Held out of the claim's false programs while `fold16-keeps-residue` is an axiom (friction 89): the
+-- prover refuses the true lemma too, so this refusal distinguishes nothing until it is proved.
 import data/core
 import data/machine
 
