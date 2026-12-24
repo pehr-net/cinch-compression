@@ -1,16 +1,16 @@
 -- Upstream (upstream.json): ebiggers/libdeflate v1.27 at d168ceba9, lib/crc32.c, lib/crc32_tables.h, lib/adler32.c.
 -- | The two checksums DEFLATE's framings carry: CRC-32 (gzip, RFC 1952 section 8; the
 -- reflected polynomial 0xEDB88320) by slicing-by-8, eight table lookups per eight bytes; and
--- Adler-32 (zlib, RFC 1950 section 9) eight bytes a step, reduced modulo 65521 once a MiB.
+-- Adler-32 (zlib, RFC 1950 section 9) eight bytes a step, both sums of a step's eight bytes
+-- taken from the loaded word by lane arithmetic, reduced modulo 65521 once a MiB.
 
-import data/bytes
-import data/core
-import data/machine
-import data/nat
+import data/bytes (get-u8-at, len-i64, load-le32-at, load-le64-at, new, store-le32-at)
+import data/machine (bit-and-i64)
+import data/nat (from-i64)
 
 export crc32-tables, crc32-update, adler32-update
 -- The steps the fast paths take, which proofs/deflate-checksums.cinch states against their definitions.
-export bit-step, step8, adler8-a, adler8-s, fold16, mod-base
+export bit-step, step8, adler-word-a, adler-word-s, fold16, mod-base
 
 -- | Shifts of an I64 by an I64 count (0 to 63); the machine's take a U32 count.
 shl: I64 -> I64 -> I64
@@ -110,15 +110,7 @@ adler-words b i stop a s =
   let n = len-i64 b in
   if le-i64 i stop && 0 <= i && 8 <= n && from-i64 i <= from-i64 n - 8 then
     let w = wrapping-u64-to-i64 (load-le64-at b i) in
-    let b0 = bit-and-i64 w 255 in
-    let b1 = bit-and-i64 (shr w 8) 255 in
-    let b2 = bit-and-i64 (shr w 16) 255 in
-    let b3 = bit-and-i64 (shr w 24) 255 in
-    let b4 = bit-and-i64 (shr w 32) 255 in
-    let b5 = bit-and-i64 (shr w 40) 255 in
-    let b6 = bit-and-i64 (shr w 48) 255 in
-    let b7 = bit-and-i64 (shr w 56) 255 in
-    adler-words b (wrapping-add-i64 i 8) stop (adler8-a a b0 b1 b2 b3 b4 b5 b6 b7) (adler8-s a s b0 b1 b2 b3 b4 b5 b6 b7)
+    adler-words b (wrapping-add-i64 i 8) stop (adler-word-a a w) (adler-word-s a s w)
   else (a, s)
 
 #[decreases(stop - i)]
@@ -129,15 +121,23 @@ adler-bytes b i stop a s =
     adler-bytes b (wrapping-add-i64 i 1) stop a2 (wrapping-add-i64 s a2)
   else (a, s)
 
--- | Adler-32's sums after eight bytes `b0` to `b7`, taken in one step: `a` gains their sum, and
--- `s` gains eight times the old `a` plus each byte weighted by how many sums it enters.
-adler8-a: I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64
-adler8-a a b0 b1 b2 b3 b4 b5 b6 b7 =
-  wrapping-add-i64 a (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 b0 b1) (wrapping-add-i64 b2 b3)) (wrapping-add-i64 (wrapping-add-i64 b4 b5) (wrapping-add-i64 b6 b7)))
+-- | Adler-32's sums after the eight bytes of the little-endian word `w`, taken in one step: `a`
+-- gains their sum, and `s` gains eight times the old `a` plus each byte weighted by how many
+-- sums it enters (8 for the first byte down to 1 for the last). The bytes are
+-- split into two words of four 16-bit lanes, even bytes and odd; one multiply by a lane
+-- constant sums the lanes into the top lane, with each lane's weight the constant's lane
+-- mirrored. No lane carries: every partial sum stays below 4 x 255 x 8 + 4 x 255 x 7, under
+-- 2^16.
+adler-word-a: I64 -> I64 -> I64
+adler-word-a a w =
+  let lanes = wrapping-add-i64 (bit-and-i64 w 71777214294589695) (bit-and-i64 (shr w 8) 71777214294589695) in
+  wrapping-add-i64 a (bit-and-i64 (shr (wrapping-mul-i64 lanes 281479271743489) 48) 65535)
 
-adler8-s: I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64
-adler8-s a s b0 b1 b2 b3 b4 b5 b6 b7 =
-  let weighted = wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-mul-i64 b0 8) (wrapping-mul-i64 b1 7)) (wrapping-add-i64 (wrapping-mul-i64 b2 6) (wrapping-mul-i64 b3 5))) (wrapping-add-i64 (wrapping-add-i64 (shl b4 2) (wrapping-mul-i64 b5 3)) (wrapping-add-i64 (shl b6 1) b7)) in
+adler-word-s: I64 -> I64 -> I64 -> I64
+adler-word-s a s w =
+  let even = bit-and-i64 w 71777214294589695 in
+  let odd = bit-and-i64 (shr w 8) 71777214294589695 in
+  let weighted = bit-and-i64 (shr (wrapping-add-i64 (wrapping-mul-i64 even 2251825583751170) (wrapping-mul-i64 odd 1970346312007681)) 48) 65535 in
   wrapping-add-i64 (wrapping-add-i64 s (shl a 3)) weighted
 
 -- | One fold of `x` toward its residue modulo 65521: 2^16 is 15 modulo 65521.

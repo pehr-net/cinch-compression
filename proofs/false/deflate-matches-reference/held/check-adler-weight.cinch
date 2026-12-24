@@ -1,16 +1,24 @@
--- | False matches-reference: adler8-s with the first byte weighted 7 instead of 8: it no longer equals eight byte-wise
--- steps.
--- Held out of the claim's false programs while `adler8-s-matches` is an axiom (friction 89): the
--- prover refuses the true lemma too, so this refusal distinguishes nothing until it is proved.
-import data/core
-import data/machine
+-- | False matches-reference: adler-word-s with the odd bytes' lane constant weighting the last
+-- byte 2 instead of 1: it no longer equals eight byte-wise steps.
+-- Held out of the claim's false programs while `adler-word-s-matches` is an axiom (friction 89):
+-- the prover refuses the true lemma too, so this refusal distinguishes nothing until it is
+-- proved.
+import data/machine (bit-and-i64)
 
 shl: I64 -> I64 -> I64
 shl x n = wrapping-shl-i64 x (wrapping-i64-to-u32 n)
 
-bad-s: I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64
-bad-s a s b0 b1 b2 b3 b4 b5 b6 b7 =
-  let weighted = wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-mul-i64 b0 7) (wrapping-mul-i64 b1 7)) (wrapping-add-i64 (wrapping-mul-i64 b2 6) (wrapping-mul-i64 b3 5))) (wrapping-add-i64 (wrapping-add-i64 (shl b4 2) (wrapping-mul-i64 b5 3)) (wrapping-add-i64 (shl b6 1) b7)) in
+shr: I64 -> I64 -> I64
+shr x n = wrapping-shr-i64 x (wrapping-i64-to-u32 n)
+
+byte-of: I64 -> I64 -> I64
+byte-of w k = bit-and-i64 (shr w k) 255
+
+bad-s: I64 -> I64 -> I64 -> I64
+bad-s a s w =
+  let even = bit-and-i64 w 71777214294589695 in
+  let odd = bit-and-i64 (shr w 8) 71777214294589695 in
+  let weighted = bit-and-i64 (shr (wrapping-add-i64 (wrapping-mul-i64 even 2251825583751170) (wrapping-mul-i64 odd 1970346312007682)) 48) 65535 in
   wrapping-add-i64 (wrapping-add-i64 s (shl a 3)) weighted
 
 ref-s: I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64
@@ -25,8 +33,8 @@ ref-s a s b0 b1 b2 b3 b4 b5 b6 b7 =
   let a8 = wrapping-add-i64 a7 b7 in
   wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 s a1) a2) a3) a4) a5) a6) a7) a8
 
-proof adler8-s-matches: (a: I64) -> (s: I64) -> (b0: I64) -> (b1: I64) -> (b2: I64) -> (b3: I64) -> (b4: I64) -> (b5: I64) -> (b6: I64) -> (b7: I64) -> bad-s a s b0 b1 b2 b3 b4 b5 b6 b7 == ref-s a s b0 b1 b2 b3 b4 b5 b6 b7
-adler8-s-matches a s b0 b1 b2 b3 b4 b5 b6 b7 = by bv_decide
+proof adler-word-s-matches: (a: I64) -> (s: I64) -> (w: I64) -> bad-s a s w == ref-s a s (byte-of w 0) (byte-of w 8) (byte-of w 16) (byte-of w 24) (byte-of w 32) (byte-of w 40) (byte-of w 48) (byte-of w 56)
+adler-word-s-matches a s w = by bv_decide
 
 main: Unit -> Int
 main _ = 0

@@ -3,11 +3,9 @@
 -- or the build fails. It runs one CRC-32 and one Adler-32 of "123456789" against their check values
 -- (0xCBF43926, 0x091E01DE) and exits 0 when both match.
 
-import data/bytes
-import data/core
-import data/machine
-import data/string hiding (compare, find-byte-from, find-substring-from, get-u8-at, load-le64-at, load-u128-at)
-import deflate/check
+import data/machine (bit-and-i64)
+import data/string (to-bytes)
+import deflate/check (adler32-update, adler-word-a, adler-word-s, crc32-tables, crc32-update, fold16, mod-base, step8)
 
 -- | A shift of an I64 by an I64 count (0 to 63); the machine's takes a U32 count.
 shr: I64 -> I64 -> I64
@@ -48,18 +46,25 @@ adler-ref-s a s b0 b1 b2 b3 b4 b5 b6 b7 =
   let a8 = wrapping-add-i64 a7 b7 in
   wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 s a1) a2) a3) a4) a5) a6) a7) a8
 
--- adler-words' eight-byte step equals eight byte-wise steps, for any values (both sides are
--- the same polynomial in wrapping arithmetic).
 -- Two-term associativity of wrapping addition, which bv_decide certifies at 078988572.
 proof wrapping-add-assoc: (x: I64) -> (y: I64) -> (z: I64) -> wrapping-add-i64 (wrapping-add-i64 x y) z == wrapping-add-i64 x (wrapping-add-i64 y z)
 wrapping-add-assoc x y z = by bv_decide
 
--- Assumed, not proved (friction 89): bv_decide cannot certify it at 078988572, and simp does not
--- unfold adler8-a to apply wrapping-add-assoc.
-axiom adler8-a-matches: (a: I64) -> (b0: I64) -> (b1: I64) -> (b2: I64) -> (b3: I64) -> (b4: I64) -> (b5: I64) -> (b6: I64) -> (b7: I64) -> adler8-a a b0 b1 b2 b3 b4 b5 b6 b7 == adler-ref-a a b0 b1 b2 b3 b4 b5 b6 b7
+-- | Byte `k / 8` of the little-endian word `w`.
+byte-of: I64 -> I64 -> I64
+byte-of w k = bit-and-i64 (shr w k) 255
 
--- Assumed, not proved (friction 89): it holds as a polynomial identity in wrapping I64, which no tactic at 078988572 certifies; conformance checks it on every zlib stream.
-axiom adler8-s-matches: (a: I64) -> (s: I64) -> (b0: I64) -> (b1: I64) -> (b2: I64) -> (b3: I64) -> (b4: I64) -> (b5: I64) -> (b6: I64) -> (b7: I64) -> adler8-s a s b0 b1 b2 b3 b4 b5 b6 b7 == adler-ref-s a s b0 b1 b2 b3 b4 b5 b6 b7
+-- adler-words' step over a loaded word, by lane arithmetic, equals eight byte-wise steps over
+-- the word's bytes, for any word and sums.
+-- Assumed, not proved (friction 89): it holds as an identity in wrapping I64, and bv_decide at
+-- 078988572 certifies neither the reference's eight additions nor the 64-bit multiply by a lane
+-- constant; a lemma per lane still sums four lanes, past its two-term limit. Conformance
+-- checks it on every zlib stream.
+axiom adler-word-a-matches: (a: I64) -> (w: I64) -> adler-word-a a w == adler-ref-a a (byte-of w 0) (byte-of w 8) (byte-of w 16) (byte-of w 24) (byte-of w 32) (byte-of w 40) (byte-of w 48) (byte-of w 56)
+
+-- Assumed, not proved (friction 89): as adler-word-a-matches, with the weighted sum's second
+-- multiply.
+axiom adler-word-s-matches: (a: I64) -> (s: I64) -> (w: I64) -> adler-word-s a s w == adler-ref-s a s (byte-of w 0) (byte-of w 8) (byte-of w 16) (byte-of w 24) (byte-of w 32) (byte-of w 40) (byte-of w 48) (byte-of w 56)
 
 -- A fold removes a multiple of 65521 (the high half times 65521), so the residue is kept,
 -- Assumed, not proved (friction 89): bv_decide cannot certify it at 078988572.
