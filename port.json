@@ -75,34 +75,37 @@
  },
  "proofs": {
   "deflate:parser/bounds": {
-   "claim": "every byte read, write and copy in deflate/inflate, gzip and zlib is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site",
+   "claim": "every byte read, write and copy in deflate/inflate, gzip, zlib and check is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site",
    "check": "proofs/deflate-check.cinch",
    "proved": [
     "deflate/inflate.cinch",
     "deflate/gzip.cinch",
-    "deflate/zlib.cinch"
+    "deflate/zlib.cinch",
+    "deflate/check.cinch"
    ],
    "false": "proofs/false/deflate-bounds"
   },
   "deflate:parser/no-fault": {
-   "claim": "no trap is reachable from any input in deflate/inflate, gzip and zlib: every nat-from-i64 carries its 0 <= x evidence, nothing divides, and every shift is a total wrapping form; running out of memory is outside the claim",
+   "claim": "no trap is reachable from any input in deflate/inflate, gzip, zlib and check: every nat-from-i64 carries its 0 <= x evidence, nothing divides, and every shift is a total wrapping form; running out of memory is outside the claim",
    "check": "proofs/deflate-check.cinch",
    "proved": [
     "deflate/inflate.cinch",
     "deflate/gzip.cinch",
-    "deflate/zlib.cinch"
+    "deflate/zlib.cinch",
+    "deflate/check.cinch"
    ],
    "false": "proofs/false/deflate-no-fault"
   },
   "deflate:parser/terminates": {
-   "claim": "every loop in deflate/inflate, gzip and zlib terminates on every input, by a measure the checker proves (input bits left, bits still wanted, table entries left, code lengths left, members left), except codes and run-codes",
+   "claim": "every loop in deflate/inflate, gzip, zlib and check terminates on every input, by a measure the checker proves (input bits left, bits still wanted, table entries left, code lengths left, members left, checksum bytes left), except codes and run-codes",
    "status": "partial",
    "tested": "codes and run-codes terminate on every conformance stream (18,929 of 18,929); their progress rests on decode-table invariants the checker cannot read (friction 66)",
    "check": "proofs/deflate-check.cinch",
    "proved": [
     "deflate/inflate.cinch",
     "deflate/gzip.cinch",
-    "deflate/zlib.cinch"
+    "deflate/zlib.cinch",
+    "deflate/check.cinch"
    ],
    "false": "proofs/false/deflate-terminates"
   },
@@ -123,6 +126,16 @@
   },
   "deflate:parser/bounded-resources": {
    "excluded": "covered by kernel/bounded-output (the caller's output limit) and tail-call-only recursion; the decoder enforces a limit only when the caller passes one (InflateLimit), and inflate-raw, gzip-decompress, zlib-decompress and zlib-decompress-sized pass none, so their output is bounded only by DEFLATE's 1032 to 1 expansion"
+  },
+  "deflate:kernel/matches-reference": {
+   "claim": "each step deflate/check's CRC-32 and Adler-32 take equals the bytewise definition: a table lookup equals eight bit steps of the reflected polynomial 0xEDB88320 (RFC 1952 section 8), Adler-32's eight-byte step equals eight byte steps (RFC 1950 section 9), and mod-base keeps the residue modulo 65521 and lands in 0 to 65520 below 2^48",
+   "status": "partial",
+   "tested": "that the tables hold step8's values and that the loops apply the steps in order: every zlib and gzip conformance case checks its checksum against zlib (18,929 of 18,929), and the check program checks both of \"123456789\" against the standard check values",
+   "check": "proofs/deflate-checksums.cinch",
+   "proved": [
+    "deflate/check.cinch"
+   ],
+   "false": "proofs/false/deflate-matches-reference"
   }
  }
 }

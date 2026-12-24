@@ -1,5 +1,4 @@
--- expect: refuse "bv_decide"
--- fold16-keeps-residue against 65520: a fold removes multiples of 65521, not 65520.
+-- | False matches-reference: fold16-keeps-residue against 65520: a fold removes multiples of 65521, not 65520.
 import data/core
 import data/machine
 

@@ -1,5 +1,4 @@
--- expect: refuse "bv_decide"
--- adler8-s with the first byte weighted 7 instead of 8: it no longer equals eight byte-wise
+-- | False matches-reference: adler8-s with the first byte weighted 7 instead of 8: it no longer equals eight byte-wise
 -- steps.
 import data/core
 import data/machine

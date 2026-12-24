@@ -1,5 +1,4 @@
--- expect: refuse "bv_decide"
--- crc-table-step with the table computed from a polynomial one bit off (0xEDB88321): the table
+-- | False matches-reference: crc-table-step with the table computed from a polynomial one bit off (0xEDB88321): the table
 -- lookup no longer equals the reference's eight bit steps.
 import data/core
 import data/machine

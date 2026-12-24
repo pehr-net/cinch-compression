@@ -1,5 +1,4 @@
--- expect: refuse "bv_decide"
--- mod-base-in-range with the input's bound raised from 2^48 to 2^60: three folds no longer
+-- | False matches-reference: mod-base-in-range with the input's bound raised from 2^48 to 2^60: three folds no longer
 -- bring it below twice 65521, so one subtraction can leave 65521 or more.
 import data/core
 import data/machine

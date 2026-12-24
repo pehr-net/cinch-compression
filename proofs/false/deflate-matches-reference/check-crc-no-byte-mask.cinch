@@ -1,5 +1,4 @@
--- expect: refuse "bv_decide"
--- crc-table-step with the byte's bound dropped: a "byte" of 256 or more reaches past the low
+-- | False matches-reference: crc-table-step with the byte's bound dropped: a "byte" of 256 or more reaches past the low
 -- eight bits the table indexes, so the lookup no longer equals the reference.
 import data/core
 import data/machine
