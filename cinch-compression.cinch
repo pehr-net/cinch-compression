@@ -1,0 +1,59 @@
+-- | cinch-compression called from Rust and Python (cinch-ports' docs/callable.md): DEFLATE
+-- (RFC 1951), zlib (RFC 1950) and gzip (RFC 1952) decompression, each a byte string in and a
+-- byte string out, through cinch-bindings' rust and python routes. Each export is a thin
+-- wrapper over deflate/inflate, deflate/zlib and deflate/gzip.
+--
+-- The input is a byte string the caller lends (`input`, `len`). The output goes into a
+-- buffer the caller lends (`out`, `cap`, route/lent), at most `max-out` bytes of it, or no
+-- limit when `max-out` is negative. Each export returns `n`:
+--
+-- - `0 <= n <= cap`: the output is the `n` bytes written at `out`;
+-- - `n > cap`: nothing written, and the output is `n` bytes, so the caller calls again with
+--   at least that much room;
+-- - `n < 0`: refused, `-n` saying why: 1 corrupt input, 2 input that ends early, 3 output
+--   past `max-out`, 4 a zlib stream that needs a preset dictionary.
+--
+-- Rust and Python see none of this: the loader and the macro lend the buffer and call again
+-- when it is too small, and return the bytes, or raise (Python) or return Err (Rust) with
+-- the code.
+
+import data/bytes
+import data/core
+import data/result
+import deflate/gzip (gzip-decompress-limit)
+import deflate/inflate (InflateError (..), inflate-raw-limit, no-limit)
+import deflate/zlib (zlib-decompress-limit)
+import route/lent (lent-bytes, lent-out)
+
+-- | The code an export returns, negated, for each refusal.
+code: InflateError -> I64
+code e = case e of
+  InflateCorrupt m -> 1
+  InflateTruncated -> 2
+  InflateLimit -> 3
+  InflateNeedDictionary -> 4
+
+-- | The output limit `max-out` gives: none when it is negative.
+bound: I64 -> I64
+bound max-out = if max-out < 0 then no-limit else max-out
+
+answer: Result InflateError Bytes -> RawPtr U8 -> I64 -> [IO] I64
+answer r out cap = case r of
+  Ok b -> lent-out b out cap
+  Err e -> 0 - code e
+
+-- | A raw DEFLATE stream.
+inflate: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+inflate input len max-out out cap = answer (inflate-raw-limit (bound max-out) (lent-bytes input len)) out cap
+
+-- | A zlib stream: a DEFLATE stream with its header and Adler-32 check.
+zlib-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+zlib-decompress input len max-out out cap = answer (zlib-decompress-limit (bound max-out) (lent-bytes input len)) out cap
+
+-- | A gzip file: one or more members, each a DEFLATE stream with its header and CRC-32.
+gzip-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+gzip-decompress input len max-out out cap = answer (gzip-decompress-limit (bound max-out) (lent-bytes input len)) out cap
+
+foreign export ccall "cc_inflate" inflate: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+foreign export ccall "cc_zlib_decompress" zlib-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+foreign export ccall "cc_gzip_decompress" gzip-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64

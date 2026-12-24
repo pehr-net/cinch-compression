@@ -1,0 +1,176 @@
+{
+ "_": "Route cases for cinch-compression.cinch (cinch-ports docs/callable.md, a3), run by the porting kit's exports step from Rust and Python alike: each case calls `export` with the bytes of `input` and then `args` (here max_out, negative for no limit), and must give output of `output_len` bytes with that SHA-256, or be refused with `error`, the code the export returns negated. The inputs were made by Python 3's zlib and gzip.",
+ "cases": [
+  {
+   "name": "raw-short",
+   "export": "inflate",
+   "input": "raw-short.bin",
+   "output_len": 49,
+   "output_sha256": "28c363127bcc68b8f37820955e92425f6bebc13905957102b392cdb3bd29e004",
+   "args": [
+    -1
+   ]
+  },
+  {
+   "name": "raw-empty-output",
+   "export": "inflate",
+   "input": "raw-empty-output.bin",
+   "output_len": 0,
+   "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "args": [
+    -1
+   ]
+  },
+  {
+   "name": "raw-text",
+   "export": "inflate",
+   "input": "raw-text.bin",
+   "output_len": 195018,
+   "output_sha256": "be4a9a42d9bfd614678fc01579a3b71ef053d0875ad93a758792b095f212f906",
+   "args": [
+    -1
+   ]
+  },
+  {
+   "name": "raw-stored",
+   "export": "inflate",
+   "input": "raw-stored.bin",
+   "output_len": 70000,
+   "output_sha256": "fc3daf4dace2b22747eca07dd6008f74865e2ed42350fe8fe41c19bffde00284",
+   "args": [
+    -1
+   ]
+  },
+  {
+   "name": "zlib-text",
+   "export": "zlib_decompress",
+   "input": "zlib-text.bin",
+   "output_len": 195018,
+   "output_sha256": "be4a9a42d9bfd614678fc01579a3b71ef053d0875ad93a758792b095f212f906",
+   "args": [
+    -1
+   ]
+  },
+  {
+   "name": "zlib-noise",
+   "export": "zlib_decompress",
+   "input": "zlib-noise.bin",
+   "output_len": 70000,
+   "output_sha256": "fc3daf4dace2b22747eca07dd6008f74865e2ed42350fe8fe41c19bffde00284",
+   "args": [
+    -1
+   ]
+  },
+  {
+   "name": "gzip-text",
+   "export": "gzip_decompress",
+   "input": "gzip-text.bin",
+   "output_len": 195018,
+   "output_sha256": "be4a9a42d9bfd614678fc01579a3b71ef053d0875ad93a758792b095f212f906",
+   "args": [
+    -1
+   ]
+  },
+  {
+   "name": "gzip-two-members",
+   "export": "gzip_decompress",
+   "input": "gzip-two-members.bin",
+   "output_len": 5049,
+   "output_sha256": "8ef4110bc00f69c1bf35e644305bd7c9653120740c27d9a5932aa51066d1f06b",
+   "args": [
+    -1
+   ]
+  },
+  {
+   "name": "zlib-at-limit",
+   "export": "zlib_decompress",
+   "input": "zlib-at-limit.bin",
+   "output_len": 195018,
+   "output_sha256": "be4a9a42d9bfd614678fc01579a3b71ef053d0875ad93a758792b095f212f906",
+   "args": [
+    195018
+   ]
+  },
+  {
+   "name": "zlib-bad-header",
+   "export": "zlib_decompress",
+   "input": "zlib-bad-header.bin",
+   "error": 1,
+   "args": [
+    -1
+   ]
+  },
+  {
+   "name": "zlib-bad-check",
+   "export": "zlib_decompress",
+   "input": "zlib-bad-check.bin",
+   "error": 1,
+   "args": [
+    -1
+   ]
+  },
+  {
+   "name": "raw-bad-block-type",
+   "export": "inflate",
+   "input": "raw-bad-block-type.bin",
+   "error": 1,
+   "args": [
+    -1
+   ]
+  },
+  {
+   "name": "zlib-truncated",
+   "export": "zlib_decompress",
+   "input": "zlib-truncated.bin",
+   "error": 2,
+   "args": [
+    -1
+   ]
+  },
+  {
+   "name": "raw-empty-input",
+   "export": "inflate",
+   "input": "raw-empty-input.bin",
+   "error": 2,
+   "args": [
+    -1
+   ]
+  },
+  {
+   "name": "gzip-truncated",
+   "export": "gzip_decompress",
+   "input": "gzip-truncated.bin",
+   "error": 2,
+   "args": [
+    -1
+   ]
+  },
+  {
+   "name": "zlib-past-limit",
+   "export": "zlib_decompress",
+   "input": "zlib-past-limit.bin",
+   "error": 3,
+   "args": [
+    195017
+   ]
+  },
+  {
+   "name": "raw-past-limit",
+   "export": "inflate",
+   "input": "raw-past-limit.bin",
+   "error": 3,
+   "args": [
+    1000
+   ]
+  },
+  {
+   "name": "zlib-needs-dictionary",
+   "export": "zlib_decompress",
+   "input": "zlib-needs-dictionary.bin",
+   "error": 4,
+   "args": [
+    -1
+   ]
+  }
+ ]
+}

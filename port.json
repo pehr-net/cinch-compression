@@ -8,14 +8,20 @@
   "proofs",
   "triage",
   "routes/crates/Cargo.toml",
-  "routes/crates/Cargo.lock"
+  "routes/crates/Cargo.lock",
+  "cinch-compression.cinch",
+  "conformance/routes"
  ],
  "sources": {
   "cinch-bindings": {
    "ship": [
-    "project/route"
+    "project"
    ]
   }
+ },
+ "exports": {
+  "module": "cinch-compression.cinch",
+  "cases": "conformance/routes"
  },
  "results": [
   "triage/results/",
