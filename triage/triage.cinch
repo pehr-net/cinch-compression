@@ -42,6 +42,9 @@ import text/lz4
 import text/snappy
 import text/zlib
 import text/zstd
+import deflate/gzip
+import deflate/inflate
+import deflate/zlib
 import triage/load
 
 foreign import ccall "cinch_clock_monotonic_ns" now-ns: [IO] I64
@@ -296,15 +299,20 @@ deflate-cases: Inputs -> [IO] Unit
 deflate-cases x = do
   let l = x.label
   let dd = string-concat "d:deflate:" l
+  let n = bytes-len-i64 x.raw
+  let big = gt-i64 n stdlib-stack-ceiling
   _ <- timed dd "cinch" (\_ -> flate-len (flate-decompress x.deflate))
+  _ <- timed dd "port" (\_ -> port-raw-len x.deflate n)
   _ <- with-cursor x.deflate (\g -> timed dd "flate2" (\_ -> flate2-read (\h -> deflate-dec-new h) (\d o -> deflate-dec-read d o) g))
   _ <- timed-py dd "python" x.deflate (\p -> python-len-of (py-zlib-dec p (-15)))
   let dz = string-concat "d:zlib:" l
-  _ <- timed dz "cinch" (\_ -> ok-len (inflate x.zlib))
+  _ <- (if big then skipped dz "cinch" else timed dz "cinch" (\_ -> ok-len (inflate x.zlib)))
+  _ <- timed dz "port" (\_ -> ok-len (zlib-decompress-sized n x.zlib))
   _ <- with-cursor x.zlib (\g -> timed dz "flate2" (\_ -> flate2-read (\h -> zlib-dec-new h) (\d o -> zlib-dec-read d o) g))
   _ <- timed-py dz "python" x.zlib (\p -> python-len-of (py-zlib-dec p 15))
   let dg = string-concat "d:gzip:" l
-  _ <- timed dg "cinch" (\_ -> ok-len (gzip-decode x.gz))
+  _ <- (if big then skipped dg "cinch" else timed dg "cinch" (\_ -> ok-len (gzip-decode x.gz)))
+  _ <- timed dg "port" (\_ -> ok-len (gzip-decompress x.gz))
   _ <- with-cursor x.gz (\g -> timed dg "flate2" (\_ -> flate2-read (\h -> gz-dec-new h) (\d o -> gz-dec-read d o) g))
   _ <- timed-py dg "python" x.gz (\p -> python-len-of (py-gzip-dec p))
   _ <- deflate-at x "1" 1 1 1
@@ -326,6 +334,22 @@ deflate-at x name n n32 n64 = do
   _ <- timed-c-cinch c ref-deflate (\_ -> cinch-flate n x.raw)
   _ <- with-cursor x.raw (\g -> timed-c-held c "flate2" ref-deflate (\_ -> flate2-encode (\h lv -> deflate-enc-new h lv) (\e o -> deflate-enc-read e o) n32 g))
   timed-c-py c "python" ref-deflate x.raw (\p -> py-zlib-enc p n64 (-15))
+
+-- | Past this many bytes out, the standard library's zlib and gzip decoders exhaust the stack
+-- (cinch-patch-series friction 50), ending the process; those cases are skipped above it.
+stdlib-stack-ceiling: I64
+stdlib-stack-ceiling = 6000000
+
+-- | A case left out for one library, said so on its own line.
+skipped: String -> String -> [IO] Unit
+skipped case-name lib = line ["skip ", case-name, " ", lib]
+
+-- | cinch-compression's raw inflate given the output size, as a caller that knows it passes
+-- it (README, "Known limit").
+port-raw-len: Bytes -> I64 -> I64
+port-raw-len b n = case inflate-at b 0 (bytes-new 0) n no-limit of
+  Ok r -> bytes-len-i64 r.bytes
+  Err _ -> failed-i64
 
 python-len-of: [IO] Held -> [IO] I64
 python-len-of call = do

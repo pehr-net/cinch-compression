@@ -25,6 +25,7 @@ sys.path.insert(0, str(HERE))  # python3 -I leaves the script's own directory of
 import record  # noqa: E402 - triage/record.py, beside this file
 
 OURS = "cinch-stdlib"
+PORT = "cinch-compression"
 WARMUP = 1
 # The Python package each codec's "python" line names.
 PYTHON_OF = {"deflate": "python-zlib", "zlib": "python-zlib", "gzip": "python-zlib", "lz4": "python-lz4",
@@ -38,6 +39,9 @@ def implementations(lock):
     return {
         OURS: {"role": "cinch", "package": "Cinch's standard library (text/flate, zlib, gzip, lz4, snappy, zstd, bzip2)",
                "version": "upstream e5cec2255", "via": "called directly"},
+        PORT: {"role": "cinch", "package": "this repository's deflate/ (inflate, zlib, gzip), ported from libdeflate",
+               "version": "the port commit", "via": "called directly; raw and zlib given the output size "
+               "(inflate-at, zlib-decompress-sized), gzip sized from its trailer"},
         "flate2": {"role": "rust", "package": "flate2 over zlib-rs",
                    "version": f"{crate('flate2')}, zlib-rs {crate('zlib-rs')}",
                    "via": "crates route: read::{Deflate,Zlib,Gz}{Decoder,Encoder} over a Cursor<Vec<u8>> holding a copy of the input made untimed, read_to_end"},
@@ -59,7 +63,7 @@ def implementations(lock):
 
 def name_of(case, lib):
     codec = case.split(":")[1]
-    return {"cinch": OURS, "python": PYTHON_OF[codec]}.get(lib, lib)
+    return {"cinch": OURS, "port": PORT, "python": PYTHON_OF[codec]}.get(lib, lib)
 
 
 def main():
@@ -81,7 +85,9 @@ def main():
         {"opt": args.opt, "lto": args.lto, "driver": "cinch-project"}, impls, WARMUP,
         "the Cinch runtime's monotonic clock (cinch_clock_monotonic_ns) around one call",
         port_commit=args.port_commit, upstreams=record.upstreams(HERE.parent / "upstream.json"),
-        notes="Triage of Cinch's standard-library codecs on four Silesia files (dickens, xml, x-ray, ooffice). "
+        notes="Triage of Cinch's standard-library codecs on four Silesia files (dickens, xml, x-ray, ooffice), with "
+              "this port's DEFLATE decompression beside them. The standard library's zlib and gzip decoders are "
+              "skipped past 6 MB out, where they exhaust the stack (friction 50). "
               "d:CODEC:FILE decompresses the stream the reference C library wrote (triage/make.py); the answer is "
               "the bytes out. c:CODEC:LEVEL:FILE compresses the file; the output is then decompressed, untimed, by "
               "Python's binding of the reference library, and the answer is the bytes that gives.")
@@ -91,6 +97,9 @@ def main():
     times, answers, counts, samples, sizes, by_lib = {}, {}, {}, [], {}, {}
     for line in out.stdout.splitlines():
         words = line.split()
+        if words[0] == "skip":
+            print(f"skipped {words[1]} for {name_of(words[1], words[2])}: past the standard library's stack ceiling")
+            continue
         if words[0] == "size":
             sizes.setdefault(words[1], {})[name_of(words[1], words[2])] = int(words[3])
             continue
@@ -104,13 +113,14 @@ def main():
             times.setdefault(case, {}).setdefault(name, []).append(int(ns) / 1e6)
             samples.append((case, name, rnd, int(ns), int(answer)))
     wrong = {c: by_lib[c] for c, a in answers.items() if len(a) != 1}
-    print(f"{'case':26} {'library':14} {'median ms':>10} {'cinch / it':>11} {'out bytes':>11}")
+    print(f"{'case':26} {'library':18} {'median ms':>10} {'stdlib / it':>11} {'port / it':>10} {'out bytes':>11}")
     for case, libs in times.items():
         medians = {n: statistics.median(t) for n, t in libs.items()}
         for name, ms in medians.items():
             ratio = medians[OURS] / ms if OURS in medians else float("nan")
+            pratio = medians[PORT] / ms if PORT in medians else float("nan")
             size = sizes.get(case, {}).get(name, "")
-            print(f"{case:26} {name:14} {ms:10.2f} {ratio:11.2f} {size!s:>11}", flush=True)
+            print(f"{case:26} {name:18} {ms:10.2f} {ratio:11.2f} {pratio:10.2f} {size!s:>11}", flush=True)
     # A case whose libraries disagree is a finding of the triage, not a failed run: it is
     # printed and left out of the record, which requires one answer per case.
     for case, libs in wrong.items():
