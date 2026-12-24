@@ -37,7 +37,6 @@ le32: Bytes -> I64 -> I64
 le32 b i = bit-or-i64 (le16 b i) (shl (le16 b (wrapping-add-i64 i 2)) 16)
 
 -- | The position just past the zero byte ending the string at `i`; past the input when none.
-#[diverges]
 past-zero: Bytes -> I64 -> I64
 past-zero b i =
   if ge-i64 i (bytes-len-i64 b) then wrapping-add-i64 i 1
@@ -45,7 +44,6 @@ past-zero b i =
   else past-zero b (wrapping-add-i64 i 1)
 
 -- | The first byte at or after `i` that is not zero.
-#[diverges]
 skip-zeros: Bytes -> I64 -> I64
 skip-zeros b i =
   if lt-i64 i (bytes-len-i64 b) && eq-i64 (byte-at b i) 0 then skip-zeros b (wrapping-add-i64 i 1) else i
@@ -100,14 +98,12 @@ members crc src at limit total acc =
             if ge-i64 next n then Ok (Cons r.bytes acc)
             else members crc src next limit (wrapping-add-i64 total len) (Cons r.bytes acc)
 
-#[diverges]
 total-len: List Bytes -> I64 -> I64
 total-len xs acc = case xs of
   Nil -> acc
   Cons x rest -> total-len rest (wrapping-add-i64 acc (bytes-len-i64 x))
 
 -- | `xs`, held in reverse, copied end to start into `out`, which ends at `end`.
-#[diverges]
 join-into: Bytes -> I64 -> List Bytes -> Unit
 join-into out end xs = case xs of
   Nil -> ()

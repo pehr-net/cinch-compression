@@ -152,7 +152,6 @@ fill t i step stop v =
   else ()
 
 -- | The low `n` bits of `code`, reversed: DEFLATE sends Huffman codes from their top bit.
-#[diverges]
 reverse-bits: I64 -> I64 -> I64 -> I64
 reverse-bits code n acc =
   if le-i64 n 0 then acc
@@ -213,7 +212,6 @@ new-table tag =
   bytes-new (to-nat (shl entries 2))
 
 -- | Count the code lengths `lens[off .. off + n)` into `counts[1..15]`; the longest.
-#[diverges]
 count-lens: Bytes -> I64 -> I64 -> Bytes -> I64 -> I64
 count-lens lens i stop counts longest =
   if lt-i64 i stop then
@@ -224,7 +222,6 @@ count-lens lens i stop counts longest =
 
 -- | What is left of the code space after lengths 1 to 15: negative when the lengths
 -- over-subscribe it, positive when they leave it incomplete, 0 for a complete code.
-#[diverges]
 code-space: Bytes -> I64 -> I64 -> I64
 code-space counts len left =
   if gt-i64 len 15 then left
@@ -233,7 +230,6 @@ code-space counts len left =
     if lt-i64 l2 0 then l2 else code-space counts (wrapping-add-i64 len 1) l2
 
 -- | The first canonical code of each length into `next[1..15]` (RFC 1951 3.2.2).
-#[diverges]
 first-codes: Bytes -> Bytes -> I64 -> I64 -> Unit
 first-codes counts next len code =
   if gt-i64 len 15 then ()
@@ -245,7 +241,6 @@ first-codes counts next len code =
 -- | Place each symbol's entry, in symbol order, each taking the next code of its length.
 -- Returns the offset where the next second-level table would go. libdeflate: the subtable
 -- part of build_decode_table.
-#[diverges]
 place: I64 -> Bytes -> I64 -> I64 -> I64 -> Bytes -> Bytes -> I64 -> I64
 place tag lens off i n next table sub-at =
   if ge-i64 i n then sub-at
@@ -304,7 +299,6 @@ fixed-lens _ =
   let _ = fill-bytes b 288 320 5 in
   b
 
-#[diverges]
 fill-bytes: Bytes -> I64 -> I64 -> I64 -> Unit
 fill-bytes b i stop v =
   if lt-i64 i stop then
@@ -381,7 +375,6 @@ mask-u64 n = wrapping-sub-u64 (wrapping-shl-u64 1 (wrapping-i64-to-u32 n)) 1
 
 -- | Copy `n` bytes from `s` to `d` in `out`, 8 at a time: `d - s` is at least 8, and `out`
 -- has 8 bytes of room past `d + n`.
-#[diverges]
 copy-words: Bytes -> I64 -> I64 -> I64 -> Unit
 copy-words out d s n =
   if gt-i64 n 0 then
@@ -393,7 +386,6 @@ copy-words out d s n =
     else ()
   else ()
 
-#[diverges]
 copy-bytes: Bytes -> I64 -> I64 -> I64 -> Unit
 copy-bytes out d s n =
   if gt-i64 n 0 then
@@ -402,7 +394,6 @@ copy-bytes out d s n =
     copy-bytes out (wrapping-add-i64 d 1) (wrapping-add-i64 s 1) (wrapping-sub-i64 n 1)
   else ()
 
-#[diverges]
 splat: Bytes -> I64 -> U64 -> I64 -> Unit
 splat out d w n =
   if gt-i64 n 0 then
@@ -544,7 +535,6 @@ cl-order: List I64
 cl-order = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]
 
 -- | The first `k` code-length code lengths, three bits each, into `cl` by `order`.
-#[diverges]
 read-cl: Bytes -> Br -> List I64 -> I64 -> Bytes -> Br
 read-cl src br order k cl =
   if le-i64 k 0 then br
