@@ -1,0 +1,10 @@
+-- | False no-fault: the last position a 16-byte access may start at, as lz4/block.cinch's
+-- `decode` takes it, without the test that the buffer holds 16 bytes: a Nat below 0.
+import data/bytes (len, new)
+import data/nat (to-i64)
+
+short-buffer: Bytes -> I64
+short-buffer src = to-i64 (len src - 16)
+
+main: [IO] Int
+main = if eq-i64 (short-buffer (new 16)) 0 then 0 else 1

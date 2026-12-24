@@ -1,0 +1,17 @@
+-- | False terminates: lz4/compress.cinch's `put-length` writing 255 for ever, what is left of the
+-- length as it was.
+import common/bytes (byte-put)
+import data/bytes (new)
+
+#[decreases(n)]
+length-write: Bytes -> I64 -> I64 -> I64
+length-write out op n =
+  if n < 255 then
+    let _ = byte-put out op n in
+    wrapping-add-i64 op 1
+  else
+    let _ = byte-put out op 255 in
+    length-write out (wrapping-add-i64 op 1) n
+
+main: [IO] Int
+main = if eq-i64 (length-write (new 4) 0 254) 1 then 0 else 1

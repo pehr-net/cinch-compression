@@ -1,0 +1,251 @@
+-- Upstream (upstream.json): PSeitz/lz4_flex 0.14.2 at bce9eb0b5, src/block/{compress,hashtable}.rs, src/frame/{compress,header}.rs.
+-- | LZ4 compression, blocks and frames, as lz4_flex does it: one table of 4096 positions, each
+-- the last where a hash of the next bytes was seen, one candidate a position, and steps that
+-- lengthen while nothing matches. The output is lz4_flex's, byte for byte, for a block and for
+-- a frame of independent blocks; a frame of linked blocks looks for matches in the whole input
+-- before a block, where lz4_flex keeps a window of it.
+--
+-- The output is allocated once, for the most the input can come to, and cut to length.
+
+import common/bytes (byte-at, byte-put, le32, le64, put-le32, shl, shr, to-nat)
+import common/find (match-end)
+import common/match (copy-literal, copy-run, roomy)
+import data/bytes (len, len-i64, load-le32-at, load-le64-at, new, store-le32-at)
+import data/machine (bit-and-i64, bit-or-i64)
+import data/nat (from-i64, to-i64)
+import text/xx-hash (xxh32)
+
+export lz4-block-compress, lz4-frame-compress, lz4-frame-compress-with
+export Lz4FrameOptions (..), Lz4BlockSize (..), lz4-frame-options
+
+-- | The most `n` bytes compress to: a literal's length takes a byte in 255. liblz4:
+-- LZ4_COMPRESSBOUND.
+bound: I64 -> I64
+bound n = wrapping-add-i64 n (wrapping-add-i64 (shr n 7) 16)
+
+-- | Four bytes at `i`, and eight; `slim` spares the positions far from the end a slower test.
+four: (sl + 16 <= len src) => (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (i: I64) -> I64
+four src sl slim i = if 0 <= i && i <= slim then u32-to-i64 (load-le32-at src i) else le32 src i
+
+eight: (sl + 16 <= len src) => (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (i: I64) -> I64
+eight src sl slim i = if 0 <= i && i <= slim then wrapping-u64-to-i64 (load-le64-at src i) else le64 src i
+
+-- | Where in the table position `i` belongs: `short` hashes four bytes, else five. lz4_flex:
+-- hash and hash5, and the shift of HashTable4KU16 and HashTable4K.
+slot: (sl + 16 <= len src) => (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (short: Bool) -> (i: I64) -> I64
+slot src sl slim short i =
+  if short then shl (bit-and-i64 (shr (wrapping-mul-i64 (four src sl slim i) 2654435761) 20) 4095) 2
+  else shl (bit-and-i64 (shr (wrapping-mul-i64 (shl (eight src sl slim i) 24) 889523592379) 52) 4095) 2
+
+table-get: (tl + 16 <= len t) => (t: Bytes) -> (tl: Nat) -> (tlim: { r: I64 | r == tl }) -> (h: I64) -> I64
+table-get t tl tlim h = if 0 <= h && h <= tlim then u32-to-i64 (load-le32-at t h) else 0
+
+table-set: (tl + 16 <= len t) => (t: Bytes) -> (tl: Nat) -> (tlim: { r: I64 | r == tl }) -> (h: I64) -> (v: I64) -> Unit
+table-set t tl tlim h v = if 0 <= h && h <= tlim then store-le32-at t h (wrapping-i64-to-u32 v) else ()
+
+-- | A length's extra bytes at `op`; the position after them. lz4_flex: write_integer.
+#[decreases(n)]
+put-length: Bytes -> I64 -> I64 -> I64
+put-length out op n =
+  if n < 255 then
+    let _ = byte-put out op n in
+    wrapping-add-i64 op 1
+  else
+    let _ = byte-put out op 255 in
+    put-length out (wrapping-add-i64 op 1) (wrapping-sub-i64 n 255)
+
+-- | A token, a literal run of `n` bytes from `s`, and `ml` in the token's low half; the
+-- position after the literals.
+put-literals: (sl + 16 <= len src, ol + 16 <= len out) => (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (s: I64) -> (n: I64) -> (ml: I64) -> (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (op: I64) -> I64
+put-literals src sl slim s n ml out ol olim op =
+  let low = if ml < 15 then ml else 15 in
+  let at = wrapping-add-i64 op 1 in
+  let _ = byte-put out op (bit-or-i64 (shl (if n < 15 then n else 15) 4) low) in
+  let from = if n < 15 then at else put-length out at (wrapping-sub-i64 n 15) in
+  let _ = copy-literal out ol olim from src sl slim s n in
+  wrapping-add-i64 from n
+
+-- | How many bytes before `ip` and `cand` agree, neither passing its floor. lz4_flex:
+-- backtrack_match.
+#[decreases(ip - emit)]
+back-to: Bytes -> I64 -> I64 -> I64 -> I64 -> I64
+back-to src ip cand emit lo =
+  if emit < ip && lo < cand && 0 <= emit then
+    let a = wrapping-sub-i64 ip 1 in
+    let b = wrapping-sub-i64 cand 1 in
+    if eq-i64 (byte-at src a) (byte-at src b) then back-to src a b emit lo else ip
+  else ip
+
+-- | Compress `src[emit .. stop)`, looking for matches from `ip` on and as far back as `lo`; the
+-- position in `out` after the block. `count` over 32 is the step to the next position.
+-- lz4_flex: compress_internal, whose two loops are this one.
+#[decreases(stop - ip)]
+scan: (sl + 16 <= len src, tl + 16 <= len t, ol + 16 <= len out) => (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (short: Bool) -> (lo: I64) -> (stop: I64) -> (t: Bytes) -> (tl: Nat) -> (tlim: { r: I64 | r == tl }) -> (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (ip: I64) -> (emit: I64) -> (op: I64) -> (count: I64) -> I64
+scan src sl slim short lo stop t tl tlim out ol olim ip emit op count =
+  if stop <= ip || gt-i64 ip (wrapping-sub-i64 stop 12) then
+    put-literals src sl slim emit (wrapping-sub-i64 stop emit) 0 out ol olim op
+  else
+    let h = slot src sl slim short ip in
+    let cand = table-get t tl tlim h in
+    let _ = table-set t tl tlim h ip in
+    let dist = wrapping-sub-i64 ip cand in
+    if lo <= cand && 0 < dist && dist < 65536 && eq-i64 (four src sl slim cand) (four src sl slim ip) then
+      let from = back-to src ip cand emit lo in
+      let end = match-end src sl slim (wrapping-add-i64 cand 4) (wrapping-add-i64 ip 4) (wrapping-sub-i64 stop 6) in
+      let two = wrapping-sub-i64 end 2 in
+      let _ = table-set t tl tlim (slot src sl slim short two) two in
+      let ml = wrapping-sub-i64 (wrapping-sub-i64 end from) 4 in
+      let op1 = put-literals src sl slim emit (wrapping-sub-i64 from emit) ml out ol olim op in
+      let _ = byte-put out op1 dist in
+      let _ = byte-put out (wrapping-add-i64 op1 1) (shr dist 8) in
+      let op2 = wrapping-add-i64 op1 2 in
+      let op3 = if ml < 15 then op2 else put-length out op2 (wrapping-sub-i64 ml 15) in
+      if end <= ip then op3 else scan src sl slim short lo stop t tl tlim out ol olim end end op3 32
+    else
+      let next = wrapping-add-i64 ip (shr count 5) in
+      if next <= ip then op
+      else scan src sl slim short lo stop t tl tlim out ol olim next emit op (wrapping-add-i64 count 1)
+
+-- | A block's table: 4096 positions of 32 bits, and room for a 16-byte access at the last.
+new-table: Unit -> Bytes
+new-table _ = new 16400
+
+-- | Compress `src[at .. stop)` as one block into `out` at `op`, with matches as far back as
+-- `lo`; the position after it, or -1 when a buffer is under 16 bytes. The first position of
+-- all goes in the table unread.
+block: Bool -> Bytes -> I64 -> I64 -> I64 -> Bytes -> Bytes -> I64 -> I64
+block short src lo at stop t out op =
+  if 16 <= len src && 16 <= len t && 16 <= len out then
+    let sl = len src - 16 in
+    let tl = len t - 16 in
+    let ol = len out - 16 in
+    let slim = to-i64 sl in
+    let tlim = to-i64 tl in
+    let olim = to-i64 ol in
+    if lt-i64 (wrapping-sub-i64 stop at) 13 then
+      put-literals src sl slim at (wrapping-sub-i64 stop at) 0 out ol olim op
+    else if eq-i64 at 0 then
+      let _ = table-set t tl tlim (slot src sl slim short 0) 0 in
+      scan src sl slim short lo stop t tl tlim out ol olim 1 0 op 32
+    else scan src sl slim short lo stop t tl tlim out ol olim at at op 32
+  else -1
+
+-- | `out[0 .. n)`.
+cut: Bytes -> I64 -> Bytes
+cut out n =
+  let b = new (to-nat n) in
+  let _ = copy-run b 0 out 0 n in
+  b
+
+-- | `src` as one raw block, which `lz4/block` reads given the size of `src`. lz4_flex: compress.
+lz4-block-compress: Bytes -> Bytes
+lz4-block-compress src =
+  let n = len-i64 src in
+  let out = new (to-nat (wrapping-add-i64 (bound n) 16)) in
+  cut out (block (lt-i64 n 65535) (roomy src) 0 0 n (new-table ()) out 0)
+
+-- | The most a frame's blocks hold: `Lz4BlockAuto` takes the least that holds the input, of 64
+-- KiB and 256 KiB, else 4 MiB. lz4_flex: BlockSize.
+data Lz4BlockSize
+  | Lz4BlockAuto: Lz4BlockSize
+  | Lz4Block64KB: Lz4BlockSize
+  | Lz4Block256KB: Lz4BlockSize
+  | Lz4Block1MB: Lz4BlockSize
+  | Lz4Block4MB: Lz4BlockSize
+
+-- | What a frame carries. `linked` blocks match into the ones before them, which compresses
+-- small blocks better; independent ones can be read apart. The content size lets a reader
+-- allocate exactly. lz4_flex: FrameInfo.
+data Lz4FrameOptions = {
+  block-size: Lz4BlockSize,
+  linked: Bool,
+  block-checksums: Bool,
+  content-checksum: Bool,
+  content-size: Bool,
+}
+
+-- | lz4_flex's defaults: independent blocks of the automatic size, and nothing optional.
+lz4-frame-options: Lz4FrameOptions
+lz4-frame-options = Lz4FrameOptions {
+  block-size = Lz4BlockAuto,
+  linked = False,
+  block-checksums = False,
+  content-checksum = False,
+  content-size = False,
+}
+
+-- | A block size's number in the header: 64 KiB times 4 to the number less 4.
+size-id: Lz4BlockSize -> I64 -> I64
+size-id s n = case s of
+  Lz4BlockAuto -> if gt-i64 n 262144 then 7 else if gt-i64 n 65536 then 5 else 4
+  Lz4Block64KB -> 4
+  Lz4Block256KB -> 5
+  Lz4Block1MB -> 6
+  Lz4Block4MB -> 7
+
+range-sum: Bytes -> I64 -> I64 -> I64
+range-sum b at n = u32-to-i64 (if eq-i64 at 0 && eq-i64 n (len-i64 b) then xxh32 b else
+  let part = new (to-nat n) in
+  let _ = copy-run part 0 b at n in
+  xxh32 part)
+
+-- | The frame's header at 0; the position after it. lz4_flex: FrameInfo::write.
+put-header: Bytes -> Lz4FrameOptions -> I64 -> I64 -> I64
+put-header out o id n =
+  let flag = \on v -> if on then v else 0 in
+  let flg = bit-or-i64 (bit-or-i64 64 (flag (not o.linked) 32)) (bit-or-i64 (flag o.block-checksums 16)
+              (bit-or-i64 (flag o.content-size 8) (flag o.content-checksum 4))) in
+  let _ = put-le32 out 0 407708164 in
+  let _ = byte-put out 4 flg in
+  let _ = byte-put out 5 (shl id 4) in
+  let last = if o.content-size then 14 else 6 in
+  let _ = (if o.content-size then
+      let _ = put-le32 out 6 n in
+      put-le32 out 10 (shr n 32)
+    else ()) in
+  let _ = byte-put out last (shr (range-sum out 4 (wrapping-sub-i64 last 4)) 8) in
+  wrapping-add-i64 last 1
+
+-- | The frame's blocks from `at`, written at `op`; the position after the last. A block that
+-- does not shrink is stored. lz4_flex: FrameEncoder::write_block.
+#[decreases(n - at)]
+put-blocks: Bytes -> I64 -> Bool -> Bool -> I64 -> Bytes -> Bytes -> I64 -> I64 -> I64
+put-blocks src n linked sums most t out at op =
+  if at < n then
+    let full = wrapping-add-i64 at most in
+    let stop = if gt-i64 full n then n else full in
+    let size = wrapping-sub-i64 stop at in
+    let from = wrapping-add-i64 op 4 in
+    let end = block False src (if linked then 0 else at) at stop t out from in
+    let got = wrapping-sub-i64 end from in
+    let small = lt-i64 got size && gt-i64 got 0 in
+    let held = if small then got else size in
+    let _ = put-le32 out op (if small then got else bit-or-i64 size 2147483648) in
+    let _ = (if small then () else copy-run out from src at size) in
+    let past = wrapping-add-i64 from held in
+    let _ = (if sums then put-le32 out past (range-sum out from held) else ()) in
+    if stop <= at then op
+    else put-blocks src n linked sums most t out stop (if sums then wrapping-add-i64 past 4 else past)
+  else op
+
+-- | `src` as one frame, with lz4_flex's defaults.
+lz4-frame-compress: Bytes -> Bytes
+lz4-frame-compress src = lz4-frame-compress-with lz4-frame-options src
+
+-- | `src` as one frame. lz4_flex: FrameEncoder, given the whole input at once.
+lz4-frame-compress-with: Lz4FrameOptions -> Bytes -> Bytes
+lz4-frame-compress-with o src =
+  let n = len-i64 src in
+  let id = size-id o.block-size n in
+  let most = shl 1 (wrapping-add-i64 8 (shl id 1)) in
+  -- The header, the end mark and the content checksum, and for each block its size, its
+  -- checksum and the 16 bytes over that a block may come to.
+  let blocks = wrapping-add-i64 (shr n (wrapping-add-i64 8 (shl id 1))) 1 in
+  let out = new (to-nat (wrapping-add-i64 (bound n) (wrapping-add-i64 48 (wrapping-mul-i64 blocks 24)))) in
+  let op = put-blocks (roomy src) n o.linked o.block-checksums most (new-table ()) out 0 (put-header out o id n) in
+  let _ = put-le32 out op 0 in
+  let end = wrapping-add-i64 op 4 in
+  if o.content-checksum then
+    let _ = put-le32 out end (range-sum src 0 n) in
+    cut out (wrapping-add-i64 end 4)
+  else cut out end

@@ -1,0 +1,26 @@
+-- | False bounds: common/match.cinch's `copy-wide`, which most literals and matches go through,
+-- without its test on the write's end.
+import data/bytes (get-u8-at, len, len-i64, load-u128-at, new, set-u8-at, store-u128-at)
+
+#[decreases(n)]
+copy-bytes: Bytes -> I64 -> Bytes -> I64 -> I64 -> Unit
+copy-bytes out d src s n =
+  if 0 < n && 0 <= s && s < len-i64 src && 0 <= d && d < len-i64 out then
+    let v = get-u8-at src s in
+    let _ = set-u8-at out d v in
+    copy-bytes out (wrapping-add-i64 d 1) src (wrapping-add-i64 s 1) (wrapping-sub-i64 n 1)
+  else ()
+
+#[decreases(n)]
+wide-copy: (sl + 16 <= len src, ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (d: I64) -> (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (s: I64) -> (n: I64) -> Unit
+wide-copy out ol olim d src sl slim s n =
+  if 0 < n then
+    if 0 <= s && s <= slim && 0 <= d then
+      let w = load-u128-at src s in
+      let _ = store-u128-at out d w in
+      wide-copy out ol olim (wrapping-add-i64 d 16) src sl slim (wrapping-add-i64 s 16) (wrapping-sub-i64 n 16)
+    else copy-bytes out d src s n
+  else ()
+
+main: [IO] Int
+main = let _ = wide-copy (new 16) 0 0 0 (new 16) 0 0 0 16 in 0

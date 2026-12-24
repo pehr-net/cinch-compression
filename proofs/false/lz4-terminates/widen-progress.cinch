@@ -1,0 +1,29 @@
+-- | False terminates: common/match.cinch's `widen` without its test that the distance is at
+-- least 1, so a distance of 0 copies for ever.
+import common/match (copy-run)
+import data/bytes (get-u8-at, len, len-i64, load-le64-at, new, set-u8-at, store-le64-at)
+
+#[decreases(n)]
+copy-bytes: Bytes -> I64 -> Bytes -> I64 -> I64 -> Unit
+copy-bytes out d src s n =
+  if 0 < n && 0 <= s && s < len-i64 src && 0 <= d && d < len-i64 out then
+    let v = get-u8-at src s in
+    let _ = set-u8-at out d v in
+    copy-bytes out (wrapping-add-i64 d 1) src (wrapping-add-i64 s 1) (wrapping-sub-i64 n 1)
+  else ()
+
+#[decreases(n)]
+widen-progress: (ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (d: I64) -> (s: I64) -> (n: I64) -> Unit
+widen-progress out ol olim d s n =
+  let gap = wrapping-sub-i64 d s in
+  if 8 <= gap then copy-run out d out s n
+  else if 0 < n then
+    if 0 <= s && s <= olim && 0 <= d && d <= olim then
+      let w = load-le64-at out s in
+      let _ = store-le64-at out d w in
+      widen-progress out ol olim (wrapping-add-i64 d gap) s (wrapping-sub-i64 n gap)
+    else copy-bytes out d out s n
+  else ()
+
+main: [IO] Int
+main = let _ = widen-progress (new 24) 8 8 1 0 0 in 0

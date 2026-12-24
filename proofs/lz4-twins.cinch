@@ -1,0 +1,209 @@
+-- | The true twin of each program in proofs/false/lz4-*: the same code with its one fault put
+-- right, under the program's name. proofs/lz4-check imports this module, so each twin is
+-- accepted where its false program is refused, which shows the refusal is for that fault.
+
+import common/bytes (byte-at, byte-put, le16, le32, shl, shr)
+import common/match (copy-run)
+import data/bytes (
+  copy-range, get-u8-at, len, len-i64, load-le32-at, load-le64-at, load-u128-at, new, set-u8-at,
+  store-le32-at, store-le64-at, store-u128-at)
+import data/machine (bit-and-i64, bit-or-i64, bit-xor-u64, eq-u64, eq-u8, trailing-zeros-u64)
+import data/nat (from-i64, to-i64)
+import data/option (None, Option, Some)
+
+export twins-end
+
+-- | The loops' twins on the inputs their false programs never leave: True, once they end.
+twins-end: Unit -> Bool
+twins-end _ =
+  let b = new 24 in
+  let _ = copy-progress b 0 (new 4) 0 4 in
+  let _ = widen-progress b 8 8 0 0 8 in
+  let _ = byte-put b 3 128 in
+  eq-i64 (sequence-progress (new 3) 0 3) (-1) && eq-i64 (block-progress b 0) (-1)
+    && eq-i64 (frame-progress (new 8) 0) (-1) && eq-i64 (scan-progress 0 4 0) 0
+    && eq-i64 (length-write (new 4) 0 510) 3
+
+#[decreases(n)]
+copy-bytes: Bytes -> I64 -> Bytes -> I64 -> I64 -> Unit
+copy-bytes out d src s n =
+  if 0 < n && 0 <= s && s < len-i64 src && 0 <= d && d < len-i64 out then
+    let v = get-u8-at src s in
+    let _ = set-u8-at out d v in
+    copy-bytes out (wrapping-add-i64 d 1) src (wrapping-add-i64 s 1) (wrapping-sub-i64 n 1)
+  else ()
+
+#[decreases(stop - b)]
+match-bytes: Bytes -> I64 -> I64 -> I64 -> I64
+match-bytes src a b stop =
+  if b < stop && 0 <= a && a < len-i64 src && 0 <= b && b < len-i64 src then
+    if eq-u8 (get-u8-at src a) (get-u8-at src b) then match-bytes src (wrapping-add-i64 a 1) (wrapping-add-i64 b 1) stop
+    else b
+  else b
+
+#[decreases(stop - ip)]
+length-read: Bytes -> I64 -> I64 -> I64
+length-read src ip stop =
+  if 0 <= ip && ip < stop && stop <= len-i64 src then
+    let past = wrapping-add-i64 ip 1 in
+    if eq-i64 (u8-to-i64 (get-u8-at src ip)) 255 then length-read src past stop else past
+  else -1
+
+word-read: Bytes -> I64 -> I64
+word-read b i =
+  let n = len-i64 b in
+  if 0 <= i && 4 <= n && from-i64 i <= from-i64 n - 4 then u32-to-i64 (load-le32-at b i)
+  else bit-or-i64 (le16 b i) (shl (le16 b (wrapping-add-i64 i 2)) 16)
+
+offset-read: (sl + 16 <= len src) => (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (i: I64) -> I64
+offset-read src sl slim i =
+  if 0 <= i && i <= slim then bit-and-i64 (u32-to-i64 (load-le32-at src i)) 65535 else le16 src i
+
+#[decreases(n)]
+match-copy: (ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (d: I64) -> (s: I64) -> (n: I64) -> Unit
+match-copy out ol olim d s n =
+  if 0 < n then
+    if 0 <= s && s <= olim && 0 <= d && d <= olim then
+      let w = load-le64-at out s in
+      let _ = store-le64-at out d w in
+      match-copy out ol olim (wrapping-add-i64 d 8) (wrapping-add-i64 s 8) (wrapping-sub-i64 n 8)
+    else copy-bytes out d out s n
+  else ()
+
+#[decreases(n)]
+wide-copy: (sl + 16 <= len src, ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (d: I64) -> (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (s: I64) -> (n: I64) -> Unit
+wide-copy out ol olim d src sl slim s n =
+  if 0 < n then
+    if 0 <= s && s <= slim && 0 <= d && d <= olim then
+      let w = load-u128-at src s in
+      let _ = store-u128-at out d w in
+      wide-copy out ol olim (wrapping-add-i64 d 16) src sl slim (wrapping-add-i64 s 16) (wrapping-sub-i64 n 16)
+    else copy-bytes out d src s n
+  else ()
+
+table-write: (tl + 16 <= len t) => (t: Bytes) -> (tl: Nat) -> (tlim: { r: I64 | r == tl }) -> (h: I64) -> (v: I64) -> Unit
+table-write t tl tlim h v = if 0 <= h && h <= tlim then store-le32-at t h (wrapping-i64-to-u32 v) else ()
+
+#[decreases(stop - b)]
+search-read: (sl + 16 <= len src) => (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (a: I64) -> (b: I64) -> (stop: I64) -> I64
+search-read src sl slim a b stop =
+  if b < stop && 0 <= a && a <= slim && 0 <= b && b <= slim then
+    let x = load-le64-at src a in
+    let y = load-le64-at src b in
+    let diff = bit-xor-u64 x y in
+    if eq-u64 diff 0 then
+      let next = wrapping-add-i64 b 8 in
+      if stop <= next then stop
+      else if next <= b then b
+      else search-read src sl slim (wrapping-add-i64 a 8) next stop
+    else
+      let end = wrapping-add-i64 b (wrapping-shr-i64 (u32-to-i64 (trailing-zeros-u64 diff)) 3) in
+      if stop < end then stop else end
+  else match-bytes src a b stop
+
+output-size: I64 -> Nat
+output-size x = if 0 <= x then from-i64 x else 0
+
+copy-length: Bytes -> I64 -> Bytes -> I64 -> I64 -> Unit
+copy-length dst di src si n =
+  if 0 <= di && 0 <= si && 0 <= n then
+    let din = from-i64 di in
+    let sin = from-i64 si in
+    let cn = from-i64 n in
+    if din + cn <= len dst && sin + cn <= len src then copy-range dst src din sin cn else ()
+  else ()
+
+short-buffer: Bytes -> I64
+short-buffer src = if 16 <= len src then to-i64 (len src - 16) else -1
+
+#[decreases(stop - ip)]
+length-progress: Bytes -> I64 -> I64 -> I64
+length-progress src ip stop =
+  if 0 <= ip && ip < stop && stop <= len-i64 src then
+    let past = wrapping-add-i64 ip 1 in
+    if eq-i64 (u8-to-i64 (get-u8-at src ip)) 255 then length-progress src past stop else past
+  else -1
+
+#[decreases(stop - ip)]
+sequence-progress: Bytes -> I64 -> I64 -> I64
+sequence-progress src ip stop =
+  if 0 <= ip && ip < stop && stop <= len-i64 src then
+    let next = wrapping-add-i64 ip (shr (byte-at src ip) 4) in
+    if next <= ip then -1 else sequence-progress src next stop
+  else ip
+
+#[decreases(len-i64 src - ip)]
+block-progress: Bytes -> I64 -> I64
+block-progress src ip =
+  if 0 <= ip && ip < len-i64 src then
+    let h = le32 src ip in
+    let next = wrapping-add-i64 ip (bit-and-i64 h 2147483647) in
+    if eq-i64 h 0 then ip
+    else if next <= ip then -1 else block-progress src next
+  else -1
+
+#[decreases(len-i64 src - at)]
+frame-progress: Bytes -> I64 -> I64
+frame-progress src at =
+  if 0 <= at && at < len-i64 src then
+    let next = wrapping-add-i64 at (le32 src (wrapping-add-i64 at 4)) in
+    if next <= at then -1 else frame-progress src next
+  else at
+
+#[decreases(n)]
+copy-progress: Bytes -> I64 -> Bytes -> I64 -> I64 -> Unit
+copy-progress out d src s n =
+  if 0 < n && 0 <= s && s < len-i64 src && 0 <= d && d < len-i64 out then
+    let v = get-u8-at src s in
+    let _ = set-u8-at out d v in
+    copy-progress out d src s (wrapping-sub-i64 n 1)
+  else ()
+
+#[decreases(n)]
+widen-progress: (ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (d: I64) -> (s: I64) -> (n: I64) -> Unit
+widen-progress out ol olim d s n =
+  let gap = wrapping-sub-i64 d s in
+  if 8 <= gap then copy-run out d out s n
+  else if 0 < n && 1 <= gap then
+    if 0 <= s && s <= olim && 0 <= d && d <= olim then
+      let w = load-le64-at out s in
+      let _ = store-le64-at out d w in
+      widen-progress out ol olim (wrapping-add-i64 d gap) s (wrapping-sub-i64 n gap)
+    else copy-bytes out d out s n
+  else ()
+
+#[decreases(stop - ip)]
+scan-progress: I64 -> I64 -> I64 -> I64
+scan-progress ip stop count =
+  if stop <= ip then ip
+  else
+    let next = wrapping-add-i64 ip (shr count 5) in
+    if next <= ip then ip else scan-progress next stop count
+
+#[decreases(n)]
+length-write: Bytes -> I64 -> I64 -> I64
+length-write out op n =
+  if n < 255 then
+    let _ = byte-put out op n in
+    wrapping-add-i64 op 1
+  else
+    let _ = byte-put out op 255 in
+    length-write out (wrapping-add-i64 op 1) (wrapping-sub-i64 n 255)
+
+whole-buffer: (most: I64) -> (out: Bytes) -> (n: I64) -> Option { b: Bytes | len-i64 b <= most }
+whole-buffer most out n =
+  if len-i64 out <= n && len-i64 out <= most then Some out
+  else if 0 <= n && n <= most then
+    let b = new (from-i64 n) in
+    let _ = copy-run b 0 out 0 n in
+    Some b
+  else None
+
+cut-length: (most: I64) -> (out: Bytes) -> (n: I64) -> Option { b: Bytes | len-i64 b <= most }
+cut-length most out n =
+  if len-i64 out <= n && len-i64 out <= most then Some out
+  else if 0 <= n && n <= most then
+    let b = new (from-i64 n) in
+    let _ = copy-run b 0 out 0 n in
+    Some b
+  else None

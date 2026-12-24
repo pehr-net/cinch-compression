@@ -115,12 +115,14 @@ message. The judge is built without libzstd's fast literal loop, which accepts a
 with bits left over; its portable loop refuses one, as RFC 8878 requires and as we do.
 
 The `lz4-conformance` step judges lz4/cli by liblz4 and lz4_flex, both built at their pins, in
-nine sections (lz4/conformance.py says each in full): vectors and golden files; blocks and frames
+eleven sections (lz4/conformance.py says each in full): vectors and golden files; blocks and frames
 at fast and HC levels; prefixes; changed bytes; joined and skippable frames; dictionaries; the
 output cap and content sizes that lie; whole Silesia files. A frame's refusal must carry
 liblz4's error name, and a raw block's lz4_flex's message. Where the two differ on a block, we
 read as lz4_flex does: one that breaks only the format's end conditions is read, and a match at
-distance 0, which liblz4 reads as zeros, is refused.
+distance 0, which liblz4 reads as zeros, is refused. What lz4/compress writes for a block, or for a
+frame with the default options, must be lz4_flex's own bytes; a frame with any other options must
+carry them in its header and be read back by liblz4 and by us.
 
 Known limit: when inflate grows its output buffer part way through a call, the buffer it
 replaces is not freed: on Silesia xml, twenty calls with three growths each peak at 237 MB,
