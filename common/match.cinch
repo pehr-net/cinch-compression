@@ -13,8 +13,9 @@
 -- No caller's mistake is a fault here: a distance under 1 or before the buffer copies nothing,
 -- and a copy that would pass the end of a buffer stops there.
 
-import data/bytes
-import data/core
+import data/bytes (
+  copy-range, get-u8-at, len, len-i64, load-le64-at, load-u128-at, new, set-u8-at,
+  store-le64-at, store-u128-at)
 import data/machine (wrapping-add-i64, wrapping-sub-i64)
 import data/nat (from-i64, to-i64)
 

@@ -20,9 +20,9 @@ import data/string (concat, from-i64, to-bytes)
 import deflate/check (crc32-tables, crc32-update)
 import effect/fs (read, write)
 import effect/process (args)
-import snappy/block
+import snappy/block (SnappyError (..), decompress, decompress-limit)
 import snappy/compress (compress)
-import snappy/frame
+import snappy/frame (frame-compress, frame-decompress, frame-decompress-limit)
 
 -- | A line on standard output.
 line: String -> [IO] Unit

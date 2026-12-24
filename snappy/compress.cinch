@@ -8,9 +8,9 @@
 -- copy may reach back 65,535 bytes whatever block it starts in: a match is not lost at a cut.
 -- The bytes differ from the reference's; what they decompress to does not.
 
-import common/match
-import data/bytes
-import data/core
+import common/match (copy-literal, roomy)
+import data/bytes (
+  copy-range, get-u8-at, len, len-i64, load-le32-at, load-le64-at, new, set-u8-at, store-le32-at)
 import data/machine (
   bit-and-i64, bit-or-i64, bit-xor-u64, eq-u64, eq-u8, trailing-zeros-u64, u32-to-i64,
   wrapping-add-i64, wrapping-i64-to-u32, wrapping-i64-to-u8, wrapping-mul-i64, wrapping-shl-i64,

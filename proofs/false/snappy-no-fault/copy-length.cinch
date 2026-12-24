@@ -1,8 +1,7 @@
 -- | False no-fault: common/match.cinch's `copy-run` without its `0 <= n` test, so a negative
 -- length reaches `nat/from-i64`.
-import data/bytes
-import data/core
-import data/nat
+import data/bytes (copy-range, len, new)
+import data/nat (from-i64)
 
 copy-run: Bytes -> I64 -> Bytes -> I64 -> I64 -> Unit
 copy-run dst di src si n =

@@ -10,9 +10,8 @@
 -- One 8-byte load holds an element's tag and the bytes of its length or offset. The loop's
 -- state is four integers beside the two buffers, and its verdict is one: it allocates nothing.
 
-import common/match
-import data/bytes
-import data/core
+import common/match (copy-literal, copy-match, roomy)
+import data/bytes (copy-range, get-u8-at, len, len-i64, load-le64-at, new)
 import data/machine (
   bit-and-i64, bit-or-i64, u8-to-i64, wrapping-add-i64, wrapping-i64-to-u32, wrapping-mul-i64,
   wrapping-shl-i64, wrapping-shr-i64, wrapping-sub-i64, wrapping-u64-to-i64)

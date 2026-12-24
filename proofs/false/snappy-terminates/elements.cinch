@@ -1,7 +1,6 @@
 -- | False terminates: snappy/block.cinch's loop without the test that the next element is past
 -- this one, so a length that wraps could step back.
-import data/bytes
-import data/core
+import data/bytes (from-list, get-u8-at, len-i64)
 
 #[decreases(sn - ip)]
 elements: Bytes -> I64 -> I64 -> I64 -> I64

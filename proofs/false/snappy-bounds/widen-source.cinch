@@ -1,7 +1,6 @@
 -- | False bounds: common/match.cinch's `widen` without the test that its source is not before the
 -- buffer, so a distance past the output's start reads there.
-import data/bytes
-import data/core
+import data/bytes (len, load-le64-at, new, store-le64-at)
 import data/nat (to-i64)
 
 #[decreases(n)]

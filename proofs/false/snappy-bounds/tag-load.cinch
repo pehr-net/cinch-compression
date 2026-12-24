@@ -1,7 +1,6 @@
 -- | False bounds: snappy/block.cinch's load of an element's tag without the test against the
 -- last position a word fits at, so the last elements read past the input.
-import data/bytes
-import data/core
+import data/bytes (len-i64, load-le64-at, new)
 
 tag-at: (src: Bytes) -> (ip: I64) -> I64
 tag-at src ip = if 0 <= ip && ip < len-i64 src then wrapping-u64-to-i64 (load-le64-at src ip) else 0

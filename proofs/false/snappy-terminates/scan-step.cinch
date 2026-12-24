@@ -1,7 +1,5 @@
 -- | False terminates: snappy/compress.cinch's scan without the test that its step moves on, so
 -- a step of 0 stays where it is.
-import data/bytes
-import data/core
 
 #[decreases(stop - ip)]
 scan: I64 -> I64 -> I64 -> I64

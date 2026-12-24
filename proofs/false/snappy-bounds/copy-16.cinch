@@ -1,7 +1,6 @@
 -- | False bounds: common/match.cinch's `copy-16` with its last 16-byte position one too far
 -- (`ol + 15 <= len out`), so the last store may end a byte past the buffer.
-import data/bytes
-import data/core
+import data/bytes (len, load-u128-at, new, store-u128-at)
 import data/nat (to-i64)
 
 #[decreases(n)]
