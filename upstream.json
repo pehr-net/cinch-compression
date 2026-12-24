@@ -63,6 +63,44 @@
     ]
    }
   },
+  "zstd": {
+   "repo": "https://github.com/facebook/zstd.git",
+   "tag": "v1.6.0",
+   "commit": "916e8e70b33317d469a41ee837e47317807815c8",
+   "licence": "BSD-3-Clause OR GPL-2.0-only",
+   "licence_file": "LICENSE",
+   "roles": [
+    "ported-from",
+    "conformance-suite",
+    "reference"
+   ],
+   "stable": "^v(\\d+)\\.(\\d+)\\.(\\d+)$",
+   "note": "The reference implementation of RFC 8878, and the one zstd/ follows; we take it under its BSD licence. Its one-shot decoder (ZSTD_decompress) is the shape ours has, and its error names, and which input it calls which fault, are the ones zstd/decompress gives. The conformance step builds the library and its frame generator at this pin and judges by them.",
+   "modules": {
+    "zstd/decompress.cinch": [
+     "lib/decompress/zstd_decompress.c",
+     "lib/decompress/zstd_decompress_block.c",
+     "lib/decompress/zstd_decompress_internal.h",
+     "lib/common/zstd_internal.h"
+    ],
+    "zstd/entropy.cinch": [
+     "lib/common/entropy_common.c",
+     "lib/common/fse_decompress.c",
+     "lib/common/bitstream.h",
+     "lib/decompress/huf_decompress.c",
+     "lib/decompress/zstd_decompress_block.c"
+    ]
+   },
+   "reads": {
+    "lib/": "steps/zstd-conformance.sh, built as the judge",
+    "tests/decodecorpus.c": "steps/zstd-conformance.sh, built to generate frames",
+    "tests/golden-decompression/": "zstd/conformance.py",
+    "tests/golden-decompression-errors/": "zstd/conformance.py",
+    "tests/golden-compression/": "zstd/conformance.py",
+    "tests/golden-dictionaries/": "zstd/conformance.py",
+    "tests/dict-files/": "zstd/conformance.py"
+   }
+  },
   "silesia": {
    "url": "https://sun.aei.polsl.pl/~sdeor/corpus/silesia.zip",
    "sha256": "0626e25f45c0ffb5dc801f13b7c82a3b75743ba07e3a71835a41e3d9f63c77af",

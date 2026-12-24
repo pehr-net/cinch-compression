@@ -5,6 +5,7 @@
   "upstream.json",
   "steps",
   "deflate",
+  "zstd",
   "proofs",
   "triage",
   "routes/crates/Cargo.toml",
@@ -41,6 +42,18 @@
     {
      "from": "result.json",
      "to": "conformance/deflate/result.json",
+     "as": "file"
+    }
+   ]
+  },
+  "zstd-conformance": {
+   "help": "writes conformance/zstd/result.json: zstd/cli judged by libzstd at its pin, built here (zstd/conformance.py)",
+   "sandbox": "build",
+   "script": "steps/zstd-conformance.sh",
+   "bring_back": [
+    {
+     "from": "result.json",
+     "to": "conformance/zstd/result.json",
      "as": "file"
     }
    ]

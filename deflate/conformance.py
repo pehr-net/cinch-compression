@@ -37,15 +37,14 @@ writes `{suite, passed, total, date}` to PATH for the registry's tally (cinch-po
 registry"), with the sections beside; exits 1 when any case fails.
 """
 
-import datetime as dt
-import json
 import random
 import re
-import shutil
-import subprocess
 import sys
 import zlib
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'steps'))
+from cases import Run, ok
 
 CAP = 65536
 
@@ -100,82 +99,10 @@ def expected(data, mode, zdict=None):
     return v
 
 
-def ok(raw):
-    return ('ok', len(raw), zlib.crc32(raw))
-
-
-def parse(line):
-    if line.startswith('ok '):
-        _, n, c = line.split()
-        return ('ok', int(n), int(c))
-    if line.startswith('refused '):
-        return ('refused', line[len('refused '):])
-    return (line,)
-
-
 def agrees(got, want):
     if want == ('refused', None):
         return got[0] in ('refused', 'truncated')
     return got == want
-
-
-BATCH_FILES = 500
-BATCH_BYTES = 32 << 20
-
-
-def batches(items):
-    """`items` (index, path) split into calls of the CLI of at most BATCH_FILES files and about
-    BATCH_BYTES of compressed input, so the memory one process holds stays bounded."""
-    batch, size = [], 0
-    for item in items:
-        n = item[1].stat().st_size
-        if batch and (len(batch) >= BATCH_FILES or size + n > BATCH_BYTES):
-            yield batch
-            batch, size = [], 0
-        batch.append(item)
-        size += n
-    if batch:
-        yield batch
-
-
-class Run:
-    """The cases of one run, written under WORK and read by CLI a mode at a time."""
-
-    def __init__(self, cli, work):
-        self.cli, self.work = cli, Path(work)
-        self.cases = []  # (section, name, mode, path, expected)
-        self.dicts = {}
-
-    def add(self, section, name, mode, data, want):
-        path = self.work / section / f'{len(self.cases):06d}.bin'
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
-        self.cases.append((section, name, mode, path, want))
-
-    def judge(self):
-        """Run CLI over every case; per section, the count and the failures."""
-        got = {}
-        groups = {}
-        for i, (_s, _n, mode, path, _w) in enumerate(self.cases):
-            groups.setdefault(mode, []).append((i, path))
-        for mode, items in groups.items():
-            args = [self.cli, mode.split(':')[0]]
-            if mode.startswith('zlib-dict:'):
-                args.append(str(self.dicts[mode]))
-            for batch in batches(items):
-                r = subprocess.run([*args, *(str(p) for _, p in batch)], capture_output=True, text=True, check=False)  # noqa: S603 -- our own program
-                lines = r.stdout.splitlines()
-                if r.returncode != 0 or len(lines) != len(batch):
-                    sys.exit(f'{mode}: cli exited {r.returncode} with {len(lines)} lines for {len(batch)} files\n{r.stderr[-2000:]}')
-                for (i, _), line in zip(batch, lines, strict=True):
-                    got[i] = parse(line)
-        sections = {}
-        for i, (s, name, mode, path, want) in enumerate(self.cases):
-            count, fails = sections.setdefault(s, [0, []])
-            sections[s][0] = count + 1
-            if not agrees(got[i], want):
-                fails.append(f'{name} [{mode}] {path.name}: expected {want}, got {got[i]}')
-        return sections
 
 
 def blocks(run, corpus):
@@ -287,13 +214,7 @@ def large(run, corpus):
 def main():
     cli, cover, corpus, work = sys.argv[1:5]
     result = sys.argv[sys.argv.index('--result') + 1] if '--result' in sys.argv else None
-    work = Path(work)
-    if work.exists():
-        shutil.rmtree(work)
-    work.mkdir(parents=True)
-    (work / 'CACHEDIR.TAG').write_text('Signature: 8a477f597d28d172789f06886806bc55\n# deflate/conformance.py: streams for one run, replaced by the next.\n')
-    (work / '.gitignore').write_text('*\n')
-    run = Run(cli, work)
+    run = Run(cli, work, agrees)
 
     tries, infs = infcover(cover)
     for data, name, err in tries:
@@ -316,23 +237,7 @@ def main():
     dictionary(run, corpus)
     large(run, corpus)
 
-    sections = run.judge()
-    failed = 0
-    summary = {}
-    for s in sorted(sections):
-        count, fails = sections[s]
-        failed += len(fails)
-        summary[s] = {'cases': count, 'failed': len(fails)}
-        print(f'{s}: {count} cases, {len(fails)} failed', flush=True)
-        for f in fails[:20]:
-            print(f'  {f}')
-    print('summary ' + json.dumps(summary))
-    if result:
-        total = sum(v['cases'] for v in summary.values())
-        Path(result).write_text(json.dumps({'suite': 'deflate', 'passed': total - failed, 'total': total,
-                                            'date': dt.datetime.now(dt.UTC).strftime('%Y-%m-%d'),
-                                            'sections': summary}, indent=1) + '\n')
-    sys.exit(1 if failed else 0)
+    run.finish('deflate', result)
 
 
 if __name__ == '__main__':

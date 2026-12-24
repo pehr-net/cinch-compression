@@ -1,0 +1,483 @@
+-- Upstream (upstream.json): facebook/zstd v1.6.0 at 916e8e70b, lib/common/entropy_common.c, lib/common/fse_decompress.c, lib/common/bitstream.h, lib/decompress/huf_decompress.c, lib/decompress/zstd_decompress_block.c (ZSTD_buildFSETable).
+-- | Zstandard's two entropy codes (RFC 8878 section 4): Finite State Entropy tables, read from
+-- their normalized counts, and Huffman tables, read from their weights; and the backward bit
+-- streams both are decoded from. Each function names the libzstd function it follows.
+--
+-- A backward stream is read by position, never by a held buffer: a position is an absolute bit
+-- index in the input, the next bits to read being the ones just below it, and `top-word` loads
+-- the 57 or more bits below a position into the top of a word. Bits below the stream's own
+-- start are other bytes of the input; a reader that takes any ends below its start, which its
+-- end check refuses.
+
+import data/bytes (get-u8-at, len-i64, load-le32-at, load-le64-at, new, set-u8-at, store-le32-at, store-le64-at)
+import data/machine (bit-and-i64, bit-or-i64)
+import data/nat (from-i64)
+
+export shl, shr, to-nat, byte-at, byte-put, le16, le24, le32, w-get, w-set, highbit
+export top-word, top-bits, skip-bits, stream-start
+export Counts (..), read-counts, build-fse, fse-log-bits
+export Huff (..), read-huffman, huf-stream, huf-four-streams
+
+-- | Shifts of an I64 by an I64 count (0 to 63); the machine's take a U32 count.
+shl: I64 -> I64 -> I64
+shl x n = wrapping-shl-i64 x (wrapping-i64-to-u32 n)
+
+shr: I64 -> I64 -> I64
+shr x n = wrapping-shr-i64 x (wrapping-i64-to-u32 n)
+
+-- | `x` as a Nat, 0 when negative: a size computed in I64.
+to-nat: I64 -> Nat
+to-nat x = if 0 <= x then from-i64 x else 0
+
+-- | Byte `i` of `b` as an I64, 0 past its end.
+byte-at: Bytes -> I64 -> I64
+byte-at b i = if 0 <= i && i < len-i64 b then u8-to-i64 (get-u8-at b i) else 0
+
+byte-put: Bytes -> I64 -> I64 -> Unit
+byte-put b i v = if 0 <= i && i < len-i64 b then set-u8-at b i (wrapping-i64-to-u8 v) else ()
+
+-- | Two, three and four bytes from `i`, least significant first; bytes past the end read 0.
+le16: Bytes -> I64 -> I64
+le16 b i = bit-or-i64 (byte-at b i) (shl (byte-at b (wrapping-add-i64 i 1)) 8)
+
+le24: Bytes -> I64 -> I64
+le24 b i = bit-or-i64 (le16 b i) (shl (byte-at b (wrapping-add-i64 i 2)) 16)
+
+le32: Bytes -> I64 -> I64
+le32 b i = bit-or-i64 (le16 b i) (shl (le16 b (wrapping-add-i64 i 2)) 16)
+
+-- | Word `i` of an array of I64 words, 0 past its end.
+w-get: Bytes -> I64 -> I64
+w-get t i =
+  let n = len-i64 t in
+  let j = shl i 3 in
+  if 0 <= j && 8 <= n && from-i64 j <= from-i64 n - 8 then wrapping-u64-to-i64 (load-le64-at t j) else 0
+
+w-set: Bytes -> I64 -> I64 -> Unit
+w-set t i v =
+  let n = len-i64 t in
+  let j = shl i 3 in
+  if 0 <= j && 8 <= n && from-i64 j <= from-i64 n - 8 then store-le64-at t j (wrapping-i64-to-u64 v) else ()
+
+-- | Entry `i` of a table of 32-bit entries, 0 past its end.
+tab-get: Bytes -> I64 -> I64
+tab-get t i =
+  let n = len-i64 t in
+  let j = shl i 2 in
+  if 0 <= j && 4 <= n && from-i64 j <= from-i64 n - 4 then u32-to-i64 (load-le32-at t j) else 0
+
+tab-set: Bytes -> I64 -> I64 -> Unit
+tab-set t i v =
+  let n = len-i64 t in
+  let j = shl i 2 in
+  if 0 <= j && 4 <= n && from-i64 j <= from-i64 n - 4 then store-le32-at t j (wrapping-i64-to-u32 v) else ()
+
+-- | The index of the highest set bit of `x`, 0 for 0 and 1; `x` is below 2^32. libzstd:
+-- ZSTD_highbit32.
+highbit: I64 -> I64
+highbit x =
+  let a = if ge-i64 x 65536 then 16 else 0 in
+  let xa = shr x a in
+  let b = if ge-i64 xa 256 then 8 else 0 in
+  let xb = shr xa b in
+  let c = if ge-i64 xb 16 then 4 else 0 in
+  let xc = shr xb c in
+  let d = if ge-i64 xc 4 then 2 else 0 in
+  let xd = shr xc d in
+  let e = if ge-i64 xd 2 then 1 else 0 in
+  wrapping-add-i64 (wrapping-add-i64 a b) (wrapping-add-i64 (wrapping-add-i64 c d) e)
+
+-- Backward streams -------------------------------------------------------------------
+
+-- | The bits below position `p`, the nearest at the top; at least 57 of them. Zero when the
+-- word would lie outside the input. libzstd: BIT_reloadDStream.
+top-word: Bytes -> I64 -> U64
+top-word src p =
+  let k = wrapping-sub-i64 (shr (wrapping-add-i64 p 7) 3) 8 in
+  let n = len-i64 src in
+  if 0 <= k && 8 <= n && from-i64 k <= from-i64 n - 8 then
+    wrapping-shl-u64 (load-le64-at src k) (wrapping-i64-to-u32 (bit-and-i64 (wrapping-sub-i64 0 p) 7))
+  else 0
+
+-- | The first `n` bits of a `top-word` (0 to 56), and the word past them.
+top-bits: U64 -> I64 -> I64
+top-bits w n =
+  wrapping-u64-to-i64 (wrapping-shr-u64 (wrapping-shr-u64 w 1) (wrapping-i64-to-u32 (wrapping-sub-i64 63 n)))
+
+skip-bits: U64 -> I64 -> U64
+skip-bits w n = wrapping-shl-u64 w (wrapping-i64-to-u32 n)
+
+-- | Where the backward stream in `src[at .. stop)` starts: the position of its end mark, the
+-- highest set bit of its last byte. -1 for an empty stream or one without a mark. libzstd:
+-- BIT_initDStream.
+stream-start: Bytes -> I64 -> I64 -> I64
+stream-start src at stop =
+  let last = byte-at src (wrapping-sub-i64 stop 1) in
+  if ge-i64 at stop || eq-i64 last 0 then -1
+  else wrapping-add-i64 (shl (wrapping-sub-i64 stop 1) 3) (highbit last)
+
+-- Finite State Entropy ---------------------------------------------------------------
+
+-- | A table's normalized counts (-1 for a symbol of probability below one), its accuracy log,
+-- and the input position past its description.
+data Counts
+  | Counts: Bytes -> I64 -> I64 -> Counts
+  | CountsBad: Counts
+
+-- | At least 24 bits of `src` from bit `p` up, least significant first, zeros past the end.
+low-word: Bytes -> I64 -> I64
+low-word src p = shr (le32 src (shr p 3)) (bit-and-i64 p 7)
+
+-- | The normalized counts described at `src[at .. stop)`, for symbols 0 to `most` and an
+-- accuracy log of at most `max-log`. libzstd: FSE_readNCount_body.
+read-counts: Bytes -> I64 -> I64 -> I64 -> I64 -> Counts
+read-counts src at stop most max-log =
+  let log = wrapping-add-i64 (bit-and-i64 (byte-at src at) 15) 5 in
+  if ge-i64 at stop || gt-i64 log max-log then CountsBad
+  else
+    let n = wrapping-add-i64 most 1 in
+    let norm = new (to-nat (shl n 3)) in
+    let size = shl 1 log in
+    let p = counts-from src (wrapping-add-i64 (shl at 3) 4) norm 0 n (wrapping-add-i64 size 1) n in
+    let past = shr (wrapping-add-i64 p 7) 3 in
+    if lt-i64 p 0 || gt-i64 past stop then CountsBad else Counts norm log past
+
+-- | Counts from symbol `s` of `n` on, `remaining` being one more than the probability still to
+-- share out, reading at most `fuel` counts. The bit position past the last count, or -1 when
+-- the counts do not add up.
+counts-from: Bytes -> I64 -> Bytes -> I64 -> I64 -> I64 -> I64 -> I64
+counts-from src p norm s n remaining fuel =
+  if le-i64 remaining 1 then (if eq-i64 remaining 1 then p else -1)
+  else if le-i64 fuel 0 || ge-i64 s n then -1
+  else
+    let bits = wrapping-add-i64 (highbit remaining) 1 in
+    let threshold = shl 1 (wrapping-sub-i64 bits 1) in
+    let short = wrapping-sub-i64 (wrapping-sub-i64 (shl threshold 1) 1) remaining in
+    let w = low-word src p in
+    let low = bit-and-i64 w (wrapping-sub-i64 threshold 1) in
+    let whole = bit-and-i64 w (wrapping-sub-i64 (shl threshold 1) 1) in
+    let is-short = lt-i64 low short in
+    let value = if is-short then low else if ge-i64 whole threshold then wrapping-sub-i64 whole short else whole in
+    let p2 = wrapping-add-i64 p (if is-short then wrapping-sub-i64 bits 1 else bits) in
+    let count = wrapping-sub-i64 value 1 in
+    let left = wrapping-sub-i64 remaining (if lt-i64 count 0 then 1 else count) in
+    let _ = w-set norm s count in
+    if ne-i64 count 0 then counts-from src p2 norm (wrapping-add-i64 s 1) n left (wrapping-sub-i64 fuel 1)
+    else
+      let zeros = zero-run src p2 0 (wrapping-sub-i64 n s) in
+      let skipped = bit-and-i64 zeros 65535 in
+      counts-from src (wrapping-add-i64 p2 (shr zeros 16)) norm (wrapping-add-i64 (wrapping-add-i64 s 1) skipped) n left (wrapping-sub-i64 fuel 1)
+
+-- | The run of further zero counts after a zero count, in two-bit pieces, 3 meaning another
+-- piece follows: the count in the low 16 bits, the bits read above them. A run past `most`
+-- symbols is cut there, which its caller refuses.
+zero-run: Bytes -> I64 -> I64 -> I64 -> I64
+zero-run src p i most =
+  let more = bit-and-i64 (low-word src (wrapping-add-i64 p (shl i 1))) 3 in
+  let run = wrapping-add-i64 (wrapping-mul-i64 i 3) more in
+  if ge-i64 i most then bit-or-i64 run (shl (shl i 1) 16)
+  else if ne-i64 more 3 then bit-or-i64 run (shl (wrapping-add-i64 (shl i 1) 2) 16)
+  else zero-run src p (wrapping-add-i64 i 1) most
+
+-- | The decoding table for normalized counts: 2^log words, each holding what `base` says of the
+-- state's symbol (bits 24 up, the caller's), the bits read for the next state (16-23) and the
+-- state those are added to (0-15). libzstd:
+-- ZSTD_buildFSETable_body and FSE_buildDTable_internal.
+build-fse: Bytes -> I64 -> I64 -> Bytes -> Bytes
+build-fse norm n log base =
+  let size = shl 1 log in
+  let table = new (to-nat (shl size 3)) in
+  let next = new (to-nat (shl n 3)) in
+  let order = new (to-nat (shl size 3)) in
+  let high = low-counts norm 0 n table next (wrapping-sub-i64 size 1) in
+  let _ = lay norm 0 n order 0 in
+  let step = wrapping-add-i64 (wrapping-add-i64 (shr size 1) (shr size 3)) 3 in
+  let _ = spread table order 0 size 0 step high 0 in
+  let _ = cells table next base 0 size log in
+  table
+
+-- | Symbols of probability below one take a state each from the table's end; every symbol's
+-- first state number goes into `next`. The last cell left for the others.
+low-counts: Bytes -> I64 -> I64 -> Bytes -> Bytes -> I64 -> I64
+low-counts norm s n table next high =
+  if ge-i64 s n then high
+  else
+    let c = w-get norm s in
+    let low = lt-i64 c 0 in
+    let _ = w-set next s (if low then 1 else c) in
+    let _ = (if low then w-set table high s else ()) in
+    low-counts norm (wrapping-add-i64 s 1) n table next (if low then wrapping-sub-i64 high 1 else high)
+
+-- | Each symbol as many times as its count, in symbol order.
+lay: Bytes -> I64 -> I64 -> Bytes -> I64 -> Unit
+lay norm s n order at =
+  if ge-i64 s n then ()
+  else
+    let c = w-get norm s in
+    let stop = if gt-i64 c 0 then wrapping-add-i64 at c else at in
+    let _ = w-fill order at stop s in
+    lay norm (wrapping-add-i64 s 1) n order stop
+
+w-fill: Bytes -> I64 -> I64 -> I64 -> Unit
+w-fill t i stop v =
+  if ge-i64 i stop then ()
+  else
+    let _ = w-set t i v in
+    w-fill t (wrapping-add-i64 i 1) stop v
+
+-- | The laid-out symbols spread over the cells up to `high`, `step` apart: every cell is
+-- visited once, since the step is odd and the size a power of two.
+spread: Bytes -> Bytes -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> Unit
+spread table order i size pos step high j =
+  if ge-i64 i size then ()
+  else
+    let to = bit-and-i64 (wrapping-add-i64 pos step) (wrapping-sub-i64 size 1) in
+    let here = le-i64 pos high in
+    let _ = (if here then w-set table pos (w-get order j) else ()) in
+    spread table order (wrapping-add-i64 i 1) size to step high (if here then wrapping-add-i64 j 1 else j)
+
+cells: Bytes -> Bytes -> Bytes -> I64 -> I64 -> I64 -> Unit
+cells table next base i size log =
+  if ge-i64 i size then ()
+  else
+    let s = w-get table i in
+    let x = w-get next s in
+    let _ = w-set next s (wrapping-add-i64 x 1) in
+    let bits = wrapping-sub-i64 log (highbit x) in
+    let to = wrapping-sub-i64 (shl x bits) size in
+    let _ = w-set table i (bit-or-i64 (w-get base s) (bit-or-i64 (shl bits 16) to)) in
+    cells table next base (wrapping-add-i64 i 1) size log
+
+-- | The accuracy log of a table build-fse made, from its size.
+fse-log-bits: Bytes -> I64
+fse-log-bits table = highbit (shr (len-i64 table) 3)
+
+-- Huffman ----------------------------------------------------------------------------
+
+-- | A Huffman decoding table, its log (the longest code's bits) and the input position past
+-- its description. An entry holds a symbol (0-7) and its code's bits (8-15).
+data Huff
+  | Huff: Bytes -> I64 -> I64 -> Huff
+  | HuffBad: Huff
+
+-- | The longest code libzstd reads (HUF_TABLELOG_MAX).
+huf-max-log: I64
+huf-max-log = 12
+
+-- | The Huffman table described at `src[at .. stop)`. libzstd: HUF_readStats_body, then
+-- HUF_readDTableX1_wksp.
+read-huffman: Bytes -> I64 -> I64 -> Huff
+read-huffman src at stop =
+  let head = byte-at src at in
+  let body = wrapping-add-i64 at 1 in
+  if ge-i64 at stop then HuffBad
+  else
+    let weights = new 2048 in
+    if ge-i64 head 128 then
+      let n = wrapping-sub-i64 head 127 in
+      let past = wrapping-add-i64 body (shr (wrapping-add-i64 n 1) 1) in
+      if gt-i64 past stop then HuffBad
+      else
+        let _ = nibbles src body weights 0 n in
+        huff-from weights n past
+    else
+      let past = wrapping-add-i64 body head in
+      if gt-i64 past stop then HuffBad
+      else
+        let n = read-weights src body past weights in
+        if lt-i64 n 0 then HuffBad else huff-from weights n past
+
+nibbles: Bytes -> I64 -> Bytes -> I64 -> I64 -> Unit
+nibbles src body weights i n =
+  if ge-i64 i n then ()
+  else
+    let b = byte-at src (wrapping-add-i64 body (shr i 1)) in
+    let _ = w-set weights i (if eq-i64 (bit-and-i64 i 1) 0 then shr b 4 else bit-and-i64 b 15) in
+    nibbles src body weights (wrapping-add-i64 i 1) n
+
+-- | The base words of an FSE table whose symbols are plain numbers: symbol `s` at bit 32.
+number-bases: Bytes -> I64 -> I64 -> Unit
+number-bases b s n =
+  if ge-i64 s n then ()
+  else
+    let _ = w-set b s (shl s 32) in
+    number-bases b (wrapping-add-i64 s 1) n
+
+-- | Weights compressed with FSE, into `weights`: how many, or -1. libzstd:
+-- FSE_decompress_wksp_body.
+read-weights: Bytes -> I64 -> I64 -> Bytes -> I64
+read-weights src at stop weights =
+  case read-counts src at stop 255 6 of
+    CountsBad -> -1
+    Counts norm log past ->
+      let base = new 2048 in
+      let _ = number-bases base 0 256 in
+      let table = build-fse norm 256 log base in
+      let p = stream-start src past stop in
+      let floor = shl past 3 in
+      let w = top-word src p in
+      let s1 = top-bits w log in
+      let s2 = top-bits (skip-bits w log) log in
+      let p2 = wrapping-sub-i64 p (shl log 1) in
+      if lt-i64 p 0 || lt-i64 p2 floor then -1 else two-states src p2 floor table s1 s2 weights 0
+
+-- | Two interleaved states giving a weight each in turn, until one needs bits below `floor`:
+-- then the other's last weight ends the list. libzstd: FSE_decompress_usingDTable_generic.
+two-states: Bytes -> I64 -> I64 -> Bytes -> I64 -> I64 -> Bytes -> I64 -> I64
+two-states src p floor table s other weights i =
+  if ge-i64 i 254 then -1
+  else
+    let e = w-get table s in
+    let _ = w-set weights i (shr e 32) in
+    let bits = bit-and-i64 (shr e 16) 255 in
+    let p2 = wrapping-sub-i64 p bits in
+    if lt-i64 p2 floor then
+      let _ = w-set weights (wrapping-add-i64 i 1) (shr (w-get table other) 32) in
+      wrapping-add-i64 i 2
+    else
+      let s2 = wrapping-add-i64 (bit-and-i64 e 65535) (top-bits (top-word src p) bits) in
+      two-states src p2 floor table other s2 weights (wrapping-add-i64 i 1)
+
+-- | How many of the `n` weights there are of each, into `ranks`; the sum of 2^(weight - 1),
+-- or -1 for a weight past the longest code.
+tally: Bytes -> I64 -> I64 -> Bytes -> I64 -> I64
+tally weights i n ranks total =
+  if ge-i64 i n then total
+  else
+    let w = w-get weights i in
+    if gt-i64 w huf-max-log then -1
+    else
+      let _ = w-set ranks w (wrapping-add-i64 (w-get ranks w) 1) in
+      tally weights (wrapping-add-i64 i 1) n ranks (wrapping-add-i64 total (shr (shl 1 w) 1))
+
+-- | The table for `n` weights and the last symbol's, which is implied: it completes the code.
+huff-from: Bytes -> I64 -> I64 -> Huff
+huff-from weights n past =
+  let ranks = new 128 in
+  let total = tally weights 0 n ranks 0 in
+  let log = wrapping-add-i64 (highbit total) 1 in
+  if le-i64 total 0 || gt-i64 log huf-max-log then HuffBad
+  else
+    let rest = wrapping-sub-i64 (shl 1 log) total in
+    let last = wrapping-add-i64 (highbit rest) 1 in
+    let _ = w-set weights n last in
+    let _ = w-set ranks last (wrapping-add-i64 (w-get ranks last) 1) in
+    let ones = w-get ranks 1 in
+    if ne-i64 (bit-and-i64 rest (wrapping-sub-i64 rest 1)) 0 then HuffBad
+    else if lt-i64 ones 2 || eq-i64 (bit-and-i64 ones 1) 1 then HuffBad
+    else
+      let starts = new 128 in
+      let _ = rank-starts ranks starts 1 (wrapping-add-i64 log 1) 0 in
+      let table = new (to-nat (shl 4 log)) in
+      let _ = place-codes weights 0 (wrapping-add-i64 n 1) starts table log in
+      Huff table log past
+
+-- | Where the codes of each weight below `stop` start in the table: the lighter weights' first.
+rank-starts: Bytes -> Bytes -> I64 -> I64 -> I64 -> Unit
+rank-starts ranks starts w stop at =
+  if ge-i64 w stop then ()
+  else
+    let _ = w-set starts w at in
+    let here = shl (w-get ranks w) (wrapping-sub-i64 w 1) in
+    rank-starts ranks starts (wrapping-add-i64 w 1) stop (wrapping-add-i64 at here)
+
+place-codes: Bytes -> I64 -> I64 -> Bytes -> Bytes -> I64 -> Unit
+place-codes weights s n starts table log =
+  if ge-i64 s n then ()
+  else
+    let w = w-get weights s in
+    if eq-i64 w 0 then place-codes weights (wrapping-add-i64 s 1) n starts table log
+    else
+      let at = w-get starts w in
+      let stop = wrapping-add-i64 at (shl 1 (wrapping-sub-i64 w 1)) in
+      let _ = w-set starts w stop in
+      let bits = wrapping-sub-i64 (wrapping-add-i64 log 1) w in
+      let _ = tab-fill table at stop (bit-or-i64 s (shl bits 8)) in
+      place-codes weights (wrapping-add-i64 s 1) n starts table log
+
+tab-fill: Bytes -> I64 -> I64 -> I64 -> Unit
+tab-fill t i stop v =
+  if ge-i64 i stop then ()
+  else
+    let _ = tab-set t i v in
+    tab-fill t (wrapping-add-i64 i 1) stop v
+
+-- | Decode symbols from position `p` into `out[o .. stop)`, and the position after them.
+-- libzstd: HUF_decodeStreamX1.
+huf-stream: Bytes -> I64 -> Bytes -> I64 -> Bytes -> I64 -> I64 -> I64
+huf-stream src p table log out o stop =
+  let n = wrapping-sub-i64 stop o in
+  let fours = if gt-i64 n 0 then shr n 2 else 0 in
+  let p2 = huf-fours src p table log out o fours in
+  huf-ones src p2 table log out (wrapping-add-i64 o (shl fours 2)) stop
+
+-- | The four symbols below position `p`, the first in the low byte (0-31), and their codes'
+-- bits (32 up): four codes are at most 48 bits, so one word holds them.
+four-symbols: Bytes -> I64 -> Bytes -> I64 -> I64
+four-symbols src p table log =
+  let w0 = top-word src p in
+  let e0 = tab-get table (top-bits w0 log) in
+  let n0 = shr e0 8 in
+  let w1 = skip-bits w0 n0 in
+  let e1 = tab-get table (top-bits w1 log) in
+  let n1 = shr e1 8 in
+  let w2 = skip-bits w1 n1 in
+  let e2 = tab-get table (top-bits w2 log) in
+  let n2 = shr e2 8 in
+  let w3 = skip-bits w2 n2 in
+  let e3 = tab-get table (top-bits w3 log) in
+  let n3 = shr e3 8 in
+  let used = wrapping-add-i64 (wrapping-add-i64 n0 n1) (wrapping-add-i64 n2 n3) in
+  let low = bit-or-i64 (bit-and-i64 e0 255) (shl (bit-and-i64 e1 255) 8) in
+  let high = bit-or-i64 (shl (bit-and-i64 e2 255) 16) (shl (bit-and-i64 e3 255) 24) in
+  bit-or-i64 (bit-or-i64 low high) (shl used 32)
+
+-- | The low 32 bits of `v` at byte `i` of `b`.
+put-four: Bytes -> I64 -> I64 -> Unit
+put-four b i v =
+  let n = len-i64 b in
+  if 0 <= i && 4 <= n && from-i64 i <= from-i64 n - 4 then store-le32-at b i (wrapping-i64-to-u32 v) else ()
+
+-- | `k` times four symbols, and the position after them.
+huf-fours: Bytes -> I64 -> Bytes -> I64 -> Bytes -> I64 -> I64 -> I64
+huf-fours src p table log out o k =
+  if le-i64 k 0 then p
+  else
+    let f = four-symbols src p table log in
+    let _ = put-four out o f in
+    huf-fours src (wrapping-sub-i64 p (shr f 32)) table log out (wrapping-add-i64 o 4) (wrapping-sub-i64 k 1)
+
+-- | The four streams of a literals section, `part` symbols apart in `out` from byte 0 and
+-- each from its own position, decoded in turn, so their table lookups overlap; the last stream
+-- runs to `n` symbols in all. True when each stream ends exactly at its own floor. libzstd:
+-- HUF_decompress4X1_usingDTable_internal_body.
+huf-four-streams: Bytes -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> Bytes -> I64 -> Bytes -> I64 -> I64 -> I64 -> I64 -> Bool
+huf-four-streams src p1 f1 p2 f2 p3 f3 p4 f4 table log out part n o k =
+  let o2 = wrapping-add-i64 o part in
+  let o3 = wrapping-add-i64 o2 part in
+  let o4 = wrapping-add-i64 o3 part in
+  if le-i64 k 0 then
+    let q1 = huf-stream src p1 table log out o part in
+    let q2 = huf-stream src p2 table log out o2 (shl part 1) in
+    let q3 = huf-stream src p3 table log out o3 (wrapping-add-i64 (shl part 1) part) in
+    let q4 = huf-stream src p4 table log out o4 n in
+    eq-i64 q1 f1 && eq-i64 q2 f2 && eq-i64 q3 f3 && eq-i64 q4 f4
+  else
+    let w1 = four-symbols src p1 table log in
+    let w2 = four-symbols src p2 table log in
+    let w3 = four-symbols src p3 table log in
+    let w4 = four-symbols src p4 table log in
+    let _ = put-four out o w1 in
+    let _ = put-four out o2 w2 in
+    let _ = put-four out o3 w3 in
+    let _ = put-four out o4 w4 in
+    huf-four-streams src (wrapping-sub-i64 p1 (shr w1 32)) f1 (wrapping-sub-i64 p2 (shr w2 32)) f2 (wrapping-sub-i64 p3 (shr w3 32)) f3 (wrapping-sub-i64 p4 (shr w4 32)) f4
+      table log out part n (wrapping-add-i64 o 4) (wrapping-sub-i64 k 1)
+
+huf-ones: Bytes -> I64 -> Bytes -> I64 -> Bytes -> I64 -> I64 -> I64
+huf-ones src p table log out o stop =
+  if ge-i64 o stop then p
+  else
+    let e = tab-get table (top-bits (top-word src p) log) in
+    let _ = byte-put out o e in
+    huf-ones src (wrapping-sub-i64 p (shr e 8)) table log out (wrapping-add-i64 o 1) stop

@@ -100,6 +100,67 @@
      "decided": "2026-12-24"
     }
    ]
+  },
+  "zstd": {
+   "since": "916e8e70b33317d469a41ee837e47317807815c8",
+   "commits": [],
+   "at_pin": [
+    {
+     "id": "zstd-huffman-x2",
+     "what": "A Huffman table whose entries hold two symbols where both codes fit (HUF_readDTableX2_wksp), chosen over the one-symbol table by the literals' sizes (HUF_selectDecoder).",
+     "paths": [
+      "lib/decompress/huf_decompress.c"
+     ],
+     "ours": [
+      "zstd/entropy.cinch: huff-from, huf-fours"
+     ],
+     "class": "speed",
+     "disposition": "pending",
+     "why": "Measured on chatg once conformance passes.",
+     "recorded": "2026-12-24"
+    },
+    {
+     "id": "zstd-prefetch-sequences",
+     "what": "A second sequence loop that decodes eight sequences ahead and prefetches their matches, taken when a block has many far offsets (ZSTD_decompressSequencesLong).",
+     "paths": [
+      "lib/decompress/zstd_decompress_block.c"
+     ],
+     "ours": [
+      "zstd/decompress.cinch: sequences"
+     ],
+     "class": "speed",
+     "disposition": "pending",
+     "why": "Prefetch is there to call (prim/atomic); measured on chatg, on a file with far offsets, after the two literal techniques.",
+     "recorded": "2026-12-24"
+    },
+    {
+     "id": "zstd-streaming",
+     "what": "Decoding a frame in pieces with memory bounded by its window (ZSTD_decompressStream), and the window limit that needs (ZSTD_d_windowLogMax).",
+     "paths": [
+      "lib/decompress/zstd_decompress.c"
+     ],
+     "ours": [
+      "zstd/decompress.cinch"
+     ],
+     "class": "feature",
+     "disposition": "pending",
+     "why": "The whole-buffer API comes first: a Parquet page and an HTTP body are whole.",
+     "recorded": "2026-12-24"
+    },
+    {
+     "id": "zstd-legacy",
+     "what": "Frames of the formats before v0.8 (lib/legacy).",
+     "paths": [
+      "lib/legacy/"
+     ],
+     "ours": [],
+     "class": "feature",
+     "disposition": "not-applicable",
+     "why": "RFC 8878 does not define them, and libzstd builds without them unless asked.",
+     "recorded": "2026-12-24",
+     "decided": "2026-12-24"
+    }
+   ]
   }
  }
 }

@@ -2,15 +2,17 @@
 
 Compression codecs for Cinch, written in Cinch and judged against the Rust crates and Python
 packages a program would otherwise call: DEFLATE (with the zlib and gzip framings) first, then
-LZ4, Snappy, Zstandard and bzip2, a directory each. **Status: DEFLATE decompression passes
-conformance (18,929 cases); not yet timed; nothing here is a release.**
+LZ4, Snappy, Zstandard and bzip2, a directory each. **Status: DEFLATE and Zstandard
+decompression pass conformance (18,929 and 29,442 cases); Zstandard is not yet timed; nothing
+here is a release.**
 
 ## What works
 
 | Codec | Decompress | Compress | Directory |
 | --- | --- | --- | --- |
 | DEFLATE, zlib, gzip | passes conformance; keeps memory when its output grows (below) | not started | deflate/ |
-| LZ4, Snappy, Zstandard, bzip2 | the standard library's, measured in the triage | the same | planned |
+| Zstandard | passes conformance | the standard library's | zstd/ |
+| LZ4, Snappy, bzip2 | the standard library's, measured in the triage | the same | planned |
 
 ## Why this port exists, and the triage
 
@@ -30,8 +32,9 @@ holds it:
 - u1. **Follow a named implementation, not only the specification.** Each module names the
   implementation whose code and techniques it follows, pinned in `upstream.json` with the role
   `ported-from`, and each function names the upstream function it follows, so a change upstream
-  lands on a named function here. DEFLATE decompression follows libdeflate (the fastest
-  whole-buffer decompressor, the shape our API has); zlib is the authority on what a stream
+  lands on a named function here. Zstandard follows libzstd, its reference. DEFLATE
+  decompression follows libdeflate (the fastest whole-buffer decompressor, the shape our API
+  has); zlib is the authority on what a stream
   means and how each fault is named (`conformance-suite`, `reference`); zlib-rs and Python's
   zlib are the competitors.
 - u2. **Every upstream commit touching a mapped path gets a disposition** in
@@ -85,6 +88,13 @@ included; preset dictionaries; whole files of 10 to 41 MB, past the standard lib
 ceiling. A refusal must carry zlib's own message for the same fault. The newest run's counts are
 in conformance/deflate/result.json.
 
+The `zstd-conformance` step does the same for zstd/cli, judged by libzstd built at its pin, in
+nine sections (zstd/conformance.py says each in full): libzstd's own golden files; levels -7 to
+22; frames its generator draws at random; prefixes; changed bytes; several frames and skippable
+ones; dictionaries; the output cap; whole Silesia files. A refusal must carry libzstd's own
+message. The judge is built without libzstd's fast literal loop, which accepts a Huffman stream
+with bits left over; its portable loop refuses one, as RFC 8878 requires and as we do.
+
 Known limit: when inflate grows its output buffer part way through a call, the buffer it
 replaces is not freed: on Silesia xml, twenty calls with three growths each peak at 237 MB,
 against 14 MB when the output size is known. The fault is in Stage 3's ownership lowering, the
@@ -101,8 +111,9 @@ checkout) and a runner (`CINCH_PORTS_RUNNER`, private-runner's `infra/portrunner
 
 ```bash
 python3 ../cinch-ports/run.py --list                       # the steps, and what each writes
-python3 ../cinch-ports/run.py fetch                        # corpus, zlib, libdeflate, crates
+python3 ../cinch-ports/run.py fetch                        # corpus, zlib, libdeflate, zstd, crates
 python3 ../cinch-ports/run.py conformance                  # deflate judged by zlib
+python3 ../cinch-ports/run.py zstd-conformance             # zstd judged by libzstd
 python3 ../cinch-ports/run.py entry -- deflate/probe.cinch FILE
 python3 ../cinch-ports/run.py triage --target girdwood     # timing: chatg, in a window
 ```
@@ -113,6 +124,7 @@ on chatg inside a window the hub opens; everything else runs on either VM.
 
 ## Layout
 
+- `zstd/`: Zstandard frames, blocks and sequences; the FSE and Huffman tables; the conformance driver.
 - `deflate/`: inflate, the zlib and gzip framings, CRC-32 and Adler-32, the conformance driver.
 - `triage/`: the standard library's codecs against the competitors, the zstd reducer, records.
 - `routes/crates/`: the competitor crates the `crates` route calls, pinned in Cargo.lock.
