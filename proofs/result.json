@@ -1,6 +1,6 @@
 {
- "date": "2026-12-24T17:44:41-0600",
- "port_commit": "7bab80bee",
+ "date": "2026-12-24T17:55:44-0600",
+ "port_commit": "d2c382dd7-dirty",
  "machine": "cinchb",
  "opt": 2,
  "compiler": {
@@ -23,11 +23,11 @@
    "built": true,
    "obligations": null,
    "files": {
-    "deflate/check.cinch": "19467835b0d7f81f1c28a40b472f9c0d0ca120a4",
-    "deflate/gzip.cinch": "6c108de25923e3e3b3bbc66b7b7d9ee87ffc4ab1",
-    "deflate/inflate.cinch": "dfdf94f5a2a1f2a7912a304f65b4d1ccd2275b1e",
-    "deflate/zlib.cinch": "9d31dac72c2793fb89d2cf3ecbbe3a142de76601",
-    "proofs/deflate-check.cinch": "8584d8906ce6f9f67aad89355be4eb279f3bae9e",
+    "deflate/check.cinch": "60d395a51a8cdf80002c32acb0f12a2b0ef80ec8",
+    "deflate/gzip.cinch": "b5ac0c75248e92d72f9bfbf564d196d6f00354ae",
+    "deflate/inflate.cinch": "990c0c0f8565dd48d77791c2b75c350a74d1ef1b",
+    "deflate/zlib.cinch": "72c738929e69b6c2cc25880c0b85b932d470e507",
+    "proofs/deflate-check.cinch": "767a78f4dbcbc82869470f314704fd2dc1799214",
     "proofs/false/deflate-bounds/byte-write.cinch": "8110c206b798e9bf6da0ca36ce4c56911020d349",
     "proofs/false/deflate-bounds/check-crc-word-read.cinch": "12bc974286fe534d915f71d26c7ad9cb64d49e0f",
     "proofs/false/deflate-bounds/fast-refill.cinch": "474ae3d99d05e1cc370a19c70bf2954d37d6f7c9",
@@ -59,11 +59,11 @@
    "built": true,
    "obligations": null,
    "files": {
-    "deflate/check.cinch": "19467835b0d7f81f1c28a40b472f9c0d0ca120a4",
-    "deflate/gzip.cinch": "6c108de25923e3e3b3bbc66b7b7d9ee87ffc4ab1",
-    "deflate/inflate.cinch": "dfdf94f5a2a1f2a7912a304f65b4d1ccd2275b1e",
-    "deflate/zlib.cinch": "9d31dac72c2793fb89d2cf3ecbbe3a142de76601",
-    "proofs/deflate-check.cinch": "8584d8906ce6f9f67aad89355be4eb279f3bae9e",
+    "deflate/check.cinch": "60d395a51a8cdf80002c32acb0f12a2b0ef80ec8",
+    "deflate/gzip.cinch": "b5ac0c75248e92d72f9bfbf564d196d6f00354ae",
+    "deflate/inflate.cinch": "990c0c0f8565dd48d77791c2b75c350a74d1ef1b",
+    "deflate/zlib.cinch": "72c738929e69b6c2cc25880c0b85b932d470e507",
+    "proofs/deflate-check.cinch": "767a78f4dbcbc82869470f314704fd2dc1799214",
     "proofs/false/deflate-no-fault/copy-length.cinch": "9137909d8d46d42a4811dd2a3fdd91ae2829ca39",
     "proofs/false/deflate-no-fault/member-offset.cinch": "e4c458d79420ef9b3cea26c0ed92d7cc19d1ccc8",
     "proofs/false/deflate-no-fault/size-to-nat.cinch": "bbb7c55996b919611256837ec4acc36ed8bb653a"
@@ -76,20 +76,22 @@
    "assumed": []
   },
   "deflate:parser/terminates": {
-   "claim": "every loop in deflate/inflate, gzip, zlib and check terminates on every input, by a measure the checker proves (output room left, output growth left, input bits left, bits still wanted, table entries left, code lengths left, members left, checksum bytes left)",
+   "claim": "every loop in deflate/inflate, gzip, zlib and check terminates on every input, by a measure the checker proves (output room left, output growth left, input bits left, bits still wanted, table entries left, code lengths left, members left, checksum bytes left). Each of the four carries `deny(undeclared-diverges)`, so a call that can reach a definition marked as possibly endless is refused; nothing checks that a module keeps the line",
    "check": "proofs/deflate-check.cinch",
    "built": true,
    "obligations": null,
    "files": {
-    "deflate/check.cinch": "19467835b0d7f81f1c28a40b472f9c0d0ca120a4",
-    "deflate/gzip.cinch": "6c108de25923e3e3b3bbc66b7b7d9ee87ffc4ab1",
-    "deflate/inflate.cinch": "dfdf94f5a2a1f2a7912a304f65b4d1ccd2275b1e",
-    "deflate/zlib.cinch": "9d31dac72c2793fb89d2cf3ecbbe3a142de76601",
-    "proofs/deflate-check.cinch": "8584d8906ce6f9f67aad89355be4eb279f3bae9e",
+    "deflate/check.cinch": "60d395a51a8cdf80002c32acb0f12a2b0ef80ec8",
+    "deflate/gzip.cinch": "b5ac0c75248e92d72f9bfbf564d196d6f00354ae",
+    "deflate/inflate.cinch": "990c0c0f8565dd48d77791c2b75c350a74d1ef1b",
+    "deflate/zlib.cinch": "72c738929e69b6c2cc25880c0b85b932d470e507",
+    "proofs/deflate-check.cinch": "767a78f4dbcbc82869470f314704fd2dc1799214",
     "proofs/false/deflate-terminates/bits-wanted.cinch": "c5398f5176345133e08b2bb4e85d3b5d6e05e460",
     "proofs/false/deflate-terminates/block-progress.cinch": "22ae03e79231fe5109d292e1ed2699d5e3dd70cc",
     "proofs/false/deflate-terminates/check-crc-byte-progress.cinch": "7279fca1c1be6f051eb0975ba7972ff6b30efd7f",
+    "proofs/false/deflate-terminates/library-diverges.cinch": "40dd0288583936d521b044488e697df9c572a85a",
     "proofs/false/deflate-terminates/match-progress.cinch": "72f6a5a4e35c0f150d7f63f982db9d92816c4577",
+    "proofs/false/deflate-terminates/member-advance.cinch": "97e9ebe9ac9465372bf73b9ae29a624e636d7781",
     "proofs/false/deflate-terminates/member-start.cinch": "d68266f44494ad2d502d30eabe14117400d08c0d",
     "proofs/false/deflate-terminates/output-growth.cinch": "44c43ef01528058b91ee46361566fcf54b58a092",
     "proofs/false/deflate-terminates/repeat-count.cinch": "d6a678f63e65097491ba290b72230e1438edb276",
@@ -99,7 +101,9 @@
     "proofs/false/deflate-terminates/bits-wanted.cinch": "refused",
     "proofs/false/deflate-terminates/block-progress.cinch": "refused",
     "proofs/false/deflate-terminates/check-crc-byte-progress.cinch": "refused",
+    "proofs/false/deflate-terminates/library-diverges.cinch": "refused",
     "proofs/false/deflate-terminates/match-progress.cinch": "refused",
+    "proofs/false/deflate-terminates/member-advance.cinch": "refused",
     "proofs/false/deflate-terminates/member-start.cinch": "refused",
     "proofs/false/deflate-terminates/output-growth.cinch": "refused",
     "proofs/false/deflate-terminates/repeat-count.cinch": "refused",
@@ -108,12 +112,12 @@
    "assumed": []
   },
   "deflate:kernel/matches-reference": {
-   "claim": "each step deflate/check's CRC-32 and Adler-32 take equals the bytewise definition: a table lookup equals eight bit steps of the reflected polynomial 0xEDB88320 (RFC 1952 section 8), Adler-32's eight-byte step, both sums taken from the loaded word by lane arithmetic, equals eight byte steps (RFC 1950 section 9), and mod-base keeps the residue modulo 65521 and lands in 0 to 65520 below 2^48. Proved: the CRC-32 table step (crc-table-step). Assumed, not proved, as axioms: both Adler-32 lemmas (adler-word-a-matches, adler-word-s-matches) and the three mod-base lemmas (fold16-keeps-residue, mod-base-in-range, mod-base-not-negative), because no tactic at 078988572 proves a three-term identity of wrapping additions or a 64-bit multiply by a lane constant (cinch-patch-series friction 89)",
+   "claim": "rests on two assumed lemmas: the CRC-32 step is proved, Adler-32's is not. Each step deflate/check's CRC-32 and Adler-32 take equals the bytewise definition: a table lookup equals eight bit steps of the reflected polynomial 0xEDB88320 (RFC 1952 section 8), proved (crc-table-step); Adler-32's eight-byte step, both sums taken from the loaded word by lane arithmetic, equals eight byte steps (RFC 1950 section 9), assumed as axioms (adler-word-a-matches, adler-word-s-matches), because no tactic proves a three-term identity of wrapping additions or a 64-bit multiply by a lane constant (cinch-patch-series friction 89). The reduction modulo 65521 is a remainder, as the RFC writes it",
    "check": "proofs/deflate-checksums.cinch",
    "built": true,
    "obligations": null,
    "files": {
-    "proofs/deflate-checksums.cinch": "d741666d3756f7e2eab3ec4305a2dbc924d11b2d",
+    "proofs/deflate-checksums.cinch": "196238d4012f8147d24b4c0c3b3f02c2f0476b23",
     "proofs/false/deflate-matches-reference/check-crc-no-byte-mask.cinch": "14259b869842e7b40ae6be5c4c070ae5ec5b1fad",
     "proofs/false/deflate-matches-reference/check-crc-wrong-polynomial.cinch": "b6f57c43c42e6a6687330e25ce52134ee91ed960"
    },
@@ -123,11 +127,27 @@
    },
    "assumed": [
     "proofs/deflate-checksums.cinch:adler-word-a-matches",
-    "proofs/deflate-checksums.cinch:adler-word-s-matches",
-    "proofs/deflate-checksums.cinch:fold16-keeps-residue",
-    "proofs/deflate-checksums.cinch:mod-base-in-range",
-    "proofs/deflate-checksums.cinch:mod-base-not-negative"
+    "proofs/deflate-checksums.cinch:adler-word-s-matches"
    ]
+  },
+  "deflate:kernel/bounded-output": {
+   "claim": "no more output than the caller's limit: inflate-raw-limit, zlib-decompress-limit, zlib-decompress-dict and gzip-decompress-limit return at most `limit` bytes by type; inflate-at promises it, zlib passes the promise on across the module boundary, and gzip tests its joined members once",
+   "check": "proofs/deflate-check.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "deflate/gzip.cinch": "b5ac0c75248e92d72f9bfbf564d196d6f00354ae",
+    "deflate/inflate.cinch": "990c0c0f8565dd48d77791c2b75c350a74d1ef1b",
+    "deflate/zlib.cinch": "72c738929e69b6c2cc25880c0b85b932d470e507",
+    "proofs/deflate-check.cinch": "767a78f4dbcbc82869470f314704fd2dc1799214",
+    "proofs/false/deflate-bounded-output/limit-dropped.cinch": "5951f72eb1587b45020c1fd951c074e2b727b78a",
+    "proofs/false/deflate-bounded-output/unchecked-size.cinch": "2c687d428ba21003d611bfd1c7d96c1a1ba97c1e"
+   },
+   "false": {
+    "proofs/false/deflate-bounded-output/limit-dropped.cinch": "refused",
+    "proofs/false/deflate-bounded-output/unchecked-size.cinch": "refused"
+   },
+   "assumed": []
   },
   "deflate:effects/pure-core": {
    "claim": "every export of deflate/inflate, gzip, zlib and check is a pure function of its arguments: none has an effect in its type",
@@ -143,13 +163,13 @@
    "outcome": "proved",
    "reasons": [],
    "files": {
-    "deflate/check.cinch": "19467835b0d7f81f1c28a40b472f9c0d0ca120a4",
-    "deflate/gzip.cinch": "6c108de25923e3e3b3bbc66b7b7d9ee87ffc4ab1",
-    "deflate/inflate.cinch": "dfdf94f5a2a1f2a7912a304f65b4d1ccd2275b1e",
-    "deflate/zlib.cinch": "9d31dac72c2793fb89d2cf3ecbbe3a142de76601",
-    "proofs/deflate-check.cinch": "8584d8906ce6f9f67aad89355be4eb279f3bae9e",
+    "deflate/check.cinch": "60d395a51a8cdf80002c32acb0f12a2b0ef80ec8",
+    "deflate/gzip.cinch": "b5ac0c75248e92d72f9bfbf564d196d6f00354ae",
+    "deflate/inflate.cinch": "990c0c0f8565dd48d77791c2b75c350a74d1ef1b",
+    "deflate/zlib.cinch": "72c738929e69b6c2cc25880c0b85b932d470e507",
+    "proofs/deflate-check.cinch": "767a78f4dbcbc82869470f314704fd2dc1799214",
     "proofs/false/deflate-effects-ambient/env-limit.cinch": "9038b8a377b66d2b2dc78527916e484a000d8000",
-    "proofs/false/deflate-effects-ambient/env-limit/inflate.cinch": "7f8d8c6b5a3d88bb153484d541ec5123f2c238e0"
+    "proofs/false/deflate-effects-ambient/env-limit/inflate.cinch": "6a256c9e07719eab91a7e5e2b7e4fae2aeab3a82"
    },
    "false": {
     "proofs/false/deflate-effects-ambient/env-limit.cinch": "refused"
@@ -169,13 +189,13 @@
    "outcome": "proved",
    "reasons": [],
    "files": {
-    "deflate/check.cinch": "19467835b0d7f81f1c28a40b472f9c0d0ca120a4",
-    "deflate/gzip.cinch": "6c108de25923e3e3b3bbc66b7b7d9ee87ffc4ab1",
-    "deflate/inflate.cinch": "dfdf94f5a2a1f2a7912a304f65b4d1ccd2275b1e",
-    "deflate/zlib.cinch": "9d31dac72c2793fb89d2cf3ecbbe3a142de76601",
-    "proofs/deflate-check.cinch": "8584d8906ce6f9f67aad89355be4eb279f3bae9e",
+    "deflate/check.cinch": "60d395a51a8cdf80002c32acb0f12a2b0ef80ec8",
+    "deflate/gzip.cinch": "b5ac0c75248e92d72f9bfbf564d196d6f00354ae",
+    "deflate/inflate.cinch": "990c0c0f8565dd48d77791c2b75c350a74d1ef1b",
+    "deflate/zlib.cinch": "72c738929e69b6c2cc25880c0b85b932d470e507",
+    "proofs/deflate-check.cinch": "767a78f4dbcbc82869470f314704fd2dc1799214",
     "proofs/false/deflate-effects-ambient/env-limit.cinch": "9038b8a377b66d2b2dc78527916e484a000d8000",
-    "proofs/false/deflate-effects-ambient/env-limit/inflate.cinch": "7f8d8c6b5a3d88bb153484d541ec5123f2c238e0"
+    "proofs/false/deflate-effects-ambient/env-limit/inflate.cinch": "6a256c9e07719eab91a7e5e2b7e4fae2aeab3a82"
    },
    "false": {
     "proofs/false/deflate-effects-ambient/env-limit.cinch": "refused"
@@ -195,11 +215,11 @@
    "outcome": "proved",
    "reasons": [],
    "files": {
-    "deflate/check.cinch": "19467835b0d7f81f1c28a40b472f9c0d0ca120a4",
-    "deflate/gzip.cinch": "6c108de25923e3e3b3bbc66b7b7d9ee87ffc4ab1",
-    "deflate/inflate.cinch": "dfdf94f5a2a1f2a7912a304f65b4d1ccd2275b1e",
-    "deflate/zlib.cinch": "9d31dac72c2793fb89d2cf3ecbbe3a142de76601",
-    "proofs/deflate-check.cinch": "8584d8906ce6f9f67aad89355be4eb279f3bae9e",
+    "deflate/check.cinch": "60d395a51a8cdf80002c32acb0f12a2b0ef80ec8",
+    "deflate/gzip.cinch": "b5ac0c75248e92d72f9bfbf564d196d6f00354ae",
+    "deflate/inflate.cinch": "990c0c0f8565dd48d77791c2b75c350a74d1ef1b",
+    "deflate/zlib.cinch": "72c738929e69b6c2cc25880c0b85b932d470e507",
+    "proofs/deflate-check.cinch": "767a78f4dbcbc82869470f314704fd2dc1799214",
     "proofs/false/deflate-effects-foreign/libc-move.cinch": "ae8ead9d1005a4f2259977bc91436beef604435e",
     "proofs/false/deflate-effects-foreign/libc-move/copy.cinch": "db89ccb8c65d0cf00108d7e8c3af981fe8f7ba76"
    },
