@@ -10,10 +10,10 @@
 import data/bytes
 import data/core
 import data/list hiding (concat)
-import data/option
-import data/result
+import data/option hiding (from-list, map)
+import data/result hiding (from, map)
 import effect/process hiding (run)
-import data/string
+import data/string hiding (compare, find-byte-from, find-substring-from, get-u8-at, length, load-le64-at, load-u128-at)
 import route/held
 import route/py
 import triage/load

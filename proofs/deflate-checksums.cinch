@@ -6,7 +6,7 @@
 
 import data/bytes
 import data/core
-import data/string
+import data/string hiding (compare, find-byte-from, find-substring-from, get-u8-at, load-le64-at, load-u128-at)
 import deflate/check
 
 main: Unit -> Int

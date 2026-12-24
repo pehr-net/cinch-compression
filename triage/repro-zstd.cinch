@@ -8,10 +8,10 @@
 import data/core
 import data/list
 import data/path (from-string)
-import data/result
+import data/result hiding (map)
 import effect/fs
-import effect/process
-import text/zstd
+import effect/process hiding (Error, IoError, NotFound, PermissionDenied)
+import text/zstd hiding (Error)
 
 main: [IO] Int
 main = do

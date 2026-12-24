@@ -13,9 +13,9 @@ import data/bytes
 import data/core
 import data/list hiding (concat)
 import data/nat as nat
-import data/option
-import data/result
-import data/string
+import data/option hiding (from-list, map)
+import data/result hiding (from, map)
+import data/string hiding (compare, find-byte-from, find-substring-from, get-u8-at, length, load-le64-at, load-u128-at)
 import deflate/inflate
 import effect/process
 import triage/load

@@ -10,7 +10,7 @@ import data/bytes
 import data/core
 import data/list
 import data/nat
-import data/result
+import data/result hiding (map)
 import deflate/check
 import deflate/inflate
 

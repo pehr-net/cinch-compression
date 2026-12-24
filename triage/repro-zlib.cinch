@@ -10,11 +10,11 @@ import data/bytes
 import data/core
 import data/list hiding (concat)
 import data/path (from-string)
-import data/result
-import data/string
+import data/result hiding (map)
+import data/string hiding (compare, find-byte-from, find-substring-from, get-u8-at, length, load-le64-at, load-u128-at)
 import effect/fs
-import effect/process
-import text/zlib
+import effect/process hiding (Error, IoError, NotFound, PermissionDenied)
+import text/zlib hiding (Error)
 
 say: String -> [IO] Unit
 say s = ioWrite (to-bytes (concat s "\n"))

@@ -16,16 +16,16 @@
 import data/bytes
 import data/core
 import data/list hiding (concat)
-import data/option
-import data/result
-import data/string hiding (get-u8-at)
+import data/option hiding (from-list, map)
+import data/result hiding (from, map)
+import data/string hiding (compare, find-byte-from, find-substring-from, get-u8-at, length, load-le64-at, load-u128-at)
 import deflate/check
 import deflate/gzip
 import deflate/inflate
 import deflate/zlib
 import effect/process
-import data/path
-import effect/fs
+import data/path hiding (join)
+import effect/fs hiding (Error, IoError, NotFound, PermissionDenied)
 
 -- | A line on standard output.
 say: String -> [IO] Unit

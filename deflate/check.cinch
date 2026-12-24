@@ -6,6 +6,7 @@
 import data/bytes
 import data/core
 import data/machine
+import data/nat
 
 export crc32-tables, crc32-update, adler32-update
 
@@ -21,13 +22,13 @@ t-get: Bytes -> I64 -> I64
 t-get t i =
   let n = len-i64 t in
   let j = shl i 2 in
-  if 0 <= j && j <= wrapping-sub-i64 n 4 then u32-to-i64 (load-le32-at t j) else 0
+  if 0 <= j && 4 <= n && from-i64 j <= from-i64 n - 4 then u32-to-i64 (load-le32-at t j) else 0
 
 t-set: Bytes -> I64 -> I64 -> Unit
 t-set t i v =
   let n = len-i64 t in
   let j = shl i 2 in
-  if 0 <= j && j <= wrapping-sub-i64 n 4 then store-le32-at t j (wrapping-i64-to-u32 v) else ()
+  if 0 <= j && 4 <= n && from-i64 j <= from-i64 n - 4 then store-le32-at t j (wrapping-i64-to-u32 v) else ()
 
 -- | One bit of CRC-32 division, least significant bit first, by the reflected polynomial
 -- 0xEDB88320 (RFC 1952 section 8): the definition the tables are computed from.
@@ -72,7 +73,7 @@ look t k v shift = t-get t (bit-or-i64 (shl k 8) (bit-and-i64 (shr v shift) 255)
 crc-words: Bytes -> Bytes -> I64 -> I64 -> I64 -> I64
 crc-words t b i stop c =
   let n = len-i64 b in
-  if le-i64 i stop && 0 <= i && i <= wrapping-sub-i64 n 8 then
+  if le-i64 i stop && 0 <= i && 8 <= n && from-i64 i <= from-i64 n - 8 then
     let w = wrapping-u64-to-i64 (load-le64-at b i) in
     let lo = bit-xor-i64 c (bit-and-i64 w 4294967295) in
     let hi = bit-and-i64 (shr w 32) 4294967295 in
@@ -105,7 +106,7 @@ crc32-update t crc b from n =
 adler-words: Bytes -> I64 -> I64 -> I64 -> I64 -> (I64, I64)
 adler-words b i stop a s =
   let n = len-i64 b in
-  if le-i64 i stop && 0 <= i && i <= wrapping-sub-i64 n 8 then
+  if le-i64 i stop && 0 <= i && 8 <= n && from-i64 i <= from-i64 n - 8 then
     let w = wrapping-u64-to-i64 (load-le64-at b i) in
     let b0 = bit-and-i64 w 255 in
     let b1 = bit-and-i64 (shr w 8) 255 in
