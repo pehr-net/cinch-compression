@@ -1,5 +1,5 @@
 -- | False no-fault: deflate/inflate.cinch's `to-nat` (an output size computed in I64) without
--- its `0 <= x` test, so a negative size reaches `nat-from-i64`.
+-- its `0 <= x` test, so a negative size reaches `nat/from-i64`.
 import data/bytes
 import data/core
 import data/nat

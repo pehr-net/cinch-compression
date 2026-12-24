@@ -1,5 +1,5 @@
 -- | False no-fault: deflate/inflate.cinch's `copy-into` without its `0 <= n` test, so a
--- negative length reaches `nat-from-i64`.
+-- negative length reaches `nat/from-i64`.
 import data/bytes
 import data/core
 import data/nat

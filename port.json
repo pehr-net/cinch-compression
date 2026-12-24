@@ -86,7 +86,7 @@
    "false": "proofs/false/deflate-bounds"
   },
   "deflate:parser/no-fault": {
-   "claim": "no trap is reachable from any input in deflate/inflate, gzip, zlib and check: every nat-from-i64 carries its 0 <= x evidence, nothing divides, and every shift is a total wrapping form; running out of memory is outside the claim",
+   "claim": "no trap is reachable from any input in deflate/inflate, gzip, zlib and check: every nat/from-i64 carries its 0 <= x evidence, nothing divides, and every shift is a total wrapping form; running out of memory is outside the claim",
    "check": "proofs/deflate-check.cinch",
    "proved": [
     "deflate/inflate.cinch",
