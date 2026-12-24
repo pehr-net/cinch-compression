@@ -4,3 +4,4 @@
 set -eo pipefail
 python3 -I steps/fetch.py "$PORT_SRC"
 cargo fetch --locked --quiet --manifest-path routes/crates/Cargo.toml 2>&1
+cargo fetch --locked --quiet --manifest-path lz4/judge/Cargo.toml 2>&1
