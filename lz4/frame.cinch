@@ -246,10 +246,10 @@ lz4-frame-decompress src = case lz4-frame-decompress-limit 9223372036854775807 s
   Ok b -> Ok b
   Err e -> Err e
 
--- | `lz4-frame-decompress`, refusing output longer than `limit`. No output buffer is over
--- `limit` and 16 bytes, but there can be more than one: the output is cut to length in a
--- second, a content checksum may take a copy, and a content size that is too small means
--- decoding again.
+-- | `lz4-frame-decompress`, refusing output longer than `limit`. No output buffer is longer
+-- than `limit`, or than 16 bytes when `limit` is less, but there can be more than one: the
+-- output is cut to length in a second, a content checksum may take a copy, and a content size
+-- that is too small means decoding again.
 lz4-frame-decompress-limit: (limit: I64) -> (src: Bytes) -> Result Lz4FrameError { b: Bytes | len-i64 b <= limit }
 lz4-frame-decompress-limit limit src = lz4-frame-decompress-dict (new 0) limit src
 

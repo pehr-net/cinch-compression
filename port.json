@@ -201,13 +201,13 @@
    "excluded": "the decoder writes into output buffers it allocates itself and returns, not into buffers a caller lends; that every write is in bounds is parser/bounds, and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83)"
   },
   "lz4:parser/verify-implies-safe-read": {
-   "excluded": "the decoder validates as it reads in one pass: there is no separate validator whose verdict a reader relies on"
+   "excluded": "there is no separate validator whose verdict a reader relies on: a block is checked as it is read, and the walk over a frame's headers that comes first only sizes the output, every header being tested again as its blocks are read"
   },
   "lz4:parser/validator-matches-spec": {
    "excluded": "no spec of the LZ4 block and frame formats written apart from the code; acceptance rests on conformance against liblz4 and lz4_flex (conformance/lz4/result.json)"
   },
   "lz4:parser/round-trip": {
-   "excluded": "not proved: that what lz4/compress writes decompresses to its input is tested, by its bytes being lz4_flex's or by liblz4 and lz4/frame reading them back (sections s10 and s11 of lz4/conformance.py)"
+   "excluded": "not proved: that what lz4/compress writes decompresses to its input is tested, by its bytes being lz4_flex's or by liblz4 and lz4/frame reading them back (sections s10 and s11 of lz4/conformance.py). It rests on the output buffer being large enough (`bound`, and a frame's allowance for each block), since a write that does not fit is dropped without an error"
   },
   "lz4:parser/non-malleable": {
    "excluded": "LZ4 claims no deterministic encoding: many blocks and frames decompress to one output"
@@ -216,13 +216,13 @@
    "excluded": "the input is a Bytes this process owns, never shared during a call; wide loads read overlapping bytes again, so a shared buffer would need this key"
   },
   "lz4:parser/bounded-resources": {
-   "excluded": "covered by kernel/bounded-output for what is returned, and by tail-call-only recursion; more than one buffer may be allocated on the way (lz4/frame.cinch, lz4-frame-decompress-limit), and lz4-frame-decompress takes no limit, so its output is bounded only by what the frames' block headers allow"
+   "excluded": "covered by kernel/bounded-output for what a decompressor returns. By reading, not proof: every recursion is a tail call; a decompressor may allocate more than one buffer on the way (lz4/frame.cinch, lz4-frame-decompress-limit), and lz4-frame-decompress takes no limit, so its output is bounded only by what the frames' block headers allow; a compressor allocates one buffer for the most its input can come to and a copy cut to length"
   },
   "lz4:kernel/matches-reference": {
    "excluded": "not proved: the wide copies in common/match and the 8-byte search in common/find are not shown equal to their byte-at-a-time forms; conformance tests both (conformance/lz4/result.json)"
   },
   "lz4:effects/pure-core": {
-   "claim": "every export of lz4/block, lz4/frame, lz4/compress, common/bytes, common/match and common/find is a pure function of its arguments: none has an effect in its type",
+   "claim": "no export of lz4/block, lz4/frame, lz4/compress, common/bytes, common/match and common/find has an effect in its type. Six of them write into a Bytes their caller passes, which the type does not say: byte-put and put-le32 in common/bytes, copy-literal, copy-match and copy-run in common/match, and decode in lz4/block; every other export's result depends on its arguments alone and it changes none of them",
    "entry": "proofs/lz4-check.cinch",
    "surface": [
     "lz4/block.cinch",
@@ -262,7 +262,7 @@
    "false": "proofs/false/lz4-effects-foreign"
   },
   "lz4:effects/bounded-writes": {
-   "excluded": "the codec writes into output buffers it allocates itself and returns, not into buffers a caller lends; that every write is in bounds is parser/bounds, and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83)"
+   "excluded": "six exports write into a Bytes their caller passes (byte-put and put-le32 in common/bytes, copy-literal, copy-match and copy-run in common/match, and decode in lz4/block), and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83); that every such write is in bounds is parser/bounds. The compressors and decompressors write only into buffers they allocate themselves"
   },
   "lz4:parser/bounds": {
    "claim": "every byte read, write and copy in lz4/block, lz4/frame, lz4/compress, common/bytes, common/match and common/find is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site; the standard library's xxHash-32, which the frame's checksums call on input and output bytes, is outside the claim",
@@ -291,7 +291,7 @@
    "false": "proofs/false/lz4-no-fault"
   },
   "lz4:parser/terminates": {
-   "claim": "every loop in lz4/block, lz4/frame, lz4/compress, common/bytes, common/match and common/find terminates on every input, by a measure the checker proves (input left, bytes left to copy); the standard library's xxHash-32, which the frame's checksums call on input and output bytes, is outside the claim: its loops state no measure",
+   "claim": "every loop in lz4/block, lz4/frame, lz4/compress, common/bytes, common/match and common/find terminates on every input, by a measure the checker proves (input left, bytes left to copy, the length left to write, bytes back to the last one written); the standard library's xxHash-32, which the frame's checksums call on input and output bytes, is outside the claim: its loops state no measure",
    "check": "proofs/lz4-check.cinch",
    "proved": [
     "lz4/block.cinch",
