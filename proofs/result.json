@@ -1,0 +1,85 @@
+{
+ "date": "2026-12-23T21:40:30-0600",
+ "port_commit": "0b77a3311-dirty",
+ "machine": "chatg",
+ "stage3": "/var/lib/cinch-arrow/work/cinch-stage3-up/build/bootstrap/stage3",
+ "opt": 2,
+ "claims": {
+  "deflate:parser/bounds": {
+   "claim": "every byte read, write and copy in deflate/inflate, gzip and zlib is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site",
+   "check": "proofs/deflate-check.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "deflate/gzip.cinch": "9c5e9ee7aeb5168e3925c822a2b0dc47d9d13f5e",
+    "deflate/inflate.cinch": "066b3ca25fc0ebc60a5728167d71c16a638976c4",
+    "deflate/zlib.cinch": "25e4f1e0bbe3d2fb3d584e63ebea134c23625e05",
+    "proofs/deflate-check.cinch": "b5c9bec9909f80eaa5c4502548a2265da4b28755",
+    "proofs/false/deflate-bounds/byte-write.cinch": "ab420c07ad8b93cb1056524152eab74ede1d726b",
+    "proofs/false/deflate-bounds/fast-refill.cinch": "2f8f5c74bdb7fb00d8a5c14ded77e667eb1f6bb1",
+    "proofs/false/deflate-bounds/match-copy.cinch": "7bc766579e0bb82181384ceab6858ca4c22e1a29",
+    "proofs/false/deflate-bounds/match-splat.cinch": "423617fe5a03fb04c03c6711ab6b61cbf1ebcec7",
+    "proofs/false/deflate-bounds/member-join.cinch": "007d8f5deeefa931792e8844b6b18ad4cd31215d",
+    "proofs/false/deflate-bounds/slow-refill.cinch": "98b708443d93e6b364ee24daf889d66eaa13a68d",
+    "proofs/false/deflate-bounds/stored-copy.cinch": "274baea447fc32f8fcce9fc6b71fe3c6da42b050",
+    "proofs/false/deflate-bounds/table-entry-read.cinch": "a2056736265cf47b67192972d5b74fcc317e645d",
+    "proofs/false/deflate-bounds/word-read.cinch": "046321f82f267861e439f3f5e452f66ab2e1ceb5"
+   },
+   "false": {
+    "proofs/false/deflate-bounds/byte-write.cinch": "refused",
+    "proofs/false/deflate-bounds/fast-refill.cinch": "refused",
+    "proofs/false/deflate-bounds/match-copy.cinch": "refused",
+    "proofs/false/deflate-bounds/match-splat.cinch": "refused",
+    "proofs/false/deflate-bounds/member-join.cinch": "refused",
+    "proofs/false/deflate-bounds/slow-refill.cinch": "refused",
+    "proofs/false/deflate-bounds/stored-copy.cinch": "refused",
+    "proofs/false/deflate-bounds/table-entry-read.cinch": "refused",
+    "proofs/false/deflate-bounds/word-read.cinch": "refused"
+   }
+  },
+  "deflate:parser/no-fault": {
+   "claim": "no trap is reachable from any input in deflate/inflate, gzip and zlib: every nat-from-i64 carries its 0 <= x evidence, nothing divides, and every shift is a total wrapping form; running out of memory is outside the claim",
+   "check": "proofs/deflate-check.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "deflate/gzip.cinch": "9c5e9ee7aeb5168e3925c822a2b0dc47d9d13f5e",
+    "deflate/inflate.cinch": "066b3ca25fc0ebc60a5728167d71c16a638976c4",
+    "deflate/zlib.cinch": "25e4f1e0bbe3d2fb3d584e63ebea134c23625e05",
+    "proofs/deflate-check.cinch": "b5c9bec9909f80eaa5c4502548a2265da4b28755",
+    "proofs/false/deflate-no-fault/copy-length.cinch": "bb35ef9aac58e56981a1cd29aa4a341a90e4d7ba",
+    "proofs/false/deflate-no-fault/member-offset.cinch": "78fb59d2f6ff66d972d211f998c216ba466a8ad1",
+    "proofs/false/deflate-no-fault/size-to-nat.cinch": "3d37944c5afc064b1848f14d2e926c3ed04685da"
+   },
+   "false": {
+    "proofs/false/deflate-no-fault/copy-length.cinch": "refused",
+    "proofs/false/deflate-no-fault/member-offset.cinch": "refused",
+    "proofs/false/deflate-no-fault/size-to-nat.cinch": "refused"
+   }
+  },
+  "deflate:parser/terminates": {
+   "claim": "every loop in deflate/inflate, gzip and zlib terminates on every input, by a measure the checker proves (input bits left, bits still wanted, table entries left, code lengths left, members left), except codes and run-codes",
+   "check": "proofs/deflate-check.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "deflate/gzip.cinch": "9c5e9ee7aeb5168e3925c822a2b0dc47d9d13f5e",
+    "deflate/inflate.cinch": "066b3ca25fc0ebc60a5728167d71c16a638976c4",
+    "deflate/zlib.cinch": "25e4f1e0bbe3d2fb3d584e63ebea134c23625e05",
+    "proofs/deflate-check.cinch": "b5c9bec9909f80eaa5c4502548a2265da4b28755",
+    "proofs/false/deflate-terminates/bits-wanted.cinch": "83cd0e0818d5f3e807a9f9df69f803719138f033",
+    "proofs/false/deflate-terminates/block-progress.cinch": "46866306b7ff730641071cef0747e1da80260fae",
+    "proofs/false/deflate-terminates/member-start.cinch": "743de9416789b8a5d241711942eeae7c65f5fc13",
+    "proofs/false/deflate-terminates/repeat-count.cinch": "cf064ee628667eee0f7ecb20b4e009279b7e3080",
+    "proofs/false/deflate-terminates/table-fill.cinch": "32d4c7b60ac01ee3b5cddbe9a8fee139cf48a625"
+   },
+   "false": {
+    "proofs/false/deflate-terminates/bits-wanted.cinch": "refused",
+    "proofs/false/deflate-terminates/block-progress.cinch": "refused",
+    "proofs/false/deflate-terminates/member-start.cinch": "refused",
+    "proofs/false/deflate-terminates/repeat-count.cinch": "refused",
+    "proofs/false/deflate-terminates/table-fill.cinch": "refused"
+   }
+  }
+ }
+}

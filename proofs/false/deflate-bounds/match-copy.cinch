@@ -1,0 +1,18 @@
+-- | False bounds: deflate/inflate.cinch's `copy-words` (a match of distance 8 or more, copied
+-- a word at a time) with the source's bound one byte too loose (`s <= on - 7`).
+import data/bytes
+import data/core
+
+copy-words: Bytes -> I64 -> I64 -> I64 -> Unit
+copy-words out d s n =
+  if gt-i64 n 0 then
+    let on = bytes-len-i64 out in
+    if 0 <= s && s <= wrapping-sub-i64 on 7 && 0 <= d && d <= wrapping-sub-i64 on 8 then
+      let w = bytes-load-le64-at out s in
+      let _ = bytes-store-le64-at out d w in
+      copy-words out (wrapping-add-i64 d 8) (wrapping-add-i64 s 8) (wrapping-sub-i64 n 8)
+    else ()
+  else ()
+
+main: [IO] Int
+main = let _ = copy-words (bytes-new 64) 16 0 16 in 0

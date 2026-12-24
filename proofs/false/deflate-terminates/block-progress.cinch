@@ -1,0 +1,20 @@
+-- | False terminates: deflate/inflate.cinch's `blocks` refusing a block that consumed no
+-- input only when the bits left rose (`left < left2`), so a block that consumed none
+-- recurses with the same measure.
+import data/bytes
+import data/core
+
+-- | The bits left after the next block: what the decoder's reader reports.
+after-block: Bytes -> I64 -> I64
+after-block b left = if 0 < bytes-len-i64 b then wrapping-sub-i64 left 3 else left
+
+#[decreases(left)]
+blocks: Bytes -> I64 -> I64
+blocks b left =
+  let left2 = after-block b left in
+  if left2 < 0 then -1
+  else if left < left2 then -1
+  else blocks b left2
+
+main: [IO] Int
+main = if eq-i64 (blocks (bytes-new 16) 9) (-1) then 0 else 1

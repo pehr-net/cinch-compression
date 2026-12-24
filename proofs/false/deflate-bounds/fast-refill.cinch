@@ -1,0 +1,12 @@
+-- | False bounds: the fast refill of deflate/inflate.cinch's `codes`, an 8-byte load at the
+-- input position, with its bound one byte too loose (`ip <= sn - 7`).
+import data/bytes
+import data/core
+
+refill: Bytes -> I64 -> U64
+refill src ip =
+  let sn = bytes-len-i64 src in
+  if 0 <= ip && ip <= wrapping-sub-i64 sn 7 then bytes-load-le64-at src ip else 0
+
+main: [IO] Int
+main = if eq-u64 (refill (bytes-new 16) 2) 0 then 0 else 1

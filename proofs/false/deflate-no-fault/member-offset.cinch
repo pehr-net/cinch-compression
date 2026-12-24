@@ -1,0 +1,18 @@
+-- | False no-fault: deflate/gzip.cinch's `join-into` without its `0 <= at` test, so a
+-- member longer than the room left reaches `nat-from-i64` with a negative offset.
+import data/bytes
+import data/core
+import data/list
+
+join-into: Bytes -> I64 -> List Bytes -> Unit
+join-into out end xs = case xs of
+  Nil -> ()
+  Cons x rest ->
+    let k = bytes-len-i64 x in
+    let at = wrapping-sub-i64 end k in
+    let an = nat-from-i64 at in
+    let _ = (if an + bytes-len x <= bytes-len out then bytes-copy-range out x an 0 (bytes-len x) else ()) in
+    join-into out at rest
+
+main: [IO] Int
+main = let _ = join-into (bytes-new 16) 16 [bytes-new 8] in 0

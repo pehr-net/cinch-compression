@@ -1,0 +1,16 @@
+-- | False no-fault: deflate/inflate.cinch's `copy-range` without its `0 <= n` test, so a
+-- negative length reaches `nat-from-i64`.
+import data/bytes
+import data/core
+
+copy-range: Bytes -> I64 -> Bytes -> I64 -> I64 -> Unit
+copy-range dst di src si n =
+  if 0 <= di && 0 <= si then
+    let din = nat-from-i64 di in
+    let sin = nat-from-i64 si in
+    let cn = nat-from-i64 n in
+    if din + cn <= bytes-len dst && sin + cn <= bytes-len src then bytes-copy-range dst src din sin cn else ()
+  else ()
+
+main: [IO] Int
+main = let _ = copy-range (bytes-new 16) 0 (bytes-new 16) 0 8 in 0

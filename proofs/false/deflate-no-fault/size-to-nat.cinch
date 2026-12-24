@@ -1,0 +1,10 @@
+-- | False no-fault: deflate/inflate.cinch's `to-nat` (an output size computed in I64) without
+-- its `0 <= x` test, so a negative size reaches `nat-from-i64`.
+import data/bytes
+import data/core
+
+to-nat: I64 -> Nat
+to-nat x = nat-from-i64 x
+
+main: [IO] Int
+main = if bytes-len (bytes-new (to-nat 4)) == 4 then 0 else 1

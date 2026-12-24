@@ -1,0 +1,16 @@
+-- | False terminates: deflate/inflate.cinch's `need-from` without its `n <= 56`
+-- precondition, so the step `bc + 8` may wrap and the bits wanted, `n - bc`, need not fall.
+import data/bytes
+import data/core
+
+#[decreases(n - bc)]
+need-from: (src: Bytes) -> (ip: I64) -> (bb: U64) -> (bc: I64) -> (n: I64) -> I64
+need-from src ip bb bc n =
+  if n <= bc then bc
+  else
+    let b = (if 0 <= ip && ip < bytes-len-i64 src then u8-to-u64 (bytes-get-u8-at src ip) else 0) in
+    let bb2 = bit-or-u64 bb (wrapping-shl-u64 b (wrapping-i64-to-u32 bc)) in
+    need-from src (wrapping-add-i64 ip 1) bb2 (wrapping-add-i64 bc 8) n
+
+main: [IO] Int
+main = if eq-i64 (need-from (bytes-new 16) 0 0 0 24) 24 then 0 else 1

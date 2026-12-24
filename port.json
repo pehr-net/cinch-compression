@@ -5,6 +5,7 @@
   "upstream.json",
   "steps",
   "deflate",
+  "proofs",
   "triage",
   "routes/crates/Cargo.toml",
   "routes/crates/Cargo.lock"
@@ -70,6 +71,58 @@
    "help": "reads only: build deflate/leak.cinch with each Stage 3 given and report each mode's peak memory and leak count (FILE MODES STAGE3...)",
    "sandbox": "build",
    "script": "steps/leak.sh"
+  }
+ },
+ "proofs": {
+  "deflate:parser/bounds": {
+   "claim": "every byte read, write and copy in deflate/inflate, gzip and zlib is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site",
+   "check": "proofs/deflate-check.cinch",
+   "proved": [
+    "deflate/inflate.cinch",
+    "deflate/gzip.cinch",
+    "deflate/zlib.cinch"
+   ],
+   "false": "proofs/false/deflate-bounds"
+  },
+  "deflate:parser/no-fault": {
+   "claim": "no trap is reachable from any input in deflate/inflate, gzip and zlib: every nat-from-i64 carries its 0 <= x evidence, nothing divides, and every shift is a total wrapping form; running out of memory is outside the claim",
+   "check": "proofs/deflate-check.cinch",
+   "proved": [
+    "deflate/inflate.cinch",
+    "deflate/gzip.cinch",
+    "deflate/zlib.cinch"
+   ],
+   "false": "proofs/false/deflate-no-fault"
+  },
+  "deflate:parser/terminates": {
+   "claim": "every loop in deflate/inflate, gzip and zlib terminates on every input, by a measure the checker proves (input bits left, bits still wanted, table entries left, code lengths left, members left), except codes and run-codes",
+   "status": "partial",
+   "tested": "codes and run-codes terminate on every conformance stream (18,929 of 18,929); their progress rests on decode-table invariants the checker cannot read (friction 66)",
+   "check": "proofs/deflate-check.cinch",
+   "proved": [
+    "deflate/inflate.cinch",
+    "deflate/gzip.cinch",
+    "deflate/zlib.cinch"
+   ],
+   "false": "proofs/false/deflate-terminates"
+  },
+  "deflate:parser/verify-implies-safe-read": {
+   "excluded": "inflate validates as it reads in one pass: there is no separate validator whose verdict a reader relies on"
+  },
+  "deflate:parser/validator-matches-spec": {
+   "excluded": "no spec of RFC 1951, 1952 or 1950 written apart from the code; acceptance rests on conformance against zlib, 18,929 of 18,929 (conformance/deflate/result.json)"
+  },
+  "deflate:parser/round-trip": {
+   "excluded": "the port has no DEFLATE encoder, and DEFLATE admits many encodings of one output"
+  },
+  "deflate:parser/non-malleable": {
+   "excluded": "DEFLATE claims no deterministic encoding: many streams inflate to one output"
+  },
+  "deflate:parser/single-fetch": {
+   "excluded": "the input is a Bytes this process owns, never shared during a call; the fast refill re-reads overlapping bytes, as libdeflate does, so a shared buffer would need this key"
+  },
+  "deflate:parser/bounded-resources": {
+   "excluded": "covered by kernel/bounded-output (the caller's output limit) and tail-call-only recursion; the decoder enforces a limit only when the caller passes one (InflateLimit), and inflate-raw, gzip-decompress, zlib-decompress and zlib-decompress-sized pass none, so their output is bounded only by DEFLATE's 1032 to 1 expansion"
   }
  }
 }
