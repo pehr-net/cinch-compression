@@ -1,32 +1,35 @@
 {
- "date": "2026-12-23T21:40:30-0600",
- "port_commit": "0b77a3311-dirty",
+ "date": "2026-12-24T00:57:43-0600",
+ "port_commit": "9203896dd",
  "machine": "chatg",
- "stage3": "/var/lib/cinch-arrow/work/cinch-stage3-up/build/bootstrap/stage3",
+ "stage3": "/var/lib/cinch-arrow/work/cinch-stage3-combined/build/bootstrap/stage3",
  "opt": 2,
  "claims": {
   "deflate:parser/bounds": {
-   "claim": "every byte read, write and copy in deflate/inflate, gzip and zlib is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site",
+   "claim": "every byte read, write and copy in deflate/inflate, gzip, zlib and check is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site",
    "check": "proofs/deflate-check.cinch",
    "built": true,
    "obligations": null,
    "files": {
-    "deflate/gzip.cinch": "9c5e9ee7aeb5168e3925c822a2b0dc47d9d13f5e",
-    "deflate/inflate.cinch": "066b3ca25fc0ebc60a5728167d71c16a638976c4",
-    "deflate/zlib.cinch": "25e4f1e0bbe3d2fb3d584e63ebea134c23625e05",
-    "proofs/deflate-check.cinch": "b5c9bec9909f80eaa5c4502548a2265da4b28755",
-    "proofs/false/deflate-bounds/byte-write.cinch": "ab420c07ad8b93cb1056524152eab74ede1d726b",
-    "proofs/false/deflate-bounds/fast-refill.cinch": "2f8f5c74bdb7fb00d8a5c14ded77e667eb1f6bb1",
-    "proofs/false/deflate-bounds/match-copy.cinch": "7bc766579e0bb82181384ceab6858ca4c22e1a29",
-    "proofs/false/deflate-bounds/match-splat.cinch": "423617fe5a03fb04c03c6711ab6b61cbf1ebcec7",
-    "proofs/false/deflate-bounds/member-join.cinch": "007d8f5deeefa931792e8844b6b18ad4cd31215d",
-    "proofs/false/deflate-bounds/slow-refill.cinch": "98b708443d93e6b364ee24daf889d66eaa13a68d",
-    "proofs/false/deflate-bounds/stored-copy.cinch": "274baea447fc32f8fcce9fc6b71fe3c6da42b050",
-    "proofs/false/deflate-bounds/table-entry-read.cinch": "a2056736265cf47b67192972d5b74fcc317e645d",
-    "proofs/false/deflate-bounds/word-read.cinch": "046321f82f267861e439f3f5e452f66ab2e1ceb5"
+    "deflate/check.cinch": "0f3d4920921fa5231441d147d6bd1143f4720d0f",
+    "deflate/gzip.cinch": "6c108de25923e3e3b3bbc66b7b7d9ee87ffc4ab1",
+    "deflate/inflate.cinch": "68e0936b6b397f4cfc0c2b2b7137c994084ff775",
+    "deflate/zlib.cinch": "9d31dac72c2793fb89d2cf3ecbbe3a142de76601",
+    "proofs/deflate-check.cinch": "8584d8906ce6f9f67aad89355be4eb279f3bae9e",
+    "proofs/false/deflate-bounds/byte-write.cinch": "8110c206b798e9bf6da0ca36ce4c56911020d349",
+    "proofs/false/deflate-bounds/check-crc-word-read.cinch": "12bc974286fe534d915f71d26c7ad9cb64d49e0f",
+    "proofs/false/deflate-bounds/fast-refill.cinch": "474ae3d99d05e1cc370a19c70bf2954d37d6f7c9",
+    "proofs/false/deflate-bounds/match-copy.cinch": "274888c6fe559f02530b0daa8a973e9390fbc966",
+    "proofs/false/deflate-bounds/match-splat.cinch": "afdb55ac6fac5834e71ecb32fabbe7c19aded70f",
+    "proofs/false/deflate-bounds/member-join.cinch": "4ffd18273c4e4f9f2055b3034258a11520189400",
+    "proofs/false/deflate-bounds/slow-refill.cinch": "ec23a71c1862f8dfdac08574969c4c04c116d011",
+    "proofs/false/deflate-bounds/stored-copy.cinch": "6940d5c605c23d6bd51c8d8ffbdcd81a8b8b41c0",
+    "proofs/false/deflate-bounds/table-entry-read.cinch": "205d5fbf98ef156dfe7e93280792412fae105375",
+    "proofs/false/deflate-bounds/word-read.cinch": "bd9e5e9d8eb3ceb3f8c98db6f5b4332a31507316"
    },
    "false": {
     "proofs/false/deflate-bounds/byte-write.cinch": "refused",
+    "proofs/false/deflate-bounds/check-crc-word-read.cinch": "refused",
     "proofs/false/deflate-bounds/fast-refill.cinch": "refused",
     "proofs/false/deflate-bounds/match-copy.cinch": "refused",
     "proofs/false/deflate-bounds/match-splat.cinch": "refused",
@@ -38,18 +41,19 @@
    }
   },
   "deflate:parser/no-fault": {
-   "claim": "no trap is reachable from any input in deflate/inflate, gzip and zlib: every nat-from-i64 carries its 0 <= x evidence, nothing divides, and every shift is a total wrapping form; running out of memory is outside the claim",
+   "claim": "no trap is reachable from any input in deflate/inflate, gzip, zlib and check: every nat/from-i64 carries its 0 <= x evidence, nothing divides, and every shift is a total wrapping form; running out of memory is outside the claim",
    "check": "proofs/deflate-check.cinch",
    "built": true,
    "obligations": null,
    "files": {
-    "deflate/gzip.cinch": "9c5e9ee7aeb5168e3925c822a2b0dc47d9d13f5e",
-    "deflate/inflate.cinch": "066b3ca25fc0ebc60a5728167d71c16a638976c4",
-    "deflate/zlib.cinch": "25e4f1e0bbe3d2fb3d584e63ebea134c23625e05",
-    "proofs/deflate-check.cinch": "b5c9bec9909f80eaa5c4502548a2265da4b28755",
-    "proofs/false/deflate-no-fault/copy-length.cinch": "bb35ef9aac58e56981a1cd29aa4a341a90e4d7ba",
-    "proofs/false/deflate-no-fault/member-offset.cinch": "78fb59d2f6ff66d972d211f998c216ba466a8ad1",
-    "proofs/false/deflate-no-fault/size-to-nat.cinch": "3d37944c5afc064b1848f14d2e926c3ed04685da"
+    "deflate/check.cinch": "0f3d4920921fa5231441d147d6bd1143f4720d0f",
+    "deflate/gzip.cinch": "6c108de25923e3e3b3bbc66b7b7d9ee87ffc4ab1",
+    "deflate/inflate.cinch": "68e0936b6b397f4cfc0c2b2b7137c994084ff775",
+    "deflate/zlib.cinch": "9d31dac72c2793fb89d2cf3ecbbe3a142de76601",
+    "proofs/deflate-check.cinch": "8584d8906ce6f9f67aad89355be4eb279f3bae9e",
+    "proofs/false/deflate-no-fault/copy-length.cinch": "9137909d8d46d42a4811dd2a3fdd91ae2829ca39",
+    "proofs/false/deflate-no-fault/member-offset.cinch": "e4c458d79420ef9b3cea26c0ed92d7cc19d1ccc8",
+    "proofs/false/deflate-no-fault/size-to-nat.cinch": "bbb7c55996b919611256837ec4acc36ed8bb653a"
    },
    "false": {
     "proofs/false/deflate-no-fault/copy-length.cinch": "refused",
@@ -58,27 +62,45 @@
    }
   },
   "deflate:parser/terminates": {
-   "claim": "every loop in deflate/inflate, gzip and zlib terminates on every input, by a measure the checker proves (input bits left, bits still wanted, table entries left, code lengths left, members left), except codes and run-codes",
+   "claim": "every loop in deflate/inflate, gzip, zlib and check terminates on every input, by a measure the checker proves (input bits left, bits still wanted, table entries left, code lengths left, members left, checksum bytes left), except codes and run-codes",
    "check": "proofs/deflate-check.cinch",
    "built": true,
    "obligations": null,
    "files": {
-    "deflate/gzip.cinch": "9c5e9ee7aeb5168e3925c822a2b0dc47d9d13f5e",
-    "deflate/inflate.cinch": "066b3ca25fc0ebc60a5728167d71c16a638976c4",
-    "deflate/zlib.cinch": "25e4f1e0bbe3d2fb3d584e63ebea134c23625e05",
-    "proofs/deflate-check.cinch": "b5c9bec9909f80eaa5c4502548a2265da4b28755",
-    "proofs/false/deflate-terminates/bits-wanted.cinch": "83cd0e0818d5f3e807a9f9df69f803719138f033",
-    "proofs/false/deflate-terminates/block-progress.cinch": "46866306b7ff730641071cef0747e1da80260fae",
-    "proofs/false/deflate-terminates/member-start.cinch": "743de9416789b8a5d241711942eeae7c65f5fc13",
-    "proofs/false/deflate-terminates/repeat-count.cinch": "cf064ee628667eee0f7ecb20b4e009279b7e3080",
-    "proofs/false/deflate-terminates/table-fill.cinch": "32d4c7b60ac01ee3b5cddbe9a8fee139cf48a625"
+    "deflate/check.cinch": "0f3d4920921fa5231441d147d6bd1143f4720d0f",
+    "deflate/gzip.cinch": "6c108de25923e3e3b3bbc66b7b7d9ee87ffc4ab1",
+    "deflate/inflate.cinch": "68e0936b6b397f4cfc0c2b2b7137c994084ff775",
+    "deflate/zlib.cinch": "9d31dac72c2793fb89d2cf3ecbbe3a142de76601",
+    "proofs/deflate-check.cinch": "8584d8906ce6f9f67aad89355be4eb279f3bae9e",
+    "proofs/false/deflate-terminates/bits-wanted.cinch": "c5398f5176345133e08b2bb4e85d3b5d6e05e460",
+    "proofs/false/deflate-terminates/block-progress.cinch": "22ae03e79231fe5109d292e1ed2699d5e3dd70cc",
+    "proofs/false/deflate-terminates/check-crc-byte-progress.cinch": "7279fca1c1be6f051eb0975ba7972ff6b30efd7f",
+    "proofs/false/deflate-terminates/member-start.cinch": "d68266f44494ad2d502d30eabe14117400d08c0d",
+    "proofs/false/deflate-terminates/repeat-count.cinch": "d6a678f63e65097491ba290b72230e1438edb276",
+    "proofs/false/deflate-terminates/table-fill.cinch": "dad4957a0724f4867857f111f0f0e0a596cfdd7f"
    },
    "false": {
     "proofs/false/deflate-terminates/bits-wanted.cinch": "refused",
     "proofs/false/deflate-terminates/block-progress.cinch": "refused",
+    "proofs/false/deflate-terminates/check-crc-byte-progress.cinch": "refused",
     "proofs/false/deflate-terminates/member-start.cinch": "refused",
     "proofs/false/deflate-terminates/repeat-count.cinch": "refused",
     "proofs/false/deflate-terminates/table-fill.cinch": "refused"
+   }
+  },
+  "deflate:kernel/matches-reference": {
+   "claim": "each step deflate/check's CRC-32 and Adler-32 take equals the bytewise definition: a table lookup equals eight bit steps of the reflected polynomial 0xEDB88320 (RFC 1952 section 8), Adler-32's eight-byte step equals eight byte steps (RFC 1950 section 9), and mod-base keeps the residue modulo 65521 and lands in 0 to 65520 below 2^48. Proved: the CRC-32 table step (crc-table-step). Assumed, not proved, as axioms: both Adler-32 lemmas (adler8-a-matches, adler8-s-matches) and the three mod-base lemmas (fold16-keeps-residue, mod-base-in-range, mod-base-not-negative), because no tactic at 078988572 proves a three-term identity of wrapping additions (cinch-patch-series friction 89)",
+   "check": "proofs/deflate-checksums.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "proofs/deflate-checksums.cinch": "f18f25c50f1f8d1910ceb55e56dacba56b622c96",
+    "proofs/false/deflate-matches-reference/check-crc-no-byte-mask.cinch": "14259b869842e7b40ae6be5c4c070ae5ec5b1fad",
+    "proofs/false/deflate-matches-reference/check-crc-wrong-polynomial.cinch": "b6f57c43c42e6a6687330e25ce52134ee91ed960"
+   },
+   "false": {
+    "proofs/false/deflate-matches-reference/check-crc-no-byte-mask.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-crc-wrong-polynomial.cinch": "refused"
    }
   }
  }
