@@ -25,7 +25,7 @@ import deflate/check (crc32-tables, crc32-update)
 import effect/fs (read)
 import effect/process (args)
 import lz4/block (Lz4BlockError, lz4-block-decompress, lz4-block-decompress-dict, lz4-block-error-message)
-import lz4/frame (Lz4FrameError (..), lz4-frame-decompress, lz4-frame-decompress-dict, lz4-frame-decompress-limit, lz4-frame-error-message)
+import lz4/frame (Lz4FrameError, Lz4FrameLimit, Lz4FrameTruncated, lz4-frame-decompress, lz4-frame-decompress-dict, lz4-frame-decompress-limit, lz4-frame-error-message)
 
 -- | A line on standard output.
 line: String -> [IO] Unit
@@ -79,6 +79,28 @@ blocked: Bytes -> (I64 -> Bytes -> Result Lz4BlockError Bytes) -> Bytes -> Strin
 blocked crc f b = case split b of
   (size, block) -> block-said crc (f size block)
 
+-- The decompressors as `framed` and `blocked` take them, the bound in each result's type dropped.
+
+capped: Bytes -> Result Lz4FrameError Bytes
+capped s = case lz4-frame-decompress-limit cap s of
+  Ok b -> Ok b
+  Err e -> Err e
+
+frame-with: Bytes -> Bytes -> Result Lz4FrameError Bytes
+frame-with d s = case lz4-frame-decompress-dict d no-limit s of
+  Ok b -> Ok b
+  Err e -> Err e
+
+block-plain: I64 -> Bytes -> Result Lz4BlockError Bytes
+block-plain n s = case lz4-block-decompress n s of
+  Ok b -> Ok b
+  Err e -> Err e
+
+block-with: Bytes -> I64 -> Bytes -> Result Lz4BlockError Bytes
+block-with d n s = case lz4-block-decompress-dict d n s of
+  Ok b -> Ok b
+  Err e -> Err e
+
 each: (Bytes -> String) -> List String -> Int -> [IO] Int
 each say paths worst = case paths of
   Nil -> worst
@@ -109,11 +131,11 @@ main = do
   case words of
     Ok ws -> case ws of
       Cons mode paths ->
-        if mode == "plain" then each (framed crc (\s -> lz4-frame-decompress s)) paths 0
-        else if mode == "cap" then each (framed crc (\s -> lz4-frame-decompress-limit cap s)) paths 0
-        else if mode == "block" then each (blocked crc (\n s -> lz4-block-decompress n s)) paths 0
-        else if mode == "dict" then with-dict (\d -> framed crc (\s -> lz4-frame-decompress-dict d no-limit s)) paths
-        else if mode == "block-dict" then with-dict (\d -> blocked crc (\n s -> lz4-block-decompress-dict d n s)) paths
+        if mode == "plain" then each (framed crc lz4-frame-decompress) paths 0
+        else if mode == "cap" then each (framed crc capped) paths 0
+        else if mode == "block" then each (blocked crc block-plain) paths 0
+        else if mode == "dict" then with-dict (\d -> framed crc (frame-with d)) paths
+        else if mode == "block-dict" then with-dict (\d -> blocked crc (block-with d)) paths
         else 64
       Nil -> 64
     _ -> 64

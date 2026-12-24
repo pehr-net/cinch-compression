@@ -18,7 +18,7 @@ import data/nat (from-i64)
 import data/option (None, Option, Some)
 import data/result (Err, Ok, Result)
 import data/string (String)
-import lz4/block (Decoded (..), Lz4BlockError (..), finish, sequences)
+import lz4/block (BlockBad, Decoded, Lz4BlockError, Lz4OutputTooSmall, finish, sequences)
 import text/xx-hash (xxh32)
 
 export Lz4FrameError (..), lz4-frame-error-message

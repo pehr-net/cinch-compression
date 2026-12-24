@@ -1,10 +1,10 @@
--- | False bounds: lz4/block.cinch's `copy-16` with 8 bytes of room asked of the source, so the
+-- | False bounds: lz4/block.cinch's `copy-wide` with 8 bytes of room asked of the source, so the
 -- fixed copy of literals reads past the input.
 import data/bytes (len-i64, load-u128-at, new, store-u128-at)
 import data/nat (from-i64)
 
-copy-16: Bytes -> I64 -> Bytes -> I64 -> Unit
-copy-16 dst d src s =
+copy-wide: Bytes -> I64 -> Bytes -> I64 -> Unit
+copy-wide dst d src s =
   let dn = len-i64 dst in
   let sn = len-i64 src in
   if 0 <= s && 0 <= d && 16 <= sn && 16 <= dn && from-i64 s <= from-i64 sn - 8 && from-i64 d <= from-i64 dn - 16 then
@@ -12,4 +12,4 @@ copy-16 dst d src s =
   else ()
 
 main: [IO] Int
-main = let _ = copy-16 (new 32) 0 (new 32) 0 in 0
+main = let _ = copy-wide (new 32) 0 (new 32) 0 in 0

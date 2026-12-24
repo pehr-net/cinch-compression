@@ -70,8 +70,8 @@ length-sum src from past =
   wrapping-add-i64 (wrapping-mul-i64 (wrapping-sub-i64 last from) 255) (byte-at src last)
 
 -- | Sixteen bytes, whatever they hold; nothing where either end lacks the room.
-copy-16: Bytes -> I64 -> Bytes -> I64 -> Unit
-copy-16 dst d src s =
+copy-wide: Bytes -> I64 -> Bytes -> I64 -> Unit
+copy-wide dst d src s =
   let dn = len-i64 dst in
   let sn = len-i64 src in
   if 0 <= s && 0 <= d && 16 <= sn && 16 <= dn && from-i64 s <= from-i64 sn - 16 && from-i64 d <= from-i64 dn - 16 then
@@ -84,8 +84,8 @@ short-match: Bytes -> I64 -> I64 -> I64 -> Unit
 short-match out op dist n =
   if ge-i64 dist 16 then
     let s = wrapping-sub-i64 op dist in
-    let _ = copy-16 out op out s in
-    if gt-i64 n 16 then copy-16 out (wrapping-add-i64 op 16) out (wrapping-add-i64 s 16) else ()
+    let _ = copy-wide out op out s in
+    if gt-i64 n 16 then copy-wide out (wrapping-add-i64 op 16) out (wrapping-add-i64 s 16) else ()
   else copy-match out op dist n
 
 -- | A match of `n` bytes that writes nothing at or past `top`: whole words where they fit, then
@@ -121,7 +121,7 @@ sequences src ip stop out op low top dict =
     let ll = shr token 4 in
     let ml = bit-and-i64 token 15 in
     if lt-i64 ll 15 && lt-i64 ml 15 && le-i64 (wrapping-add-i64 at 18) stop && le-i64 (wrapping-add-i64 op 48) top then
-      let _ = copy-16 out op src at in
+      let _ = copy-wide out op src at in
       let past = wrapping-add-i64 at ll in
       let dist = le16 src past in
       let op2 = wrapping-add-i64 op ll in

@@ -2,9 +2,9 @@
 
 Compression codecs for Cinch, written in Cinch and judged against the Rust crates and Python
 packages a program would otherwise call: DEFLATE (with the zlib and gzip framings) first, then
-LZ4, Snappy, Zstandard and bzip2, a directory each. **Status: DEFLATE and Zstandard
-decompression pass conformance (18,929 and 29,442 cases); Zstandard is not yet timed; nothing
-here is a release.**
+LZ4, Snappy, Zstandard and bzip2, a directory each. **Status: DEFLATE, Zstandard and LZ4
+decompression pass conformance (18,929, 29,442 and 31,689 cases); Zstandard and LZ4 are not yet
+timed; nothing here is a release.**
 
 ## What works
 
@@ -12,7 +12,7 @@ here is a release.**
 | --- | --- | --- | --- |
 | DEFLATE, zlib, gzip | passes conformance; keeps memory when its output grows (below) | not started | deflate/ |
 | Zstandard | passes conformance | the standard library's | zstd/ |
-| LZ4, block and frame | written, conformance not yet run | not started | lz4/ |
+| LZ4, block and frame | passes conformance | not started | lz4/ |
 | Snappy, bzip2 | the standard library's, measured in the triage | the same | planned |
 
 ## Why this port exists, and the triage
