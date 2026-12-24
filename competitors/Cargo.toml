@@ -1,0 +1,15 @@
+# The plain Rust a program writes around zlib-rs 0.6.10 to call its one-shot functions
+# (src/lib.rs), called through the crates route like the crates themselves.
+[package]
+name = "compression-competitors"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+# Zlib. As routes/crates/Cargo.toml pins it, with the features flate2's zlib-rs backend asks
+# for, so the one build serves both and flate2 is timed as it is shipped.
+zlib-rs = { version = "=0.6.10", default-features = false, features = ["rust-allocator"] }

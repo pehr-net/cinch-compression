@@ -42,6 +42,7 @@ dependencies = [
  "bzip2",
  "cinch-route",
  "cinch-route-macros",
+ "compression-competitors",
  "flate2",
  "lz4_flex",
  "miniz_oxide",
@@ -60,6 +61,13 @@ dependencies = [
 [[package]]
 name = "cinch-route-macros"
 version = "0.1.0"
+
+[[package]]
+name = "compression-competitors"
+version = "0.1.0"
+dependencies = [
+ "zlib-rs",
+]
 
 [[package]]
 name = "find-msvc-tools"

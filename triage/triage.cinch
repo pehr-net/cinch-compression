@@ -68,7 +68,8 @@ foreign import ccall "<flate2::read::ZlibEncoder<std::io::Cursor<std::vec::Vec<u
 foreign import ccall "flate2::read::GzEncoder::<std::io::Cursor<std::vec::Vec<u8>>>::new" gz-enc-new: Given -> Given -> [IO] Held
 foreign import ccall "<flate2::read::GzEncoder<std::io::Cursor<std::vec::Vec<u8>>> as std::io::Read>::read_to_end" gz-enc-read: Held -> Held -> [IO] I64
 
--- lz4_flex, snap, ruzstd, zstd (a C binding, timed as a variant), bzip2.
+-- lz4_flex, snap, ruzstd (compressing at its one implemented level, Fastest, as zstd level 1),
+-- zstd (a C binding, timed as a variant), bzip2.
 foreign import ccall "lz4_flex::block::compress" lz4-enc: Held -> [IO] Held
 foreign import ccall "lz4_flex::block::decompress" lz4-dec: Held -> I64 -> [IO] Held
 foreign import ccall "snap::raw::Encoder::new" snap-enc-new: [IO] Held
@@ -77,8 +78,17 @@ foreign import ccall "snap::raw::Decoder::new" snap-dec-new: [IO] Held
 foreign import ccall "snap::raw::Decoder::decompress_vec" snap-dec: Held -> Held -> [IO] Held
 foreign import ccall "ruzstd::decoding::FrameDecoder::new" ruzstd-new: [IO] Held
 foreign import ccall "ruzstd::decoding::FrameDecoder::decode_all_to_vec" ruzstd-dec: Held -> Held -> Held -> [IO] Unit
+foreign import ccall "ruzstd::encoding::compress_to_vec(&[u8], _)" ruzstd-enc: Held -> Given -> [IO] Held
+-- ruzstd's one implemented compression level, about zstd's level 1.
+foreign import ccall "=ruzstd::encoding::CompressionLevel::Fastest" ruzstd-fastest: [IO] Held
 foreign import ccall "zstd::bulk::compress" zstd-enc: Held -> I64 -> [IO] Held
 foreign import ccall "zstd::bulk::decompress" zstd-dec: Held -> I64 -> [IO] Held
+-- zlib-rs's one-shot calls, through our plain functions around them (competitors/src/lib.rs;
+-- cinch-bindings docs/gaps.md, g9), whose cost the zlib-rs timings include.
+foreign import ccall "compression_competitors::inflate_into" zrs-inflate: Buffer -> Held -> I32 -> [IO] I64
+foreign import ccall "compression_competitors::deflate_into" zrs-deflate: Buffer -> Held -> I32 -> I32 -> [IO] I64
+foreign import ccall "compression_competitors::deflate_bound" zrs-bound: I64 -> [IO] I64
+foreign import ccall "std::vec::Vec::<u8>::truncate" buffer-truncate: Buffer -> I64 -> [IO] Unit
 foreign import ccall "bzip2::Decompress::new" bz-new: I64 -> [IO] Held
 foreign import ccall "bzip2::Decompress::decompress_vec" bz-dec: Held -> Held -> Held -> [IO] Held
 
@@ -263,6 +273,39 @@ ruzstd-d n v = do
   _ <- release d
   rust-len out
 
+-- | zlib-rs inflating the lent stream `v` into a buffer of the `n` bytes it holds, framed as
+-- `wbits` says (-15 raw, 15 zlib, 31 gzip): the bytes written.
+zrs-d: I64 -> I32 -> Held -> [IO] I64
+zrs-d n wbits v = do
+  out <- zeroes n
+  r <- zrs-inflate out v wbits
+  _ <- release-buffer out
+  r
+
+-- | zlib-rs deflating the lent `v` at `level`, framed as `wbits` says, into a buffer of
+-- `bound` bytes it makes inside the timing; the written bytes, the buffer cut to them
+-- afterwards, verified as every compressor's are.
+timed-c-zrs: String -> (Held -> [IO] Held) -> I64 -> I32 -> I32 -> Held -> [IO] Unit
+timed-c-zrs case-name dec bound level wbits v = do
+  t0 <- now-ns
+  out <- zeroes bound
+  m <- zrs-deflate out v level wbits
+  t1 <- now-ns
+  _ <- (if m < 0 then () else buffer-truncate out m)
+  got <- buffer-bytes out
+  _ <- release-buffer out
+  a <- (case got of
+          Some b -> (if m < 0 then failed-i64 else verify-bytes case-name "zlib-rs" dec b)
+          None -> failed-i64)
+  line [case-name, " zlib-rs ", from-i64 (wrapping-sub-i64 t1 t0), " ", from-i64 a]
+
+-- | ruzstd compressing the lent `v` at its Fastest level.
+ruzstd-c: Held -> [IO] Held
+ruzstd-c v = do
+  lv <- ruzstd-fastest
+  g <- give lv
+  ruzstd-enc v g
+
 bz-d: I64 -> Held -> [IO] I64
 bz-d n v = do
   d <- bz-new 0
@@ -304,35 +347,44 @@ deflate-cases x = do
   _ <- timed dd "cinch" (\_ -> flate-len (flate/decompress x.deflate))
   _ <- timed dd "port" (\_ -> port-raw-len x.deflate n)
   _ <- with-cursor x.deflate (\g -> timed dd "flate2" (\_ -> flate2-read (\h -> deflate-dec-new h) (\d o -> deflate-dec-read d o) g))
+  _ <- with-bytes x.deflate (\v -> timed dd "zlib-rs" (\_ -> zrs-d n (-15) v))
   _ <- timed-py dd "python" x.deflate (\p -> python-len-of (py-zlib-dec p (-15)))
   let dz = concat "d:zlib:" l
   _ <- (if big then skipped dz "cinch" else timed dz "cinch" (\_ -> ok-len (zlib/inflate x.zlib)))
   _ <- timed dz "port" (\_ -> ok-len (zlib-decompress-sized n x.zlib))
   _ <- with-cursor x.zlib (\g -> timed dz "flate2" (\_ -> flate2-read (\h -> zlib-dec-new h) (\d o -> zlib-dec-read d o) g))
+  _ <- with-bytes x.zlib (\v -> timed dz "zlib-rs" (\_ -> zrs-d n 15 v))
   _ <- timed-py dz "python" x.zlib (\p -> python-len-of (py-zlib-dec p 15))
   let dg = concat "d:gzip:" l
   _ <- (if big then skipped dg "cinch" else timed dg "cinch" (\_ -> ok-len (gzip/decode x.gz)))
   _ <- timed dg "port" (\_ -> ok-len (gzip-decompress x.gz))
   _ <- with-cursor x.gz (\g -> timed dg "flate2" (\_ -> flate2-read (\h -> gz-dec-new h) (\d o -> gz-dec-read d o) g))
+  _ <- with-bytes x.gz (\v -> timed dg "zlib-rs" (\_ -> zrs-d n 31 v))
   _ <- timed-py dg "python" x.gz (\p -> python-len-of (py-gzip-dec p))
-  _ <- deflate-at x "1" 1 1 1
-  _ <- deflate-at x "6" 6 6 6
-  _ <- deflate-at x "9" 9 9 9
+  _ <- deflate-at x "1" 1 1 1 1
+  _ <- deflate-at x "6" 6 6 6 6
+  _ <- deflate-at x "9" 9 9 9 9
   let cz = concat "c:zlib:6:" l
   _ <- timed-c-cinch cz ref-zlib (\_ -> zlib/deflate-level (flate/Level 6) x.raw)
   _ <- with-cursor x.raw (\g -> timed-c-held cz "flate2" ref-zlib (\_ -> flate2-encode (\h lv -> zlib-enc-new h lv) (\e o -> zlib-enc-read e o) 6 g))
+  bound <- zrs-bound (len-i64 x.raw)
+  _ <- with-bytes x.raw (\v -> timed-c-zrs cz ref-zlib bound 6 15 v)
   _ <- timed-c-py cz "python" ref-zlib x.raw (\p -> py-zlib-enc p 6 15)
   let cg = concat "c:gzip:6:" l
   _ <- timed-c-cinch cg ref-gzip (\_ -> gzip/encode-level (flate/Level 6) x.raw)
   _ <- with-cursor x.raw (\g -> timed-c-held cg "flate2" ref-gzip (\_ -> flate2-encode (\h lv -> gz-enc-new h lv) (\e o -> gz-enc-read e o) 6 g))
+  _ <- with-bytes x.raw (\v -> timed-c-zrs cg ref-gzip bound 6 31 v)
   timed-c-py cg "python" ref-gzip x.raw (\p -> py-gzip-enc p 6 0)
 
--- | Raw DEFLATE at one level, given as each side takes it: its name, and as a Nat, U32 and I64.
-deflate-at: Inputs -> String -> Nat -> U32 -> I64 -> [IO] Unit
-deflate-at x name n n32 n64 = do
+-- | Raw DEFLATE at one level, given as each side takes it: its name, and as a Nat, U32, I32
+-- and I64.
+deflate-at: Inputs -> String -> Nat -> U32 -> I32 -> I64 -> [IO] Unit
+deflate-at x name n n32 ni32 n64 = do
   let c = foldr concat "" ["c:deflate:", name, ":", x.label]
   _ <- timed-c-cinch c ref-deflate (\_ -> cinch-flate n x.raw)
   _ <- with-cursor x.raw (\g -> timed-c-held c "flate2" ref-deflate (\_ -> flate2-encode (\h lv -> deflate-enc-new h lv) (\e o -> deflate-enc-read e o) n32 g))
+  bound <- zrs-bound (len-i64 x.raw)
+  _ <- with-bytes x.raw (\v -> timed-c-zrs c ref-deflate bound ni32 (-15) v)
   timed-c-py c "python" ref-deflate x.raw (\p -> py-zlib-enc p n64 (-15))
 
 -- | Past this many bytes out, the standard library's zlib and gzip decoders exhaust the stack
@@ -404,6 +456,7 @@ zstd-level: Inputs -> String -> Nat -> I64 -> [IO] Unit
 zstd-level x name lv lv64 = do
   let c = foldr concat "" ["c:zstd:", name, ":", x.label]
   _ <- timed-c-cinch c ref-zstd (\_ -> zstd/compress-level lv x.raw)
+  _ <- (if lv64 == 1 then with-bytes x.raw (\v -> timed-c-held c "ruzstd" ref-zstd (\_ -> ruzstd-c v)) else ())
   _ <- with-bytes x.raw (\v -> timed-c-held c "zstd-c" ref-zstd (\_ -> zstd-enc v lv64))
   timed-c-py c "python" ref-zstd x.raw (\p -> py-zstd-enc p lv64)
 

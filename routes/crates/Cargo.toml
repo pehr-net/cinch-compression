@@ -25,6 +25,9 @@ cinch-route-macros = { path = "../../project/route/macros" }
 # MIT OR Apache-2.0. DEFLATE with zlib and gzip framing over zlib-rs (Zlib licence), a Rust
 # port of zlib-ng: the Rust-native backend, chosen over the default miniz_oxide.
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+# Our plain functions around zlib-rs's one-shot calls (competitors/src/lib.rs), which a
+# route cannot reach directly (cinch-bindings docs/gaps.md, g9).
+compression-competitors = { path = "../../competitors" }
 # MIT OR Zlib OR Apache-2.0. DEFLATE in Rust, flate2's default backend, called directly for its
 # one-shot functions.
 miniz_oxide = { version = "0.9", features = ["with-alloc"] }

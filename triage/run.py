@@ -45,9 +45,13 @@ def implementations(lock):
         "flate2": {"role": "rust", "package": "flate2 over zlib-rs",
                    "version": f"{crate('flate2')}, zlib-rs {crate('zlib-rs')}",
                    "via": "crates route: read::{Deflate,Zlib,Gz}{Decoder,Encoder} over a Cursor<Vec<u8>> holding a copy of the input made untimed, read_to_end"},
+        "zlib-rs": {"role": "rust", "package": "zlib-rs", "version": crate("zlib-rs"),
+                    "via": "crates route: decompress_slice and compress_slice into a Buffer made inside the timing, "
+                    "called through two plain functions of ours (competitors/src/lib.rs, cinch-bindings gap g9) "
+                    "whose cost the timings include; compressed output cut to length untimed"},
         "lz4_flex": {"role": "rust", "package": "lz4_flex", "version": crate("lz4_flex"), "via": "crates route: block::compress, block::decompress"},
         "snap": {"role": "rust", "package": "snap", "version": crate("snap"), "via": "crates route: raw::Encoder::compress_vec, raw::Decoder::decompress_vec"},
-        "ruzstd": {"role": "rust", "package": "ruzstd", "version": crate("ruzstd"), "via": "crates route: FrameDecoder::decode_all_to_vec"},
+        "ruzstd": {"role": "rust", "package": "ruzstd", "version": crate("ruzstd"), "via": "crates route: FrameDecoder::decode_all_to_vec; compress_to_vec at CompressionLevel::Fastest (read as a value, =PATH), its one implemented level, timed at zstd level 1 only"},
         "zstd-c": {"role": "rust", "package": "zstd", "version": f"{crate('zstd')}, zstd-sys {crate('zstd-sys')}",
                    "variant": "a C binding (libzstd), the crate parquet uses", "via": "crates route: bulk::compress, bulk::decompress"},
         "bzip2": {"role": "rust", "package": "bzip2 over libbz2-rs-sys", "version": f"{crate('bzip2')}, libbz2-rs-sys {crate('libbz2-rs-sys')}",
