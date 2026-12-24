@@ -1,0 +1,654 @@
+-- Upstream (upstream.json): bzip2 1.0.8 at 6a8690fc8, decompress.c, bzlib.c, bzlib_private.h, bzip2.c.
+-- | bzip2 decompression: a file of one stream or more, each of blocks of up to 900,000 bytes, a
+-- block undone in five steps, the reverse of how it was made: Huffman codes, runs of zeros
+-- (RLE2), move to front, the Burrows-Wheeler transform, and runs of equal bytes (RLE1). Every
+-- block's checksum and every stream's is compared.
+--
+-- It follows bzip2 1.0.8, the reference, and each function names the part it follows: what is
+-- refused here is what bzip2 refuses, and nothing else. bzip2 reads its input as it comes and
+-- writes to a buffer of the caller's; this has the whole input, so it reads bits at their
+-- position in it, decodes a block whole, counts the bytes that block makes and only then
+-- allocates its output, once and exactly. A block's bytes are checked against the caller's
+-- limit before that allocation.
+--
+-- The inverse transform follows indices computed from the file. Each access there carries its
+-- bound, as everywhere here: the position is compared with the buffer's last, and the checker
+-- requires the comparison.
+
+import bzip2/crc (bzip2-crc, bzip2-crc-tables, combine)
+import bzip2/huffman (build-group, group-words, long-code, tab-get)
+import bzip2/randtable (rnums)
+import data/bytes (
+  copy-range, get-u8-at, len, len-i64, load-le32-at, load-le64-at, new, set-u8-at,
+  store-le32-at, store-le64-at)
+import data/list (Cons, List, Nil)
+import data/machine (swap-bytes-u64)
+import data/nat (from-i64, to-i64)
+import data/result (Err, Ok, Result)
+
+export Bzip2Error (..), bzip2-error-message, bzip2-error-name
+export decompress, decompress-limit, no-limit
+
+-- | Why a file was refused.
+data Bzip2Error
+  -- | It does not begin as a bzip2 stream does.
+  | Bzip2Magic: Bzip2Error
+  -- | A stream breaks a rule of the format, or a checksum does not match.
+  | Bzip2Corrupt: String -> Bzip2Error
+  -- | The input ends inside a stream.
+  | Bzip2Truncated: Bzip2Error
+  -- | The output would pass the caller's limit.
+  | Bzip2Limit: Bzip2Error
+
+bzip2-error-message: Bzip2Error -> String
+bzip2-error-message e = case e of
+  Bzip2Magic -> "not a bzip2 stream"
+  Bzip2Corrupt m -> m
+  Bzip2Truncated -> "unexpected end of input"
+  Bzip2Limit -> "output limit exceeded"
+
+-- | bzip2's own name for the same fault (bzerrorstrings).
+bzip2-error-name: Bzip2Error -> String
+bzip2-error-name e = case e of
+  Bzip2Magic -> "DATA_ERROR_MAGIC"
+  Bzip2Corrupt _ -> "DATA_ERROR"
+  Bzip2Truncated -> "UNEXPECTED_EOF"
+  Bzip2Limit -> "OUTBUFF_FULL"
+
+-- | No limit on the output.
+no-limit: I64
+no-limit = 9223372036854775807
+
+-- | Shifts of an I64 by an I64 count (0 to 63); the machine's take a U32 count.
+shl: I64 -> I64 -> I64
+shl x n = wrapping-shl-i64 x (wrapping-i64-to-u32 n)
+
+shr: I64 -> I64 -> I64
+shr x n = wrapping-shr-i64 x (wrapping-i64-to-u32 n)
+
+-- | `x` as a Nat, 0 when negative: a size computed in I64.
+to-nat: I64 -> Nat
+to-nat x = if 0 <= x then from-i64 x else 0
+
+byte-at: Bytes -> I64 -> I64
+byte-at b i = if 0 <= i && i < len-i64 b then u8-to-i64 (get-u8-at b i) else 0
+
+byte-put: Bytes -> I64 -> I64 -> Unit
+byte-put b i v = if 0 <= i && i < len-i64 b then set-u8-at b i (wrapping-i64-to-u8 v) else ()
+
+word-put: Bytes -> I64 -> I64 -> Unit
+word-put t i v =
+  let n = len-i64 t in
+  let j = shl i 2 in
+  if 0 <= j && 4 <= n && from-i64 j <= from-i64 n - 4 then store-le32-at t j (wrapping-i64-to-u32 v) else ()
+
+-- | The 8 bytes at `i`, low byte first; 0 when they are not all there.
+load8: Bytes -> I64 -> I64
+load8 b i =
+  let n = len-i64 b in
+  if 0 <= i && 8 <= n && from-i64 i <= from-i64 n - 8 then wrapping-u64-to-i64 (load-le64-at b i) else 0
+
+store8: Bytes -> I64 -> I64 -> Unit
+store8 b i v =
+  let n = len-i64 b in
+  if 0 <= i && 8 <= n && from-i64 i <= from-i64 n - 8 then store-le64-at b i (wrapping-i64-to-u64 v) else ()
+
+-- Bits -------------------------------------------------------------------------------
+--
+-- bzip2 sends every number from its top bit. A position is a count of bits from the input's
+-- start. Every read returns the position after it, or, when the stream ends or breaks there,
+-- one of the negative codes below in its place.
+
+-- | The input: its bytes, at least 8 of them, and how many bits of them are the file's.
+data Src = {
+  bytes: Bytes,
+  bits: I64,
+}
+
+f-truncated: I64
+f-truncated = -1
+
+f-block-header: I64
+f-block-header = -2
+
+f-no-symbols: I64
+f-no-symbols = -3
+
+f-groups: I64
+f-groups = -4
+
+f-selectors: I64
+f-selectors = -5
+
+f-selector: I64
+f-selector = -6
+
+f-length: I64
+f-length = -7
+
+f-out-of-selectors: I64
+f-out-of-selectors = -8
+
+f-code: I64
+f-code = -9
+
+f-run: I64
+f-run = -10
+
+f-size: I64
+f-size = -11
+
+-- | The error a code stands for.
+fault: I64 -> Bzip2Error
+fault code =
+  if code == f-truncated then Bzip2Truncated
+  else Bzip2Corrupt (
+    if code == f-block-header then "invalid block header"
+    else if code == f-no-symbols then "block uses no byte value"
+    else if code == f-groups then "invalid number of Huffman tables"
+    else if code == f-selectors then "block has no selectors"
+    else if code == f-selector then "invalid selector"
+    else if code == f-length then "invalid code length"
+    else if code == f-out-of-selectors then "block has more symbols than its selectors cover"
+    else if code == f-code then "invalid Huffman code"
+    else if code == f-run then "run too long"
+    else "block longer than its stream allows")
+
+-- | The bits from position `p`, at the top of the word, 57 of them or more; zeros past the end.
+window: Bytes -> I64 -> U64
+window b p =
+  let i = shr p 3 in
+  let n = len-i64 b in
+  let w = (if 0 <= i && 8 <= n && from-i64 i <= from-i64 n - 8 then swap-bytes-u64 (load-le64-at b i) else tail-word b i 0 0) in
+  wrapping-shl-u64 w (wrapping-i64-to-u32 (bit-and-i64 p 7))
+
+-- | The 8 bytes at `i`, first byte highest, zeros past the end.
+#[decreases(8 - k)]
+tail-word: Bytes -> I64 -> I64 -> I64 -> U64
+tail-word b i k acc =
+  if k < 8 then tail-word b i (wrapping-add-i64 k 1) (bit-or-i64 (shl acc 8) (byte-at b (wrapping-add-i64 i k)))
+  else wrapping-i64-to-u64 acc
+
+-- | The `n` bits (1 to 32) at `p`, or -1 when the input ends before the last of them.
+-- Reference: GET_BITS.
+bits-at: Src -> I64 -> I64 -> I64
+bits-at src p n =
+  if src.bits < wrapping-add-i64 p n then -1
+  else wrapping-u64-to-i64 (wrapping-shr-u64 (window src.bytes p) (wrapping-i64-to-u32 (wrapping-sub-i64 64 n)))
+
+-- | The `k` bytes at `p` compared with the low `k` of `want`, highest first: the position after
+-- them, f-truncated, or `bad` at the first that differs.
+#[decreases(k)]
+expect: Src -> I64 -> I64 -> I64 -> I64 -> I64
+expect src p want k bad =
+  if 0 < k then
+    let v = bits-at src p 8 in
+    if v < 0 then f-truncated
+    else if v == bit-and-i64 (shr want (shl (wrapping-sub-i64 k 1) 3)) 255 then expect src (wrapping-add-i64 p 8) want (wrapping-sub-i64 k 1) bad
+    else bad
+  else p
+
+-- Move to front ------------------------------------------------------------------------
+
+-- | A word whose bytes 0 to `m` (0 to 7) are moved up one place, the last of them dropped and
+-- `v` put first; the bytes above stay.
+promote: I64 -> I64 -> I64 -> I64
+promote w m v =
+  let all = shl (-1) (shl m 3) in
+  let low = bit-and-i64 w (bit-not-i64 all) in
+  bit-or-i64 (bit-or-i64 (bit-and-i64 w (shl all 8)) (shl low 8)) v
+
+-- | Bytes `i` to `i + m` of `list` moved up one place, the last of them dropped and `v` put
+-- first.
+#[decreases(m)]
+move-up: Bytes -> I64 -> I64 -> I64 -> Unit
+move-up list i m v =
+  let w = load8 list i in
+  if 8 <= m then
+    let _ = store8 list i (bit-or-i64 (shl w 8) v) in
+    move-up list (wrapping-add-i64 i 8) (wrapping-sub-i64 m 8) (bit-and-i64 (shr w 56) 255)
+  else if 0 <= m then store8 list i (promote w m v)
+  else ()
+
+-- The block's tables -------------------------------------------------------------------
+
+-- | The byte values the block uses, in order, into `list` from place `k`: `map` has a bit per
+-- 16 values, highest first, and 16 more follow at `p` for each bit set. From value `v` on; the
+-- position after and the number of values. Reference: BZ_X_MAPPING_1, BZ_X_MAPPING_2, makeMaps_d.
+#[decreases(256 - v)]
+values: Src -> I64 -> I64 -> I64 -> I64 -> Bytes -> I64 -> (I64, I64)
+values src map p now v list k =
+  if v < 256 then
+    let low = bit-and-i64 v 15 in
+    let used = (bit-and-i64 (shr map (wrapping-sub-i64 15 (shr v 4))) 1) == 1 in
+    let here = (if low /= 0 then now else if used then bits-at src p 16 else 0) in
+    let p1 = (if low == 0 && used then wrapping-add-i64 p 16 else p) in
+    if here < 0 then (f-truncated, k)
+    else if (bit-and-i64 (shr here (wrapping-sub-i64 15 low)) 1) == 1 then
+      let _ = byte-put list k v in
+      values src map p1 here (wrapping-add-i64 v 1) list (wrapping-add-i64 k 1)
+    else values src map p1 here (wrapping-add-i64 v 1) list k
+  else (p, k)
+
+-- | The table chosen for each 50 symbols, from selector `i` of `n`, `j` ones of it read:
+-- `order` has the tables in move-to-front order, a byte each. Those past `sels`' end are read
+-- and dropped, as bzip2 does. Reference: BZ_X_SELECTOR_3 and the loop after it.
+#[decreases(src.bits - p)]
+selectors: (src: Src) -> (p: I64) -> (groups: I64) -> (n: I64) -> (i: I64) -> (j: I64) -> (order: I64) -> (sels: Bytes) -> I64
+selectors src p groups n i j order sels =
+  if n <= i then p
+  else
+    let next = wrapping-add-i64 p 1 in
+    if next <= p || src.bits < next then f-truncated
+    else if bits-at src p 1 == 1 then
+      let j1 = wrapping-add-i64 j 1 in
+      if groups <= j1 then f-selector
+      else selectors src next groups n i j1 order sels
+    else
+      let v = bit-and-i64 (shr order (shl j 3)) 255 in
+      let _ = byte-put sels i v in
+      selectors src next groups n (wrapping-add-i64 i 1) 0 (promote order j v) sels
+
+-- | The code lengths of symbols `i` to `alpha`, each the one before it (`l`) and steps of one up
+-- or down. Reference: BZ_X_CODING_2, BZ_X_CODING_3.
+#[decreases(src.bits - p)]
+code-lengths: (src: Src) -> (p: I64) -> (alpha: I64) -> (i: I64) -> (l: I64) -> (lens: Bytes) -> I64
+code-lengths src p alpha i l lens =
+  if alpha <= i then p
+  else if l < 1 || 20 < l then f-length
+  else
+    let two = bits-at src p 2 in
+    let more = (if two < 0 then bits-at src p 1 else shr two 1) in
+    let next = wrapping-add-i64 p (if more == 1 then 2 else 1) in
+    if next <= p || src.bits < next then f-truncated
+    else if more == 1 then
+      code-lengths src next alpha i (if two == 2 then wrapping-add-i64 l 1 else wrapping-sub-i64 l 1) lens
+    else
+      let _ = byte-put lens i l in
+      code-lengths src next alpha (wrapping-add-i64 i 1) l lens
+
+-- | The Huffman tables from table `t` of `groups` on, into `tabs`. Reference: BZ_X_CODING_1.
+-- bzip2 reads every table's lengths before it makes the first table; what is refused is the same.
+#[decreases(groups - t)]
+tables: Src -> I64 -> I64 -> I64 -> I64 -> Bytes -> Bytes -> I64
+tables src p alpha groups t lens tabs =
+  if t < groups then
+    let l = bits-at src p 5 in
+    if l < 0 then f-truncated
+    else
+      let q = code-lengths src (wrapping-add-i64 p 5) alpha 0 l lens in
+      if q < 0 then q
+      else
+        let _ = build-group tabs (wrapping-mul-i64 t group-words) lens alpha in
+        tables src q alpha groups (wrapping-add-i64 t 1) lens tabs
+  else p
+
+-- The block's symbols --------------------------------------------------------------------
+
+-- | Words `i` to `stop` of `tt` set to `v`, while the word is in the buffer.
+#[decreases(stop - i)]
+fill-words: (tl + 4 <= len tt) => (tt: Bytes) -> (tl: Nat) -> (tlim: { r: I64 | r == tl }) -> (i: I64) -> (stop: I64) -> (v: I64) -> Unit
+fill-words tt tl tlim i stop v =
+  if i < stop then
+    let j = shl i 2 in
+    if 0 <= j && j <= tlim then
+      let _ = store-le32-at tt j (wrapping-i64-to-u32 v) in
+      fill-words tt tl tlim (wrapping-add-i64 i 1) stop v
+    else ()
+  else ()
+
+-- | Where the symbols ended, or a fault's code, and how many bytes they stand for.
+data Read = {
+  end: I64,
+  size: I64,
+}
+
+-- | The block's symbols from `p` to its end mark (`eob`), undoing the move to front: each byte
+-- they stand for goes to `tt`, a word each, and is counted in `counts`. Symbols 0 and 1 write the
+-- length of a run of the front byte in base 2, digits 1 and 2, lowest first: `run` so far, the
+-- next digit worth `weight`. `sel` is the selector in use, `left` the symbols it still covers,
+-- `base` its table. Reference: the main loop of BZ2_decompress, and GET_MTF_VAL.
+#[decreases(bits - p)]
+symbols: (sl + 8 <= len src, tl + 4 <= len tt) => (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (bits: I64) -> (tt: Bytes) -> (tl: Nat) -> (tlim: { r: I64 | r == tl }) -> (tabs: Bytes) -> (sels: Bytes) -> (nsels: I64) -> (list: Bytes) -> (counts: Bytes) -> (eob: I64) -> (max: I64) -> (p: I64) -> (sel: I64) -> (left: I64) -> (base: I64) -> (size: I64) -> (run: I64) -> (weight: I64) -> Read
+symbols src sl slim bits tt tl tlim tabs sels nsels list counts eob max p sel left base size run weight =
+  let fresh = left == 0 in
+  let sel1 = (if fresh then wrapping-add-i64 sel 1 else sel) in
+  if fresh && nsels <= sel1 then Read f-out-of-selectors 0
+  else
+    let base1 = (if fresh then wrapping-mul-i64 (byte-at sels sel1) group-words else base) in
+    let left1 = wrapping-sub-i64 (if fresh then 50 else left) 1 in
+    let i = shr p 3 in
+    let whole = (if 0 <= i && i <= slim then swap-bytes-u64 (load-le64-at src i) else tail-word src i 0 0) in
+    let w = wrapping-shl-u64 whole (wrapping-i64-to-u32 (bit-and-i64 p 7)) in
+    let quick = tab-get tabs (wrapping-add-i64 base1 (wrapping-u64-to-i64 (wrapping-shr-u64 w (wrapping-i64-to-u32 54)))) in
+    let e = (if quick /= 0 then quick else long-code tabs base1 w 11) in
+    if e == 0 then Read (if bits < wrapping-add-i64 p 21 then f-truncated else f-code) 0
+    else
+      let next = wrapping-add-i64 p (bit-and-i64 e 31) in
+      let s = shr e 5 in
+      if next <= p || bits < next then Read f-truncated 0
+      else if s <= 1 then
+        if 2097152 <= weight then Read f-run 0
+        else
+          let run1 = wrapping-add-i64 run (wrapping-mul-i64 (wrapping-add-i64 s 1) weight) in
+          symbols src sl slim bits tt tl tlim tabs sels nsels list counts eob max next sel1 left1 base1 size run1 (shl weight 1)
+      else
+        let size1 = wrapping-add-i64 size run in
+        if max < size1 then Read f-size 0
+        else
+          let _ = (if 0 < run then
+                     let front = byte-at list 0 in
+                     let _ = word-put counts front (wrapping-add-i64 (tab-get counts front) run) in
+                     fill-words tt tl tlim size size1 front
+                   else ()) in
+          if s == eob then Read next size1
+          else if max <= size1 then Read f-size 0
+          else
+            let place = wrapping-sub-i64 s 1 in
+            let v = byte-at list place in
+            let _ = move-up list 0 place v in
+            let _ = word-put counts v (wrapping-add-i64 (tab-get counts v) 1) in
+            let j = shl size1 2 in
+            let _ = (if 0 <= j && j <= tlim then store-le32-at tt j (wrapping-i64-to-u32 v) else ()) in
+            symbols src sl slim bits tt tl tlim tabs sels nsels list counts eob max next sel1 left1 base1 (wrapping-add-i64 size1 1) 0 1
+
+-- The inverse transform --------------------------------------------------------------------
+
+-- | Each count replaced by the sum of those before it: where that byte's rows begin.
+-- Reference: cftab, in BZ2_decompress.
+#[decreases(256 - i)]
+starts: Bytes -> I64 -> I64 -> Unit
+starts counts i sum =
+  if i < 256 then
+    let c = tab-get counts i in
+    let _ = word-put counts i sum in
+    starts counts (wrapping-add-i64 i 1) (wrapping-add-i64 sum c)
+  else ()
+
+-- | Above each row's byte, the row that follows it: position `i` of the last column is the next
+-- of its byte's rows. Reference: "compute the T^(-1) vector", in BZ2_decompress.
+#[decreases(n - i)]
+link: (tl + 4 <= len tt) => (tt: Bytes) -> (tl: Nat) -> (tlim: { r: I64 | r == tl }) -> (next: Bytes) -> (n: I64) -> (i: I64) -> Unit
+link tt tl tlim next n i =
+  if i < n then
+    let j = shl i 2 in
+    if 0 <= j && j <= tlim then
+      let c = bit-and-i64 (u32-to-i64 (load-le32-at tt j)) 255 in
+      let row = tab-get next c in
+      let _ = word-put next c (wrapping-add-i64 row 1) in
+      let k = shl row 2 in
+      let _ = (if 0 <= k && k <= tlim then
+                 let old = u32-to-i64 (load-le32-at tt k) in
+                 store-le32-at tt k (wrapping-i64-to-u32 (bit-or-i64 old (shl i 8)))
+               else ()) in
+      link tt tl tlim next n (wrapping-add-i64 i 1)
+    else ()
+  else ()
+
+-- | What following the rows found: how many bytes the block makes once its runs are undone, how
+-- many run lengths it holds, and the equal bytes in a row at its end.
+data Walked = {
+  makes: I64,
+  runs: I64,
+  equal: I64,
+}
+
+-- | The block's bytes from its `i`th on, following the rows from `row`, into `out`. After four
+-- equal bytes comes a byte that says how many more follow; where each of those is goes to
+-- `marks`. `flips` has a 1 at each byte that randomising changed, and is empty for a block that
+-- was not. Reference: BZ_GET_FAST, and unRLE_obuf_to_output_FAST, which this does the first half of.
+#[decreases(n - i)]
+walk: (tl + 4 <= len tt, ol + 1 <= len out) => (tt: Bytes) -> (tl: Nat) -> (tlim: { r: I64 | r == tl }) -> (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (marks: Bytes) -> (flips: Bytes) -> (random: Bool) -> (n: I64) -> (i: I64) -> (row: I64) -> (prev: I64) -> (equal: I64) -> (total: I64) -> (nm: I64) -> Walked
+walk tt tl tlim out ol olim marks flips random n i row prev equal total nm =
+  if i < n then
+    let j = shl row 2 in
+    if 0 <= j && j <= tlim && 0 <= i && i <= olim then
+      let t = u32-to-i64 (load-le32-at tt j) in
+      let raw = bit-and-i64 t 255 in
+      let b = (if random then bit-xor-i64 raw (byte-at flips i) else raw) in
+      let _ = set-u8-at out i (wrapping-i64-to-u8 b) in
+      let i1 = wrapping-add-i64 i 1 in
+      if equal == 4 then
+        let _ = word-put marks nm i in
+        walk tt tl tlim out ol olim marks flips random n i1 (shr t 8) (-1) 0 (wrapping-add-i64 total b) (wrapping-add-i64 nm 1)
+      else
+        walk tt tl tlim out ol olim marks flips random n i1 (shr t 8) b (if b == prev then wrapping-add-i64 equal 1 else 1) (wrapping-add-i64 total 1) nm
+    else Walked total nm equal
+  else Walked total nm equal
+
+-- | A 1 at each byte of an `n`-byte block that randomising changed: the first is `at` past the
+-- number of the table it is counted from, less two. Reference: BZ_RAND_UPD_MASK.
+#[diverges]
+flip-marks: Bytes -> I64 -> I64 -> List I64 -> Unit
+flip-marks flips n at rest = case rest of
+  Nil -> flip-marks flips n at rnums
+  Cons r more ->
+    if n <= at then ()
+    else
+      let _ = byte-put flips (wrapping-add-i64 at (wrapping-sub-i64 r 2)) 1 in
+      flip-marks flips n (wrapping-add-i64 at r) more
+
+-- | `n` bytes of `src` from `si`, to `di` in `dst`, when both hold them.
+copy-run: Bytes -> I64 -> Bytes -> I64 -> I64 -> Unit
+copy-run dst di src si n =
+  if 0 <= di && 0 <= si && 0 < n then
+    let din = from-i64 di in
+    let sin = from-i64 si in
+    let cn = from-i64 n in
+    if din + cn <= len dst && sin + cn <= len src then copy-range dst src din sin cn else ()
+  else ()
+
+-- | `n` bytes of `v` from `at`, 8 at a time while a word fits in what is left of them.
+#[decreases(n)]
+fill-run: Bytes -> I64 -> I64 -> I64 -> Unit
+fill-run out at n v =
+  if 8 <= n then
+    let _ = store8 out at (wrapping-mul-i64 v 72340172838076673) in
+    fill-run out (wrapping-add-i64 at 8) (wrapping-sub-i64 n 8) v
+  else if 0 < n then
+    let _ = byte-put out at v in
+    fill-run out (wrapping-add-i64 at 1) (wrapping-sub-i64 n 1) v
+  else ()
+
+-- | The block's `n` bytes copied to `out` with run length `k` on undone: what is before it copied
+-- as it is, then that many more of the byte before it. Reference: unRLE_obuf_to_output_FAST.
+#[decreases(nm - k)]
+unrun: Bytes -> I64 -> Bytes -> I64 -> I64 -> Bytes -> I64 -> I64 -> Unit
+unrun block n marks nm k out from at =
+  if k < nm then
+    let m = tab-get marks k in
+    let span = wrapping-sub-i64 m from in
+    let c = byte-at block m in
+    let _ = copy-run out at block from span in
+    let at1 = wrapping-add-i64 at span in
+    let _ = fill-run out at1 c (byte-at block (wrapping-sub-i64 m 1)) in
+    unrun block n marks nm (wrapping-add-i64 k 1) out (wrapping-add-i64 m 1) (wrapping-add-i64 at1 c)
+  else copy-run out at block from (wrapping-sub-i64 n from)
+
+-- Blocks and streams -------------------------------------------------------------------------
+
+-- | The buffers a block is undone in, kept from one block to the next: `tt`, a word per byte of
+-- the largest block; its bytes once in order; and a word per run length it can hold.
+data Room = {
+  tt: Bytes,
+  text: Bytes,
+  marks: Bytes,
+}
+
+room-for: I64 -> Room
+room-for max = Room (new (to-nat (shl max 2))) (new (to-nat max)) (new (to-nat (wrapping-add-i64 max 4)))
+
+-- | A block's output, its checksum, and the position after it.
+data Block = {
+  out: Bytes,
+  crc: I64,
+  after: I64,
+}
+
+-- | The symbols from `p` read into `room`, whose tables and selectors are ready.
+read-symbols: Src -> Room -> Bytes -> Bytes -> I64 -> Bytes -> Bytes -> I64 -> I64 -> I64 -> Read
+read-symbols src room tabs sels nsels list counts eob max p =
+  let sn = len src.bytes in
+  let tn = len room.tt in
+  if 8 <= sn && 4 <= tn then
+    let sl = sn - 8 in
+    let tl = tn - 4 in
+    symbols src.bytes sl (to-i64 sl) src.bits room.tt tl (to-i64 tl) tabs sels nsels list counts eob max p (-1) 0 0 0 0 1
+  else Read f-truncated 0
+
+-- | The `n` bytes in `room.tt` put back in order from row `origin`, into `room.text`.
+undo: Room -> Bytes -> I64 -> I64 -> Bool -> Walked
+undo room counts n origin random =
+  let tn = len room.tt in
+  let xn = len room.text in
+  if 4 <= tn && 1 <= xn then
+    let tl = tn - 4 in
+    let tlim = to-i64 tl in
+    let xl = xn - 1 in
+    let _ = starts counts 0 0 in
+    let _ = link room.tt tl tlim counts n 0 in
+    let flips = new (if random then to-nat n else 0) in
+    let _ = (if random then flip-marks flips n 0 rnums else ()) in
+    let first = shr (tab-get room.tt origin) 8 in
+    walk room.tt tl tlim room.text xl (to-i64 xl) room.marks flips random n 0 first (-1) 0 0 0
+  else Walked 0 0 0
+
+-- | The block whose header ends at `p`, of at most `max` bytes before its runs are undone and
+-- `limit` after. Reference: BZ2_decompress from BZ_X_BCRC_1 on, and BZ_X_OUTPUT in
+-- BZ2_bzDecompress.
+block: Bytes -> Src -> Room -> I64 -> I64 -> I64 -> Result Bzip2Error Block
+block crcs src room max limit p =
+  let stored = bits-at src p 32 in
+  let random = bits-at src (wrapping-add-i64 p 32) 1 in
+  let origin = bits-at src (wrapping-add-i64 p 33) 24 in
+  let map = bits-at src (wrapping-add-i64 p 57) 16 in
+  if origin < 0 then Err Bzip2Truncated
+  else if wrapping-add-i64 max 10 < origin then Err (Bzip2Corrupt "invalid origin pointer")
+  else if map < 0 then Err Bzip2Truncated
+  else
+    let list = new 264 in
+    case values src map (wrapping-add-i64 p 73) 0 0 list 0 of
+      (p1, used) ->
+        if p1 < 0 then Err (fault p1)
+        else if used == 0 then Err (fault f-no-symbols)
+        else
+          let groups = bits-at src p1 3 in
+          let nsels = bits-at src (wrapping-add-i64 p1 3) 15 in
+          if groups < 0 then Err Bzip2Truncated
+          else if groups < 2 || 6 < groups then Err (fault f-groups)
+          else if nsels < 0 then Err Bzip2Truncated
+          else if nsels < 1 then Err (fault f-selectors)
+          else
+            let sels = new 18002 in
+            let p2 = selectors src (wrapping-add-i64 p1 18) groups nsels 0 0 5514788471040 sels in
+            if p2 < 0 then Err (fault p2)
+            else
+              let alpha = wrapping-add-i64 used 2 in
+              let tabs = new 36864 in
+              let p3 = tables src p2 alpha groups 0 (new 258) tabs in
+              if p3 < 0 then Err (fault p3)
+              else
+                let counts = new 1024 in
+                let kept = (if nsels < 18002 then nsels else 18002) in
+                let r = read-symbols src room tabs sels kept list counts (wrapping-add-i64 used 1) max p3 in
+                if r.end < 0 then Err (fault r.end)
+                else if r.size <= origin then Err (Bzip2Corrupt "invalid origin pointer")
+                else finish crcs room counts r origin (random == 1) limit stored
+
+-- | A block's output from its symbols, which `r` says the end and number of.
+finish: Bytes -> Room -> Bytes -> Read -> I64 -> Bool -> I64 -> I64 -> Result Bzip2Error Block
+finish crcs room counts r origin random limit stored =
+  let w = undo room counts r.size origin random in
+  if w.equal == 4 then Err (Bzip2Corrupt "block ends before a run's length")
+  else if limit < w.makes then Err Bzip2Limit
+  else
+    let out = new (to-nat w.makes) in
+    let _ = unrun room.text r.size room.marks w.runs 0 out 0 0 in
+    if bzip2-crc crcs out == stored then Ok (Block out stored r.end)
+    else Err (Bzip2Corrupt "block checksum mismatch")
+
+-- | Blocks decoded so far, newest first, and the bytes in them.
+data Done = {
+  chunks: List Bytes,
+  total: I64,
+  next: I64,
+}
+
+-- | The blocks of a stream from `p` to its end mark, and its checksum compared with `crc`
+-- carried over them. Reference: BZ_X_BLKHDR_1, BZ_X_ENDHDR_2.
+#[diverges]
+blocks: Bytes -> Src -> Room -> I64 -> I64 -> I64 -> I64 -> List Bytes -> I64 -> Result Bzip2Error Done
+blocks crcs src room max limit p crc chunks total =
+  let kind = bits-at src p 8 in
+  if kind < 0 then Err Bzip2Truncated
+  else if kind == 23 then
+    let q = expect src (wrapping-add-i64 p 8) 490787590288 5 f-block-header in
+    if q < 0 then Err (fault q)
+    else
+      let stored = bits-at src q 32 in
+      if stored < 0 then Err Bzip2Truncated
+      else if stored == crc then Ok (Done chunks total (wrapping-add-i64 q 32))
+      else Err (Bzip2Corrupt "stream checksum mismatch")
+  else if kind == 49 then
+    let q = expect src (wrapping-add-i64 p 8) 280668558169 5 f-block-header in
+    if q < 0 then Err (fault q)
+    else case block crcs src room max (wrapping-sub-i64 limit total) q of
+      Err e -> Err e
+      Ok b -> blocks crcs src room max limit b.after (combine crc b.crc) (Cons b.out chunks) (wrapping-add-i64 total (len-i64 b.out))
+  else Err (fault f-block-header)
+
+-- | The streams from the byte `at` bits in. After the first, bytes that do not begin a stream
+-- are ignored, as bzip2(1) does. Reference: uncompressStream, in bzip2.c.
+#[diverges]
+streams: Bytes -> Src -> Room -> I64 -> I64 -> List Bytes -> I64 -> Result Bzip2Error Done
+streams crcs src room limit at chunks total =
+  let q = expect src at 4348520 3 f-block-header in
+  let level = (if q < 0 then 0 else wrapping-sub-i64 (bits-at src q 8) 48) in
+  if q == f-truncated then Err Bzip2Truncated
+  else if 0 <= q && src.bits < wrapping-add-i64 q 8 then Err Bzip2Truncated
+  else if q < 0 || level < 1 || 9 < level then
+    (if at == 0 then Err Bzip2Magic else Ok (Done chunks total at))
+  else
+    let max = wrapping-mul-i64 level 100000 in
+    let mine = (if max <= len-i64 room.text then room else room-for max) in
+    case blocks crcs src mine max limit (wrapping-add-i64 q 8) 0 chunks total of
+      Err e -> Err e
+      Ok d ->
+        let next = shl (shr (wrapping-add-i64 d.next 7) 3) 3 in
+        if src.bits <= next then Ok d
+        else streams crcs src mine limit next d.chunks d.total
+
+-- | `xs`, held newest first, copied end to start into `out`, which ends at `end`.
+join-into: Bytes -> I64 -> List Bytes -> Unit
+join-into out end xs = case xs of
+  Nil -> ()
+  Cons x rest ->
+    let at = wrapping-sub-i64 end (len-i64 x) in
+    let _ = copy-run out at x 0 (len-i64 x) in
+    join-into out at rest
+
+-- | `b`, or its bytes in a buffer of 8 when it is shorter, so a word fits.
+roomy: Bytes -> Bytes
+roomy b =
+  if 8 <= len b then b
+  else
+    let r = new 8 in
+    let _ = copy-run r 0 b 0 (len-i64 b) in
+    r
+
+-- | The file `src` decompressed, refused past `limit` bytes of output.
+decompress-limit: I64 -> Bytes -> Result Bzip2Error Bytes
+decompress-limit limit src =
+  let input = Src (roomy src) (shl (len-i64 src) 3) in
+  case streams (bzip2-crc-tables ()) input (room-for 0) limit 0 Nil 0 of
+    Err e -> Err e
+    Ok d -> case d.chunks of
+      Cons one Nil -> Ok one
+      _ ->
+        let out = new (to-nat d.total) in
+        let _ = join-into out d.total d.chunks in
+        Ok out
+
+-- | The file `src` decompressed.
+decompress: Bytes -> Result Bzip2Error Bytes
+decompress src = decompress-limit no-limit src

@@ -1,0 +1,81 @@
+-- | Decompress bzip2 files and say what came of each, for the conformance run
+-- (bzip2/conformance.py):
+--
+--   cli MODE FILE [FILE ...]
+--
+-- MODE is `plain`, or `cap`, which refuses output past 65536 bytes; or `rnums`, which prints
+-- the randomising table and takes no FILE.
+--
+-- One line per file: `ok LENGTH CRC32` (the output's length and CRC-32, in decimal), `limit`,
+-- `truncated`, `refused NAME` (bzip2's name for the fault) or `unreadable`.
+--
+-- Exit status: 0 every file was read; 2 one could not be; 64 a bad command line.
+
+import bzip2/decompress (Bzip2Error (..), bzip2-error-name, decompress, decompress-limit)
+import bzip2/randtable (rnums)
+import data/bytes (len-i64)
+import data/list (Cons, List, Nil, foldr)
+import data/option (None, Option, Some)
+import data/path (from-string)
+import data/result (Err, Ok, Result)
+import data/string (concat, from-i64, to-bytes)
+import deflate/check (crc32-tables, crc32-update)
+import effect/fs (read)
+import effect/process (args)
+
+-- | A line on standard output.
+line: String -> [IO] Unit
+line s = ioWrite (to-bytes (concat s "\n"))
+
+cap: I64
+cap = 65536
+
+-- | The whole of the file at `path` (empty files included), or None.
+read-all: String -> [IO] Option Bytes
+read-all path = do
+  got <- read (from-string path)
+  case got of
+    Ok b -> Some b
+    Err _ -> None
+
+said: Bytes -> Result Bzip2Error Bytes -> String
+said crc r = case r of
+  Ok b -> foldr concat "" ["ok ", from-i64 (len-i64 b), " ", from-i64 (crc32-update crc 0 b 0 (len-i64 b))]
+  Err e -> case e of
+    Bzip2Limit -> "limit"
+    Bzip2Truncated -> "truncated"
+    _ -> concat "refused " (bzip2-error-name e)
+
+each: Bytes -> (Bytes -> Result Bzip2Error Bytes) -> List String -> Int -> [IO] Int
+each crc f paths worst = case paths of
+  Nil -> worst
+  Cons p rest -> do
+    got <- read-all p
+    case got of
+      None -> do
+        _ <- line "unreadable"
+        each crc f rest 2
+      Some b -> do
+        _ <- line (said crc (f b))
+        each crc f rest worst
+
+numbers: List I64 -> [IO] Int
+numbers ns = case ns of
+  Nil -> 0
+  Cons n rest -> do
+    _ <- line (from-i64 n)
+    numbers rest
+
+main: [IO] Int
+main = do
+  words <- args
+  let crc = crc32-tables ()
+  case words of
+    Ok ws -> case ws of
+      Cons mode paths ->
+        if mode == "plain" then each crc (\s -> decompress s) paths 0
+        else if mode == "cap" then each crc (\s -> decompress-limit cap s) paths 0
+        else if mode == "rnums" then numbers rnums
+        else 64
+      Nil -> 64
+    _ -> 64

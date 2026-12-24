@@ -1,0 +1,111 @@
+-- Upstream (upstream.json): bzip2 1.0.8 at 6a8690fc8, huffman.c (BZ2_hbCreateDecodeTables), decompress.c (GET_MTF_VAL).
+-- | A block's Huffman codes: a table for each of its 2 to 6 groups, and the lookup of one code.
+--
+-- A code is found as bzip2 finds it: the first length at which the bits read so far, as a number,
+-- are under that length's end. So a set of lengths that makes too many codes or too few is read
+-- as bzip2 reads it, and refused only when a stream uses a code that is not there. Codes of up to
+-- 10 bits come from a table of all 1024 prefixes instead, which holds the same answers.
+
+import data/bytes (get-u8-at, len-i64, load-le32-at, store-le32-at)
+import data/nat (from-i64)
+
+export build-group, group-words, long-code, tab-get
+
+shl: I64 -> I64 -> I64
+shl x n = wrapping-shl-i64 x (wrapping-i64-to-u32 n)
+
+-- | Word `i` of a table of 32-bit words, 0 past its end.
+tab-get: Bytes -> I64 -> I64
+tab-get t i =
+  let n = len-i64 t in
+  let j = shl i 2 in
+  if 0 <= j && 4 <= n && from-i64 j <= from-i64 n - 4 then u32-to-i64 (load-le32-at t j) else 0
+
+tab-set: Bytes -> I64 -> I64 -> Unit
+tab-set t i v =
+  let n = len-i64 t in
+  let j = shl i 2 in
+  if 0 <= j && 4 <= n && from-i64 j <= from-i64 n - 4 then store-le32-at t j (wrapping-i64-to-u32 v) else ()
+
+byte-at: Bytes -> I64 -> I64
+byte-at b i = if 0 <= i && i < len-i64 b then u8-to-i64 (get-u8-at b i) else 0
+
+-- A group's words, from its base: 1024 entries, one per 10-bit prefix, `symbol << 5 | length`,
+-- or 0 for a prefix of no code of up to 10 bits; then by length, the number past its last code
+-- (`ends`, bzip2's limit + 1), its first code (`firsts`) and how many codes are shorter
+-- (`shorter`); then the symbols in code order (bzip2's perm).
+
+group-words: I64
+group-words = 1536
+
+ends-at: I64
+ends-at = 1024
+
+firsts-at: I64
+firsts-at = 1056
+
+shorter-at: I64
+shorter-at = 1088
+
+perm-at: I64
+perm-at = 1120
+
+-- | Entries `i` to `stop` set to `v`.
+#[decreases(stop - i)]
+fill: Bytes -> I64 -> I64 -> I64 -> Unit
+fill t i stop v =
+  if i < stop then
+    let _ = tab-set t i v in
+    fill t (wrapping-add-i64 i 1) stop v
+  else ()
+
+-- | The symbols from `i` on whose code has `l` bits, taking the places in `perm` from `pp` and
+-- the prefixes from `at` (of 1024); where the next place and the next prefix are.
+#[decreases(alpha - i)]
+place: Bytes -> I64 -> Bytes -> I64 -> I64 -> I64 -> I64 -> I64 -> (I64, I64)
+place t base lens alpha l i pp at =
+  if i < alpha then
+    if byte-at lens i == l then
+      let _ = tab-set t (wrapping-add-i64 (wrapping-add-i64 base perm-at) pp) i in
+      let next = (if l <= 10 && at < 1024 then wrapping-add-i64 at (shl 1 (wrapping-sub-i64 10 l)) else at) in
+      let stop = (if next < 1024 then next else 1024) in
+      let _ = fill t (wrapping-add-i64 base at) (wrapping-add-i64 base stop) (bit-or-i64 (shl i 5) l) in
+      place t base lens alpha l (wrapping-add-i64 i 1) (wrapping-add-i64 pp 1) next
+    else place t base lens alpha l (wrapping-add-i64 i 1) pp at
+  else (pp, at)
+
+-- | The lengths from `l` up: `first` is the first code of `l` bits, `pp` the codes shorter.
+#[decreases(21 - l)]
+lengths: Bytes -> I64 -> Bytes -> I64 -> I64 -> I64 -> I64 -> I64 -> Unit
+lengths t base lens alpha l first pp at =
+  if l < 21 then
+    case place t base lens alpha l 0 pp at of
+      (pp1, at1) ->
+        let end = wrapping-add-i64 first (wrapping-sub-i64 pp1 pp) in
+        let _ = tab-set t (wrapping-add-i64 (wrapping-add-i64 base ends-at) l) end in
+        let _ = tab-set t (wrapping-add-i64 (wrapping-add-i64 base firsts-at) l) first in
+        let _ = tab-set t (wrapping-add-i64 (wrapping-add-i64 base shorter-at) l) pp in
+        lengths t base lens alpha (wrapping-add-i64 l 1) (shl end 1) pp1 at1
+  else ()
+
+-- | The group whose words start at `base` in `t`, from the code lengths (1 to 20) of its
+-- `alpha` symbols.
+build-group: Bytes -> I64 -> Bytes -> I64 -> Unit
+build-group t base lens alpha =
+  let _ = fill t base (wrapping-add-i64 base 1024) 0 in
+  lengths t base lens alpha 1 0 0 0
+
+-- | The code of `l` bits or more at the top of `w`: `symbol << 5 | length`, or 0 when no code of
+-- up to 20 bits is there. Reference: the loop of GET_MTF_VAL.
+#[decreases(21 - l)]
+long-code: Bytes -> I64 -> U64 -> I64 -> I64
+long-code t base w l =
+  if l < 21 then
+    let code = wrapping-u64-to-i64 (wrapping-shr-u64 w (wrapping-i64-to-u32 (wrapping-sub-i64 64 l))) in
+    if code < tab-get t (wrapping-add-i64 (wrapping-add-i64 base ends-at) l) then
+      let first = tab-get t (wrapping-add-i64 (wrapping-add-i64 base firsts-at) l) in
+      let pp = tab-get t (wrapping-add-i64 (wrapping-add-i64 base shorter-at) l) in
+      let s = tab-get t (wrapping-add-i64 (wrapping-add-i64 base perm-at) (wrapping-add-i64 pp (wrapping-sub-i64 code first))) in
+      bit-or-i64 (shl s 5) l
+    else long-code t base w (wrapping-add-i64 l 1)
+  else 0
