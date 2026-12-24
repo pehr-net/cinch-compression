@@ -233,39 +233,39 @@ values src map p now v list k =
 -- | The table chosen for each 50 symbols, from selector `i` of `n`, `j` ones of it read:
 -- `order` has the tables in move-to-front order, a byte each. Those past `sels`' end are read
 -- and dropped, as bzip2 does. Reference: BZ_X_SELECTOR_3 and the loop after it.
-#[decreases(src.bits - p)]
-selectors: (src: Src) -> (p: I64) -> (groups: I64) -> (n: I64) -> (i: I64) -> (j: I64) -> (order: I64) -> (sels: Bytes) -> I64
-selectors src p groups n i j order sels =
+#[decreases(bits - p)]
+selectors: (src: Src) -> (bits: I64) -> (p: I64) -> (groups: I64) -> (n: I64) -> (i: I64) -> (j: I64) -> (order: I64) -> (sels: Bytes) -> I64
+selectors src bits p groups n i j order sels =
   if n <= i then p
   else
     let next = wrapping-add-i64 p 1 in
-    if next <= p || src.bits < next then f-truncated
+    if next <= p || bits < next then f-truncated
     else if bits-at src p 1 == 1 then
       let j1 = wrapping-add-i64 j 1 in
       if groups <= j1 then f-selector
-      else selectors src next groups n i j1 order sels
+      else selectors src bits next groups n i j1 order sels
     else
       let v = bit-and-i64 (shr order (shl j 3)) 255 in
       let _ = byte-put sels i v in
-      selectors src next groups n (wrapping-add-i64 i 1) 0 (promote order j v) sels
+      selectors src bits next groups n (wrapping-add-i64 i 1) 0 (promote order j v) sels
 
 -- | The code lengths of symbols `i` to `alpha`, each the one before it (`l`) and steps of one up
 -- or down. Reference: BZ_X_CODING_2, BZ_X_CODING_3.
-#[decreases(src.bits - p)]
-code-lengths: (src: Src) -> (p: I64) -> (alpha: I64) -> (i: I64) -> (l: I64) -> (lens: Bytes) -> I64
-code-lengths src p alpha i l lens =
+#[decreases(bits - p)]
+code-lengths: (src: Src) -> (bits: I64) -> (p: I64) -> (alpha: I64) -> (i: I64) -> (l: I64) -> (lens: Bytes) -> I64
+code-lengths src bits p alpha i l lens =
   if alpha <= i then p
   else if l < 1 || 20 < l then f-length
   else
     let two = bits-at src p 2 in
     let more = (if two < 0 then bits-at src p 1 else shr two 1) in
     let next = wrapping-add-i64 p (if more == 1 then 2 else 1) in
-    if next <= p || src.bits < next then f-truncated
+    if next <= p || bits < next then f-truncated
     else if more == 1 then
-      code-lengths src next alpha i (if two == 2 then wrapping-add-i64 l 1 else wrapping-sub-i64 l 1) lens
+      code-lengths src bits next alpha i (if two == 2 then wrapping-add-i64 l 1 else wrapping-sub-i64 l 1) lens
     else
       let _ = byte-put lens i l in
-      code-lengths src next alpha (wrapping-add-i64 i 1) l lens
+      code-lengths src bits next alpha (wrapping-add-i64 i 1) l lens
 
 -- | The Huffman tables from table `t` of `groups` on, into `tabs`. Reference: BZ_X_CODING_1.
 -- bzip2 reads every table's lengths before it makes the first table; what is refused is the same.
@@ -276,7 +276,7 @@ tables src p alpha groups t lens tabs =
     let l = bits-at src p 5 in
     if l < 0 then f-truncated
     else
-      let q = code-lengths src (wrapping-add-i64 p 5) alpha 0 l lens in
+      let q = code-lengths src src.bits (wrapping-add-i64 p 5) alpha 0 l lens in
       if q < 0 then q
       else
         let _ = build-group tabs (wrapping-mul-i64 t group-words) lens alpha in
@@ -488,29 +488,33 @@ data Block = {
 -- | The symbols from `p` read into `room`, whose tables and selectors are ready.
 read-symbols: Src -> Room -> Bytes -> Bytes -> I64 -> Bytes -> Bytes -> I64 -> I64 -> I64 -> Read
 read-symbols src room tabs sels nsels list counts eob max p =
-  let sn = len src.bytes in
-  let tn = len room.tt in
+  let text = src.bytes in
+  let tt = room.tt in
+  let sn = len text in
+  let tn = len tt in
   if 8 <= sn && 4 <= tn then
     let sl = sn - 8 in
     let tl = tn - 4 in
-    symbols src.bytes sl (to-i64 sl) src.bits room.tt tl (to-i64 tl) tabs sels nsels list counts eob max p (-1) 0 0 0 0 1
+    symbols text sl (to-i64 sl) src.bits tt tl (to-i64 tl) tabs sels nsels list counts eob max p (-1) 0 0 0 0 1
   else Read f-truncated 0
 
 -- | The `n` bytes in `room.tt` put back in order from row `origin`, into `room.text`.
 undo: Room -> Bytes -> I64 -> I64 -> Bool -> Walked
 undo room counts n origin random =
-  let tn = len room.tt in
-  let xn = len room.text in
+  let tt = room.tt in
+  let text = room.text in
+  let tn = len tt in
+  let xn = len text in
   if 4 <= tn && 1 <= xn then
     let tl = tn - 4 in
     let tlim = to-i64 tl in
     let xl = xn - 1 in
     let _ = starts counts 0 0 in
-    let _ = link room.tt tl tlim counts n 0 in
+    let _ = link tt tl tlim counts n 0 in
     let flips = new (if random then to-nat n else 0) in
     let _ = (if random then flip-marks flips n 0 rnums else ()) in
-    let first = shr (tab-get room.tt origin) 8 in
-    walk room.tt tl tlim room.text xl (to-i64 xl) room.marks flips random n 0 first (-1) 0 0 0
+    let first = shr (tab-get tt origin) 8 in
+    walk tt tl tlim text xl (to-i64 xl) room.marks flips random n 0 first (-1) 0 0 0
   else Walked 0 0 0
 
 -- | The block whose header ends at `p`, of at most `max` bytes before its runs are undone and
@@ -540,7 +544,7 @@ block crcs src room max limit p =
           else if nsels < 1 then Err (fault f-selectors)
           else
             let sels = new 18002 in
-            let p2 = selectors src (wrapping-add-i64 p1 18) groups nsels 0 0 5514788471040 sels in
+            let p2 = selectors src src.bits (wrapping-add-i64 p1 18) groups nsels 0 0 5514788471040 sels in
             if p2 < 0 then Err (fault p2)
             else
               let alpha = wrapping-add-i64 used 2 in

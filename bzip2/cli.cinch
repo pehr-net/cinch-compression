@@ -11,7 +11,9 @@
 --
 -- Exit status: 0 every file was read; 2 one could not be; 64 a bad command line.
 
-import bzip2/decompress (Bzip2Error (..), bzip2-error-name, decompress, decompress-limit)
+import bzip2/decompress (
+  Bzip2Corrupt, Bzip2Error, Bzip2Limit, Bzip2Magic, Bzip2Truncated, bzip2-error-name, decompress,
+  decompress-limit)
 import bzip2/randtable (rnums)
 import data/bytes (len-i64)
 import data/list (Cons, List, Nil, foldr)
