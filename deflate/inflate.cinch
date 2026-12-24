@@ -115,26 +115,26 @@ tab-get: Bytes -> I64 -> I64
 tab-get t i =
   let n = len-i64 t in
   let j = shl i 2 in
-  if 0 <= j && j <= wrapping-sub-i64 n 4 then u32-to-i64 (load-le32-at t j) else bad-entry
+  if 0 <= j && 4 <= n && from-i64 j <= from-i64 n - 4 then u32-to-i64 (load-le32-at t j) else bad-entry
 
 tab-set: Bytes -> I64 -> I64 -> Unit
 tab-set t i v =
   let n = len-i64 t in
   let j = shl i 2 in
-  if 0 <= j && j <= wrapping-sub-i64 n 4 then store-le32-at t j (wrapping-i64-to-u32 v) else ()
+  if 0 <= j && 4 <= n && from-i64 j <= from-i64 n - 4 then store-le32-at t j (wrapping-i64-to-u32 v) else ()
 
 -- | A small array of I64 words, for counts and next codes.
 w-get: Bytes -> I64 -> I64
 w-get t i =
   let n = len-i64 t in
   let j = shl i 3 in
-  if 0 <= j && j <= wrapping-sub-i64 n 8 then wrapping-u64-to-i64 (load-le64-at t j) else 0
+  if 0 <= j && 8 <= n && from-i64 j <= from-i64 n - 8 then wrapping-u64-to-i64 (load-le64-at t j) else 0
 
 w-set: Bytes -> I64 -> I64 -> Unit
 w-set t i v =
   let n = len-i64 t in
   let j = shl i 3 in
-  if 0 <= j && j <= wrapping-sub-i64 n 8 then store-le64-at t j (wrapping-i64-to-u64 v) else ()
+  if 0 <= j && 8 <= n && from-i64 j <= from-i64 n - 8 then store-le64-at t j (wrapping-i64-to-u64 v) else ()
 
 -- | Byte `i` of `b` as an I64, 0 past its end.
 byte-at: Bytes -> I64 -> I64
@@ -389,7 +389,7 @@ copy-words: Bytes -> I64 -> I64 -> I64 -> Unit
 copy-words out d s n =
   if gt-i64 n 0 then
     let on = len-i64 out in
-    if 0 <= s && s <= wrapping-sub-i64 on 8 && 0 <= d && d <= wrapping-sub-i64 on 8 then
+    if 0 <= s && 0 <= d && 8 <= on && from-i64 s <= from-i64 on - 8 && from-i64 d <= from-i64 on - 8 then
       let w = load-le64-at out s in
       let _ = store-le64-at out d w in
       copy-words out (wrapping-add-i64 d 8) (wrapping-add-i64 s 8) (wrapping-sub-i64 n 8)
@@ -408,7 +408,7 @@ splat: Bytes -> I64 -> U64 -> I64 -> Unit
 splat out d w n =
   if gt-i64 n 0 then
     let on = len-i64 out in
-    if 0 <= d && d <= wrapping-sub-i64 on 8 then
+    if 0 <= d && 8 <= on && from-i64 d <= from-i64 on - 8 then
       let _ = store-le64-at out d w in
       splat out (wrapping-add-i64 d 8) w (wrapping-sub-i64 n 8)
     else ()
@@ -435,7 +435,7 @@ codes src ip bb bc out op lt dt =
   let sn = len-i64 src in
   let on = len-i64 out in
   if gt-i64 op (wrapping-sub-i64 on 266) then StepGrow ip bb bc op
-  else if lt-i64 bc 48 && 0 <= ip && ip <= wrapping-sub-i64 sn 8 then
+  else if lt-i64 bc 48 && 0 <= ip && 8 <= sn && from-i64 ip <= from-i64 sn - 8 then
     let w = load-le64-at src ip in
     let k = shr (wrapping-sub-i64 63 bc) 3 in
     codes src (wrapping-add-i64 ip k) (bit-or-u64 bb (wrapping-shl-u64 w (wrapping-i64-to-u32 bc))) (wrapping-add-i64 bc (shl k 3)) out op lt dt

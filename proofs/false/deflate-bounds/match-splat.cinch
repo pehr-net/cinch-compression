@@ -2,12 +2,13 @@
 -- a word at a time) with its bound one byte too loose (`d <= on - 7`).
 import data/bytes
 import data/core
+import data/nat
 
 splat: Bytes -> I64 -> U64 -> I64 -> Unit
 splat out d w n =
   if gt-i64 n 0 then
     let on = len-i64 out in
-    if 0 <= d && d <= wrapping-sub-i64 on 7 then
+    if 0 <= d && 7 <= on && from-i64 d <= from-i64 on - 7 then
       let _ = store-le64-at out d w in
       splat out (wrapping-add-i64 d 8) w (wrapping-sub-i64 n 8)
     else ()

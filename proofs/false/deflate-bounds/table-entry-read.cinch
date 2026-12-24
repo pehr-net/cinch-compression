@@ -2,12 +2,13 @@
 -- (`j <= n - 3`), so the 4-byte entry read may pass the table's end.
 import data/bytes
 import data/core
+import data/nat
 
 tab-get: Bytes -> I64 -> I64
 tab-get t i =
   let n = len-i64 t in
   let j = wrapping-shl-i64 i 2 in
-  if 0 <= j && j <= wrapping-sub-i64 n 3 then u32-to-i64 (load-le32-at t j) else 0
+  if 0 <= j && 3 <= n && from-i64 j <= from-i64 n - 3 then u32-to-i64 (load-le32-at t j) else 0
 
 main: [IO] Int
 main = if eq-i64 (tab-get (new 16) 1) 0 then 0 else 1
