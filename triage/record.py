@@ -94,7 +94,7 @@ def cpu_model():
 def context(port, machine, executable, compiler_info, build, implementations, warmup_rounds, clock, notes="",
             port_commit=None, sources=None, upstreams=None):
     """The record's `context`: Google Benchmark's keys first, then ours (portbench/README.md).
-    `port_commit` is the port's commit as the workstation's infra script read it, `-dirty`
+    `port_commit` is the port's commit as the porting kit read it (PORT_COMMIT), `-dirty`
     appended when the shipped tree held uncommitted changes. `sources` maps each other
     repository the build read (the bindings, the patch series) to its commit, read the same way.
     `upstreams` is the port's pins, as `upstreams(path)` reads them from its upstream.json.

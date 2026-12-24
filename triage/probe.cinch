@@ -1,7 +1,7 @@
 -- | One call of each competitor the triage times, through cinch-bindings' `crates` and `pypi`
 -- routes, each answer checked: does the route carry the call as declared? Built and run by
 --
---   python3 infra/run.py --entry triage/probe.cinch -- FILE
+--   python3 ../cinch-ports/run.py entry -- triage/probe.cinch FILE
 --
 -- Each library compresses FILE and decompresses its own output; the line printed per library
 -- is `probe NAME COMPRESSED-LEN DECOMPRESSED-LEN`, and the decompressed length must be FILE's.

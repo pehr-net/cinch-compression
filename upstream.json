@@ -48,7 +48,7 @@
    "stable": "^v(\\d+)\\.(\\d+)(?:\\.(\\d+))?(?:\\.(\\d+))?$",
    "note": "The newest stable release. Its test/infcover.c holds inflate's coverage vectors, each with the message zlib gives; the conformance run reads them in place. Its error messages, and which input it calls which fault, are the ones deflate/inflate and the framings give (inflate.c, inftrees.c), so a change there to what zlib accepts or refuses is a change here. Python's zlib, the competitor, links the system's zlib.",
    "reads": {
-    "test/infcover.c": "deflate/conformance.py, through infra/run.py --conformance"
+    "test/infcover.c": "deflate/conformance.py, through the conformance step"
    },
    "modules": {
     "deflate/inflate.cinch": [
@@ -73,7 +73,7 @@
    ],
    "note": "Sebastian Deorowicz's Silesia compression corpus (2003), twelve files of mixed origin, some of them copyrighted works; the corpus states no licence. It is the standard corpus of compression benchmarks, read on the VM and never copied into this repository or published. Pinned by the zip's SHA-256, not by a commit.",
    "reads": {
-    "files/": "triage/make.py, triage/triage.cinch and the benches, through infra/run.py"
+    "files/": "triage/make.py, triage/triage.cinch and the benches, through the triage step"
    }
   }
  }

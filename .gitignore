@@ -8,7 +8,7 @@ target/
 .*.sw?
 *~
 
-# Python caches of infra/'s and the benches' scripts.
+# Python caches of the steps' and the benches' scripts.
 __pycache__/
 
 # This checkout's run leavings; only the README and the cache tag are tracked (pul scratch).

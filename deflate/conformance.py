@@ -5,7 +5,7 @@
 CLI is deflate/cli.cinch built; INFCOVER is test/infcover.c in zlib at its pin (upstream.json),
 read in place; CORPUS the Silesia files directory; WORK a directory this run fills with the
 streams it hands CLI (a cache: tagged, replaced on every run). Runs on the VM, in the build
-sandbox, through `python3 infra/run.py --conformance`.
+sandbox, through the porting kit's `conformance` step (steps/conformance.sh).
 
 Every case is a stream, the framing CLI reads it in, and the verdict expected of it: `ok` with
 the output's length and CRC-32, `refused` with zlib's message, `truncated`, `limit` or `need

@@ -2,7 +2,7 @@
 -- Python package it competes with, in one process, both directions where the library has
 -- both. The competitors are called through cinch-bindings' `crates` and `pypi` routes, each
 -- function declared below and called as a Rust or Python program calls it. Built on Stage 3
--- and run by `python3 infra/run.py --triage`, which runs triage/run.py on it.
+-- and run by the porting kit's `triage` step (steps/triage.sh), which runs triage/run.py on it.
 --
 --   triage LABEL BASE [LABEL BASE ...]
 --

@@ -1,9 +1,9 @@
 # The crates this repository's programs may call through cinch-bindings' `crates` route, and the
 # Python they may call through `pypi` (cinch-bindings' project/README.md, "Calling Rust and
 # Python"). Configuration only: the library is the route's fixed bridge, and cinch-project builds
-# it with the program's imports. `project` beside this repository's root, on the VM, is the
-# route's own sources (infra/run.py links it, conf.ROUTE_PROJECT), as in cinch-protobuf, whose
-# routes/crates/Cargo.toml this copies. Locked in Cargo.lock beside this by `infra/run.py --fetch`.
+# it with the program's imports. `project` at the shipped tree's root is the route's own sources,
+# which the porting kit lays there from cinch-bindings (port.json, "sources"), as in
+# cinch-protobuf, whose routes/crates/Cargo.toml this copies. Locked in Cargo.lock beside this.
 # Each competitor's licence is recorded at its pin; a bump re-reads it.
 [package]
 name = "cinch-compression-routes"
