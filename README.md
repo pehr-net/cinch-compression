@@ -12,7 +12,7 @@ is a release.** The table says how far each codec is.
 | DEFLATE, zlib, gzip | passes conformance (18,929 cases); keeps memory when its output grows (below) | not started | deflate/ |
 | Zstandard | passes conformance (29,442 cases); not yet timed | the standard library's | zstd/ |
 | LZ4, block and frame | the standard library's, measured in the triage | the same | lz4/, planned |
-| Snappy, block and framed | the standard library's, measured in the triage | the same | snappy/, planned |
+| Snappy, block and framed | passes conformance (22,010 cases, compression included); not yet timed | passes conformance; Silesia to 98.2 MB, libsnappy's 101.4 | snappy/ |
 | bzip2 | the standard library's, measured in the triage | the same | bzip2/, planned |
 
 ### Shared code
@@ -122,6 +122,21 @@ Until it is fixed, a caller that knows the output size passes it, and nothing gr
 gzip sizes its first member from the trailer (ISIZE) by itself. Conformance runs the CLI in
 batches of at most 32 MB of input for the same reason.
 
+### Snappy
+
+The `snappy-conformance` step builds snappy/cli and judges it by libsnappy, through Python
+(snappy/conformance.py says each section in full): google/snappy's own test files, its corrupt
+ones included; every literal and copy form, each also as the output's last bytes; prefixes;
+changed bytes; random streams, good and bad; lengths that lie; the output cap; whole Silesia
+files. libsnappy says only that a block is bad, never why, so a refusal agrees with it whatever
+its message. google/snappy describes the framing format and ships no code for it, so there the
+verdicts are the description's, and python-snappy's stream reader reads what we write.
+python-snappy 0.5's CRC-32C crashes on Python 3.14; the driver lends it its own.
+
+The framing takes CRC-32C from `prim/simd-ext` rather than the standard library's
+`engine/simd/crc32c`: that module imports `prim/atomic`, which Stage 3 at dd48b4847 refuses to
+export when it compiles a module at a time.
+
 ## Working here
 
 Cinch runs only on the private-runner VMs, through the Cinch Ports kit (cinch-ports, beside this
@@ -132,6 +147,7 @@ python3 ../cinch-ports/run.py --list                       # the steps, and what
 python3 ../cinch-ports/run.py fetch                        # corpus, zlib, libdeflate, zstd, crates
 python3 ../cinch-ports/run.py conformance                  # deflate judged by zlib
 python3 ../cinch-ports/run.py zstd-conformance             # zstd judged by libzstd
+python3 ../cinch-ports/run.py snappy-conformance           # snappy judged by libsnappy
 python3 ../cinch-ports/run.py entry -- deflate/probe.cinch FILE
 python3 ../cinch-ports/run.py triage --target girdwood     # timing: chatg, in a window
 ```
@@ -143,6 +159,7 @@ on chatg inside a window the hub opens; everything else runs on either VM.
 ## Layout
 
 - `zstd/`: Zstandard frames, blocks and sequences; the FSE and Huffman tables; the conformance driver.
+- `snappy/`: Snappy's block and framing formats, read and written; the conformance driver.
 - `deflate/`: inflate, the zlib and gzip framings, CRC-32 and Adler-32, the conformance driver.
 - `triage/`: the standard library's codecs against the competitors, the zstd reducer, records.
 - `routes/crates/`: the competitor crates the `crates` route calls, pinned in Cargo.lock.

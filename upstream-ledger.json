@@ -161,6 +161,84 @@
      "decided": "2026-12-24"
     }
    ]
+  },
+  "snappy": {
+   "since": "9c28114a38866f6deeaa826db918293bc28ae410",
+   "commits": [],
+   "at_pin": [
+    {
+     "id": "snappy-branchless-tags",
+     "what": "A loop that decodes tags by a table of lengths and offsets, two at a time and without a branch on the element's kind (DecompressBranchless, kLengthMinusOffset).",
+     "paths": [
+      "snappy.cc"
+     ],
+     "ours": [
+      "snappy/block.cinch: elements"
+     ],
+     "class": "speed",
+     "disposition": "pending",
+     "why": "Measured on chatg once the plain loop has been timed.",
+     "recorded": "2026-12-24"
+    },
+    {
+     "id": "snappy-unrolled-probes",
+     "what": "The first 16 positions after a match probed in an unrolled loop that emits a short literal directly (CompressFragment).",
+     "paths": [
+      "snappy.cc"
+     ],
+     "ours": [
+      "snappy/compress.cinch: scan"
+     ],
+     "class": "speed",
+     "disposition": "pending",
+     "why": "Measured on chatg once the plain loop has been timed.",
+     "recorded": "2026-12-24"
+    },
+    {
+     "id": "snappy-level-2",
+     "what": "A second level with two hash tables, for denser output (CompressFragmentDoubleHash).",
+     "paths": [
+      "snappy.cc"
+     ],
+     "ours": [
+      "snappy/compress.cinch"
+     ],
+     "class": "feature",
+     "disposition": "pending",
+     "why": "The snap crate and python-snappy offer level 1 alone, so nothing here is behind them without it.",
+     "recorded": "2026-12-24"
+    },
+    {
+     "id": "snappy-streams",
+     "what": "Compressing and decompressing through a Source and a Sink, without the whole input or output in one buffer.",
+     "paths": [
+      "snappy.cc",
+      "snappy-sinksource.cc"
+     ],
+     "ours": [
+      "snappy/block.cinch",
+      "snappy/frame.cinch"
+     ],
+     "class": "feature",
+     "disposition": "pending",
+     "why": "The whole-buffer API comes first, as for the other codecs.",
+     "recorded": "2026-12-24"
+    },
+    {
+     "id": "snappy-unittests",
+     "what": "The vectors written in the unit tests themselves, beside testdata/ (snappy_unittest.cc: corrupt inputs, varint overflow, the longest matches).",
+     "paths": [
+      "snappy_unittest.cc"
+     ],
+     "ours": [
+      "snappy/conformance.py"
+     ],
+     "class": "correctness",
+     "disposition": "pending",
+     "why": "b3 to b7 cover the same faults with streams of our own; reading the file's vectors in place is next.",
+     "recorded": "2026-12-24"
+    }
+   ]
   }
  }
 }
