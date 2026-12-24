@@ -1,0 +1,10 @@
+-- | False terminates: bzip2/decompress.cinch's `code-lengths` without the test that the read
+-- moved on, so a read of no bits would go round for ever.
+#[decreases(bits - p)]
+code-lengths: (bits: I64) -> (p: I64) -> (step: I64) -> I64
+code-lengths bits p step =
+  let next = wrapping-add-i64 p step in
+  if bits < next then -1 else code-lengths bits next step
+
+main: [IO] Int
+main = if code-lengths 8 0 1 == -1 then 0 else 1

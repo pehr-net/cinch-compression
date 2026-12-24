@@ -1,0 +1,15 @@
+-- | False bounded-output: bzip2/decompress.cinch's `decompress-limit` handing back a file's one
+-- block without comparing it with the limit.
+import data/bytes (len-i64, new)
+import data/list (Cons, List, Nil)
+import data/option (None, Option, Some)
+
+only: (limit: I64) -> (chunks: List Bytes) -> Option { b: Bytes | len-i64 b <= limit }
+only limit chunks = case chunks of
+  Cons one Nil -> Some one
+  _ -> None
+
+main: [IO] Int
+main = case only 4 (Cons (new 4) Nil) of
+  Some _ -> 0
+  None -> 1

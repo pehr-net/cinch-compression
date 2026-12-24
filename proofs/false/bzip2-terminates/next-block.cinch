@@ -1,0 +1,10 @@
+-- | False terminates: bzip2/decompress.cinch's `blocks` going on from where a block says it
+-- ended, without the test that this is past where it began.
+#[decreases(bits - p)]
+blocks: (after: I64 -> I64) -> (bits: I64) -> (p: I64) -> I64
+blocks after bits p =
+  let next = after p in
+  if bits < next then p else blocks after bits next
+
+main: [IO] Int
+main = if blocks (\p -> wrapping-add-i64 p 8) 64 0 == 64 then 0 else 1

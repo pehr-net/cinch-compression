@@ -1,0 +1,15 @@
+-- | False bounds: bzip2/huffman.cinch's `tab-get` with its bound one byte too loose.
+import data/bytes (len-i64, load-le32-at, new)
+import data/nat (from-i64)
+
+shl: I64 -> I64 -> I64
+shl x n = wrapping-shl-i64 x (wrapping-i64-to-u32 n)
+
+tab-get: Bytes -> I64 -> I64
+tab-get t i =
+  let n = len-i64 t in
+  let j = shl i 2 in
+  if 0 <= j && 3 <= n && from-i64 j <= from-i64 n - 3 then u32-to-i64 (load-le32-at t j) else 0
+
+main: [IO] Int
+main = if tab-get (new 16) 1 == 0 then 0 else 1

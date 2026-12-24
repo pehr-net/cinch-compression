@@ -1,9 +1,21 @@
 {
- "date": "2026-12-24T11:57:22-0600",
- "port_commit": "51623e294",
- "machine": "chatg",
- "stage3": "/var/lib/cinch-arrow/work/cinch-stage3-up/build/bootstrap/stage3",
+ "date": "2026-12-24T17:02:07-0600",
+ "port_commit": "d24523bda-dirty",
+ "machine": "cinchb",
  "opt": 2,
+ "compiler": {
+  "name": "Cinch Stage 3",
+  "upstream_rev": "dd48b48474aad47897522d8d913bd199ddaefb62",
+  "upstream_date": "2026-12-24",
+  "patches": [],
+  "tree_diff_sha256": null,
+  "stage3_sha256": "34daddd195625ed613a2c95cbb310ffd1e82a20e470bc2080ffb42f0abe835b3",
+  "driver_sha256": "b93744a48bc2e51349ec510b79d5c029804aa725e309d73d6a648676f80b4a82",
+  "driver_key": "d86863c60f5a43dc",
+  "target": "x86_64-pc-linux-gnu",
+  "llvm": "Ubuntu clang version 21.1.8 (6ubuntu1)",
+  "os": "Ubuntu 26.04.1 LTS"
+ },
  "claims": {
   "deflate:parser/bounds": {
    "claim": "every byte read, write and copy in deflate/inflate, gzip, zlib and check is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site",
@@ -113,6 +125,7 @@
     "deflate/check.cinch"
    ],
    "foreign": null,
+   "trusts": null,
    "outcome": "proved",
    "reasons": [],
    "files": {
@@ -138,6 +151,7 @@
     "deflate/check.cinch"
    ],
    "foreign": null,
+   "trusts": null,
    "outcome": "proved",
    "reasons": [],
    "files": {
@@ -163,6 +177,7 @@
     "deflate/check.cinch"
    ],
    "foreign": [],
+   "trusts": null,
    "outcome": "proved",
    "reasons": [],
    "files": {
@@ -176,6 +191,192 @@
    },
    "false": {
     "proofs/false/deflate-effects-foreign/libc-move.cinch": "refused"
+   }
+  },
+  "bzip2:parser/bounds": {
+   "claim": "every byte read, write and copy in bzip2/decompress, huffman, crc and randtable is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site",
+   "check": "proofs/bzip2-check.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "bzip2/crc.cinch": "b06f570f8ae7b6a9dbc09592b22aac5ef4455b4d",
+    "bzip2/decompress.cinch": "65cd5b1b7d55705541ce709fabca8e955e0beaef",
+    "bzip2/huffman.cinch": "c11d72d1be0043ade27ad0f3f93d993991c18238",
+    "bzip2/randtable.cinch": "7b158fb7baab1593bae64320f86bdd94f9888448",
+    "proofs/bzip2-check.cinch": "4ac086ec7e3917ca11dd56fa70fb9dd7f863b059",
+    "proofs/false/bzip2-bounds/row-read.cinch": "1b8e393af70fe66dcbc266443b8682531e7ec2a5",
+    "proofs/false/bzip2-bounds/row-write.cinch": "2b0144036cfd9eaf23959ce315d45a132478eae8",
+    "proofs/false/bzip2-bounds/run-copy.cinch": "c39582c38c5f10386e5d0c2f846adb9342164ca5",
+    "proofs/false/bzip2-bounds/table-read.cinch": "575b053bd0b86d64cce8f8d6bcd85ed5d0f3485e",
+    "proofs/false/bzip2-bounds/text-write.cinch": "2b8029c47a2812cdfce748d536ddbf5d60e0cbfa",
+    "proofs/false/bzip2-bounds/window-read.cinch": "3da5584e2a5e7aaf56b81dc8d75bb93c75e2eb61"
+   },
+   "false": {
+    "proofs/false/bzip2-bounds/row-read.cinch": "refused",
+    "proofs/false/bzip2-bounds/row-write.cinch": "refused",
+    "proofs/false/bzip2-bounds/run-copy.cinch": "refused",
+    "proofs/false/bzip2-bounds/table-read.cinch": "refused",
+    "proofs/false/bzip2-bounds/text-write.cinch": "refused",
+    "proofs/false/bzip2-bounds/window-read.cinch": "refused"
+   }
+  },
+  "bzip2:parser/no-fault": {
+   "claim": "no trap is reachable from any input in bzip2/decompress, huffman, crc and randtable: every nat/from-i64 carries its 0 <= x evidence, nothing divides, and every shift is a total wrapping form; running out of memory is outside the claim",
+   "check": "proofs/bzip2-check.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "bzip2/crc.cinch": "b06f570f8ae7b6a9dbc09592b22aac5ef4455b4d",
+    "bzip2/decompress.cinch": "65cd5b1b7d55705541ce709fabca8e955e0beaef",
+    "bzip2/huffman.cinch": "c11d72d1be0043ade27ad0f3f93d993991c18238",
+    "bzip2/randtable.cinch": "7b158fb7baab1593bae64320f86bdd94f9888448",
+    "proofs/bzip2-check.cinch": "4ac086ec7e3917ca11dd56fa70fb9dd7f863b059",
+    "proofs/false/bzip2-no-fault/run-length.cinch": "3fa27d86cbfd0e71f09c5988a271accd8b2b338b",
+    "proofs/false/bzip2-no-fault/size-to-nat.cinch": "3d38209a032e2ec7260cc00ec4bf54dd419b4f4d"
+   },
+   "false": {
+    "proofs/false/bzip2-no-fault/run-length.cinch": "refused",
+    "proofs/false/bzip2-no-fault/size-to-nat.cinch": "refused"
+   }
+  },
+  "bzip2:parser/terminates": {
+   "claim": "every loop in bzip2/decompress, huffman, crc and randtable terminates on every input, by a measure the checker proves (input bits left, symbols, rows or runs left, bytes left to copy); a list walked to its end needs none",
+   "check": "proofs/bzip2-check.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "bzip2/crc.cinch": "b06f570f8ae7b6a9dbc09592b22aac5ef4455b4d",
+    "bzip2/decompress.cinch": "65cd5b1b7d55705541ce709fabca8e955e0beaef",
+    "bzip2/huffman.cinch": "c11d72d1be0043ade27ad0f3f93d993991c18238",
+    "bzip2/randtable.cinch": "7b158fb7baab1593bae64320f86bdd94f9888448",
+    "proofs/bzip2-check.cinch": "4ac086ec7e3917ca11dd56fa70fb9dd7f863b059",
+    "proofs/false/bzip2-terminates/code-steps.cinch": "94361729cee8946a57f436a5b0779871752402c7",
+    "proofs/false/bzip2-terminates/flip-step.cinch": "62f835025c9fd7a7c0c1faee18f667fdc3f0c62d",
+    "proofs/false/bzip2-terminates/next-block.cinch": "086dfe57f67e7cac51650877220ee39f913fdefb"
+   },
+   "false": {
+    "proofs/false/bzip2-terminates/code-steps.cinch": "refused",
+    "proofs/false/bzip2-terminates/flip-step.cinch": "refused",
+    "proofs/false/bzip2-terminates/next-block.cinch": "refused"
+   }
+  },
+  "bzip2:kernel/bounds": {
+   "claim": "every gather and scatter whose index comes from the file is in bounds: the rows the inverse transform writes (link) and follows (walk), the words the symbols write, the Huffman tables, the move-to-front list and the run lengths; an index past its buffer is skipped, never used",
+   "check": "proofs/bzip2-check.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "bzip2/decompress.cinch": "65cd5b1b7d55705541ce709fabca8e955e0beaef",
+    "bzip2/huffman.cinch": "c11d72d1be0043ade27ad0f3f93d993991c18238",
+    "proofs/bzip2-check.cinch": "4ac086ec7e3917ca11dd56fa70fb9dd7f863b059",
+    "proofs/false/bzip2-bounds/row-read.cinch": "1b8e393af70fe66dcbc266443b8682531e7ec2a5",
+    "proofs/false/bzip2-bounds/row-write.cinch": "2b0144036cfd9eaf23959ce315d45a132478eae8",
+    "proofs/false/bzip2-bounds/run-copy.cinch": "c39582c38c5f10386e5d0c2f846adb9342164ca5",
+    "proofs/false/bzip2-bounds/table-read.cinch": "575b053bd0b86d64cce8f8d6bcd85ed5d0f3485e",
+    "proofs/false/bzip2-bounds/text-write.cinch": "2b8029c47a2812cdfce748d536ddbf5d60e0cbfa",
+    "proofs/false/bzip2-bounds/window-read.cinch": "3da5584e2a5e7aaf56b81dc8d75bb93c75e2eb61"
+   },
+   "false": {
+    "proofs/false/bzip2-bounds/row-read.cinch": "refused",
+    "proofs/false/bzip2-bounds/row-write.cinch": "refused",
+    "proofs/false/bzip2-bounds/run-copy.cinch": "refused",
+    "proofs/false/bzip2-bounds/table-read.cinch": "refused",
+    "proofs/false/bzip2-bounds/text-write.cinch": "refused",
+    "proofs/false/bzip2-bounds/window-read.cinch": "refused"
+   }
+  },
+  "bzip2:kernel/bounded-output": {
+   "claim": "the buffer decompress-limit returns is never longer than the caller's limit, by its type, and each block's output is allocated by output-for, which takes a proof that the length is within what is left of the limit",
+   "check": "proofs/bzip2-check.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "bzip2/decompress.cinch": "65cd5b1b7d55705541ce709fabca8e955e0beaef",
+    "proofs/bzip2-check.cinch": "4ac086ec7e3917ca11dd56fa70fb9dd7f863b059",
+    "proofs/false/bzip2-bounded-output/block-unchecked.cinch": "9defe4899a8fdc90f1f01411461cef6c853696c1",
+    "proofs/false/bzip2-bounded-output/one-chunk.cinch": "3872ddc206ada17418991e5083036881d14e9f2e"
+   },
+   "false": {
+    "proofs/false/bzip2-bounded-output/block-unchecked.cinch": "refused",
+    "proofs/false/bzip2-bounded-output/one-chunk.cinch": "refused"
+   }
+  },
+  "bzip2:effects/pure-core": {
+   "claim": "every export of bzip2/decompress, huffman, crc and randtable is a pure function of its arguments: none has an effect in its type",
+   "entry": "proofs/bzip2-check.cinch",
+   "surface": [
+    "bzip2/decompress.cinch",
+    "bzip2/huffman.cinch",
+    "bzip2/crc.cinch",
+    "bzip2/randtable.cinch"
+   ],
+   "foreign": null,
+   "trusts": null,
+   "outcome": "proved",
+   "reasons": [],
+   "files": {
+    "bzip2/crc.cinch": "b06f570f8ae7b6a9dbc09592b22aac5ef4455b4d",
+    "bzip2/decompress.cinch": "65cd5b1b7d55705541ce709fabca8e955e0beaef",
+    "bzip2/huffman.cinch": "c11d72d1be0043ade27ad0f3f93d993991c18238",
+    "bzip2/randtable.cinch": "7b158fb7baab1593bae64320f86bdd94f9888448",
+    "proofs/bzip2-check.cinch": "4ac086ec7e3917ca11dd56fa70fb9dd7f863b059",
+    "proofs/false/bzip2-effects-ambient/env-limit.cinch": "c9e951cb75004d12f35317c1bdb0b8141854a895",
+    "proofs/false/bzip2-effects-ambient/env-limit/decompress.cinch": "4bbccca81ff91c9cbc4e0211087ad25f269f22e7"
+   },
+   "false": {
+    "proofs/false/bzip2-effects-ambient/env-limit.cinch": "refused"
+   }
+  },
+  "bzip2:effects/capability-only": {
+   "claim": "no export of bzip2/decompress, huffman, crc and randtable does input or output, so none needs a capability or takes authority without one",
+   "entry": "proofs/bzip2-check.cinch",
+   "surface": [
+    "bzip2/decompress.cinch",
+    "bzip2/huffman.cinch",
+    "bzip2/crc.cinch",
+    "bzip2/randtable.cinch"
+   ],
+   "foreign": null,
+   "trusts": null,
+   "outcome": "proved",
+   "reasons": [],
+   "files": {
+    "bzip2/crc.cinch": "b06f570f8ae7b6a9dbc09592b22aac5ef4455b4d",
+    "bzip2/decompress.cinch": "65cd5b1b7d55705541ce709fabca8e955e0beaef",
+    "bzip2/huffman.cinch": "c11d72d1be0043ade27ad0f3f93d993991c18238",
+    "bzip2/randtable.cinch": "7b158fb7baab1593bae64320f86bdd94f9888448",
+    "proofs/bzip2-check.cinch": "4ac086ec7e3917ca11dd56fa70fb9dd7f863b059",
+    "proofs/false/bzip2-effects-ambient/env-limit.cinch": "c9e951cb75004d12f35317c1bdb0b8141854a895",
+    "proofs/false/bzip2-effects-ambient/env-limit/decompress.cinch": "4bbccca81ff91c9cbc4e0211087ad25f269f22e7"
+   },
+   "false": {
+    "proofs/false/bzip2-effects-ambient/env-limit.cinch": "refused"
+   }
+  },
+  "bzip2:effects/foreign-listed": {
+   "claim": "bzip2/decompress, huffman, crc and randtable call no C symbol of their own; what the standard library calls is the compiler's",
+   "entry": "proofs/bzip2-check.cinch",
+   "surface": [
+    "bzip2/decompress.cinch",
+    "bzip2/huffman.cinch",
+    "bzip2/crc.cinch",
+    "bzip2/randtable.cinch"
+   ],
+   "foreign": [],
+   "trusts": null,
+   "outcome": "proved",
+   "reasons": [],
+   "files": {
+    "bzip2/crc.cinch": "b06f570f8ae7b6a9dbc09592b22aac5ef4455b4d",
+    "bzip2/decompress.cinch": "65cd5b1b7d55705541ce709fabca8e955e0beaef",
+    "bzip2/huffman.cinch": "c11d72d1be0043ade27ad0f3f93d993991c18238",
+    "bzip2/randtable.cinch": "7b158fb7baab1593bae64320f86bdd94f9888448",
+    "proofs/bzip2-check.cinch": "4ac086ec7e3917ca11dd56fa70fb9dd7f863b059",
+    "proofs/false/bzip2-effects-foreign/libc-move.cinch": "3d03a3d55c57d8b589d301d5109728907728a749",
+    "proofs/false/bzip2-effects-foreign/libc-move/copy.cinch": "765adb37a80f0b143d12a3443afdbf24df753164"
+   },
+   "false": {
+    "proofs/false/bzip2-effects-foreign/libc-move.cinch": "refused"
    }
   }
  }

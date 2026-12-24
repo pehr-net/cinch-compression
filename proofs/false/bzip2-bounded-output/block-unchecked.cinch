@@ -1,0 +1,13 @@
+-- | False bounded-output: bzip2/decompress.cinch's `finish` allocating the bytes a block makes
+-- without comparing them with the limit.
+import data/bytes (len-i64, new)
+import data/nat (from-i64)
+
+output-for: (0 <= n, n <= limit) => (limit: I64) -> (n: I64) -> { out: Bytes | len-i64 out <= limit }
+output-for limit n = new (from-i64 n)
+
+finish: (limit: I64) -> (n: I64) -> Bytes
+finish limit n = if n < 0 then new 0 else output-for limit n
+
+main: [IO] Int
+main = if len-i64 (finish 8 4) == 4 then 0 else 1

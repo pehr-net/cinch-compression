@@ -200,6 +200,122 @@
   },
   "deflate:effects/bounded-writes": {
    "excluded": "the decoder writes into output buffers it allocates itself and returns, not into buffers a caller lends; that every write is in bounds is parser/bounds, and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83)"
+  },
+  "bzip2:parser/bounds": {
+   "claim": "every byte read, write and copy in bzip2/decompress, huffman, crc and randtable is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site",
+   "check": "proofs/bzip2-check.cinch",
+   "proved": [
+    "bzip2/decompress.cinch",
+    "bzip2/huffman.cinch",
+    "bzip2/crc.cinch",
+    "bzip2/randtable.cinch"
+   ],
+   "false": "proofs/false/bzip2-bounds"
+  },
+  "bzip2:parser/no-fault": {
+   "claim": "no trap is reachable from any input in bzip2/decompress, huffman, crc and randtable: every nat/from-i64 carries its 0 <= x evidence, nothing divides, and every shift is a total wrapping form; running out of memory is outside the claim",
+   "check": "proofs/bzip2-check.cinch",
+   "proved": [
+    "bzip2/decompress.cinch",
+    "bzip2/huffman.cinch",
+    "bzip2/crc.cinch",
+    "bzip2/randtable.cinch"
+   ],
+   "false": "proofs/false/bzip2-no-fault"
+  },
+  "bzip2:parser/terminates": {
+   "claim": "every loop in bzip2/decompress, huffman, crc and randtable terminates on every input, by a measure the checker proves (input bits left, symbols, rows or runs left, bytes left to copy); a list walked to its end needs none",
+   "check": "proofs/bzip2-check.cinch",
+   "proved": [
+    "bzip2/decompress.cinch",
+    "bzip2/huffman.cinch",
+    "bzip2/crc.cinch",
+    "bzip2/randtable.cinch"
+   ],
+   "false": "proofs/false/bzip2-terminates"
+  },
+  "bzip2:kernel/bounds": {
+   "claim": "every gather and scatter whose index comes from the file is in bounds: the rows the inverse transform writes (link) and follows (walk), the words the symbols write, the Huffman tables, the move-to-front list and the run lengths; an index past its buffer is skipped, never used",
+   "check": "proofs/bzip2-check.cinch",
+   "proved": [
+    "bzip2/decompress.cinch",
+    "bzip2/huffman.cinch"
+   ],
+   "false": "proofs/false/bzip2-bounds"
+  },
+  "bzip2:kernel/bounded-output": {
+   "claim": "the buffer decompress-limit returns is never longer than the caller's limit, by its type, and each block's output is allocated by output-for, which takes a proof that the length is within what is left of the limit",
+   "status": "partial",
+   "tested": "decompress passes no limit, so its output is bounded only by the format (a block of 900,000 bytes makes at most 47 MB), which is not proved; every conformance case that sets a limit agrees with libbzip2 (8 of 8)",
+   "check": "proofs/bzip2-check.cinch",
+   "proved": [
+    "bzip2/decompress.cinch"
+   ],
+   "false": "proofs/false/bzip2-bounded-output"
+  },
+  "bzip2:parser/verify-implies-safe-read": {
+   "excluded": "the decoder checks as it reads: there is no separate validator whose verdict a reader relies on"
+  },
+  "bzip2:parser/validator-matches-spec": {
+   "excluded": "bzip2 has no specification but its source; acceptance rests on conformance against libbzip2, 7,890 of 7,890 (conformance/bzip2/result.json)"
+  },
+  "bzip2:parser/round-trip": {
+   "excluded": "the port has no bzip2 encoder"
+  },
+  "bzip2:parser/non-malleable": {
+   "excluded": "bzip2 claims no deterministic encoding: many streams decompress to one output"
+  },
+  "bzip2:parser/single-fetch": {
+   "excluded": "the input is a Bytes this process owns, never shared during a call"
+  },
+  "bzip2:parser/bounded-resources": {
+   "excluded": "covered by kernel/bounded-output and tail-call-only recursion; decompress passes no limit of the caller's"
+  },
+  "bzip2:kernel/no-overflow": {
+   "excluded": "covered by parser/no-fault: positions are wrapping sums, each compared with its buffer before use"
+  },
+  "bzip2:kernel/matches-reference": {
+   "excluded": "not proved: that slicing-by-8 equals the bytewise checksum, and the table lookup bzip2's bit-by-bit one, is tested by conformance against libbzip2 alone"
+  },
+  "bzip2:kernel/round-trip": {
+   "excluded": "the port has no bzip2 encoder"
+  },
+  "bzip2:effects/pure-core": {
+   "claim": "every export of bzip2/decompress, huffman, crc and randtable is a pure function of its arguments: none has an effect in its type",
+   "entry": "proofs/bzip2-check.cinch",
+   "surface": [
+    "bzip2/decompress.cinch",
+    "bzip2/huffman.cinch",
+    "bzip2/crc.cinch",
+    "bzip2/randtable.cinch"
+   ],
+   "false": "proofs/false/bzip2-effects-ambient"
+  },
+  "bzip2:effects/capability-only": {
+   "claim": "no export of bzip2/decompress, huffman, crc and randtable does input or output, so none needs a capability or takes authority without one",
+   "entry": "proofs/bzip2-check.cinch",
+   "surface": [
+    "bzip2/decompress.cinch",
+    "bzip2/huffman.cinch",
+    "bzip2/crc.cinch",
+    "bzip2/randtable.cinch"
+   ],
+   "false": "proofs/false/bzip2-effects-ambient"
+  },
+  "bzip2:effects/foreign-listed": {
+   "claim": "bzip2/decompress, huffman, crc and randtable call no C symbol of their own; what the standard library calls is the compiler's",
+   "entry": "proofs/bzip2-check.cinch",
+   "surface": [
+    "bzip2/decompress.cinch",
+    "bzip2/huffman.cinch",
+    "bzip2/crc.cinch",
+    "bzip2/randtable.cinch"
+   ],
+   "foreign": [],
+   "false": "proofs/false/bzip2-effects-foreign"
+  },
+  "bzip2:effects/bounded-writes": {
+   "excluded": "the decoder writes into buffers it allocates itself, not into buffers a caller lends; that every write is in bounds is parser/bounds"
   }
  }
 }

@@ -1,0 +1,18 @@
+-- | False terminates: bzip2/decompress.cinch's `flip-marks` without the lower bound on the
+-- distance it goes on by.
+import data/list (Cons, List, Nil)
+
+#[decreases(n - at)]
+flip-marks: I64 -> I64 -> List I64 -> I64
+flip-marks n at rest =
+  let left = (case rest of
+    Nil -> [619, 720]
+    _ -> rest) in
+  case left of
+    Nil -> at
+    Cons r more ->
+      if at < n && n <= 900000 && r <= 1000 then flip-marks n (wrapping-add-i64 at r) more
+      else at
+
+main: [IO] Int
+main = if flip-marks 10 0 Nil == 619 then 0 else 1

@@ -13,7 +13,8 @@
 --
 -- The inverse transform follows indices computed from the file. Each access there carries its
 -- bound, as everywhere here: the position is compared with the buffer's last, and the checker
--- requires the comparison.
+-- requires the comparison. Every loop has a measure the checker proves, and `decompress-limit`
+-- says in its type that its output is within the limit (port.json, "proofs").
 
 import bzip2/crc (bzip2-crc, bzip2-crc-tables, combine)
 import bzip2/huffman (build-group, group-words, long-code, tab-get)
@@ -418,15 +419,19 @@ walk tt tl tlim out ol olim marks flips random n i row prev equal total nm =
 
 -- | A 1 at each byte of an `n`-byte block that randomising changed: the first is `at` past the
 -- number of the table it is counted from, less two. Reference: BZ_RAND_UPD_MASK.
-#[diverges]
+#[decreases(n - at)]
 flip-marks: Bytes -> I64 -> I64 -> List I64 -> Unit
-flip-marks flips n at rest = case rest of
-  Nil -> flip-marks flips n at rnums
-  Cons r more ->
-    if n <= at then ()
-    else
-      let _ = byte-put flips (wrapping-add-i64 at (wrapping-sub-i64 r 2)) 1 in
-      flip-marks flips n (wrapping-add-i64 at r) more
+flip-marks flips n at rest =
+  let left = (case rest of
+    Nil -> rnums
+    _ -> rest) in
+  case left of
+    Nil -> ()
+    Cons r more ->
+      if at < n && n <= 900000 && 2 <= r && r <= 1000 then
+        let _ = byte-put flips (wrapping-add-i64 at (wrapping-sub-i64 r 2)) 1 in
+        flip-marks flips n (wrapping-add-i64 at r) more
+      else ()
 
 -- | `n` bytes of `src` from `si`, to `di` in `dst`, when both hold them.
 copy-run: Bytes -> I64 -> Bytes -> I64 -> I64 -> Unit
@@ -559,14 +564,20 @@ block crcs src room max limit p =
                 else if r.size <= origin then Err (Bzip2Corrupt "invalid origin pointer")
                 else finish crcs room counts r origin (random == 1) limit stored
 
+-- | The buffer an output of `n` bytes is returned in: its type says it is within `limit`, so
+-- whoever allocates one proves that the length is.
+output-for: (0 <= n, n <= limit) => (limit: I64) -> (n: I64) -> { out: Bytes | len-i64 out <= limit }
+output-for limit n = new (from-i64 n)
+
 -- | A block's output from its symbols, which `r` says the end and number of.
 finish: Bytes -> Room -> Bytes -> Read -> I64 -> Bool -> I64 -> I64 -> Result Bzip2Error Block
 finish crcs room counts r origin random limit stored =
   let w = undo room counts r.size origin random in
+  let n = w.makes in
   if w.equal == 4 then Err (Bzip2Corrupt "block ends before a run's length")
-  else if limit < w.makes then Err Bzip2Limit
+  else if n < 0 || limit < n then Err Bzip2Limit
   else
-    let out = new (to-nat w.makes) in
+    let out = output-for limit n in
     let _ = unrun room.text r.size room.marks w.runs 0 out 0 0 in
     if bzip2-crc crcs out == stored then Ok (Block out stored r.end)
     else Err (Bzip2Corrupt "block checksum mismatch")
@@ -580,9 +591,9 @@ data Done = {
 
 -- | The blocks of a stream from `p` to its end mark, and its checksum compared with `crc`
 -- carried over them. Reference: BZ_X_BLKHDR_1, BZ_X_ENDHDR_2.
-#[diverges]
-blocks: Bytes -> Src -> Room -> I64 -> I64 -> I64 -> I64 -> List Bytes -> I64 -> Result Bzip2Error Done
-blocks crcs src room max limit p crc chunks total =
+#[decreases(bits - p)]
+blocks: (crcs: Bytes) -> (src: Src) -> (room: Room) -> (max: I64) -> (limit: I64) -> (bits: I64) -> (p: I64) -> (crc: I64) -> (chunks: List Bytes) -> (total: I64) -> Result Bzip2Error Done
+blocks crcs src room max limit bits p crc chunks total =
   let kind = bits-at src p 8 in
   if kind < 0 then Err Bzip2Truncated
   else if kind == 23 then
@@ -598,29 +609,32 @@ blocks crcs src room max limit p crc chunks total =
     if q < 0 then Err (fault q)
     else case block crcs src room max (wrapping-sub-i64 limit total) q of
       Err e -> Err e
-      Ok b -> blocks crcs src room max limit b.after (combine crc b.crc) (Cons b.out chunks) (wrapping-add-i64 total (len-i64 b.out))
+      Ok b ->
+        let next = b.after in
+        if next <= p || bits < next then Err Bzip2Truncated
+        else blocks crcs src room max limit bits next (combine crc b.crc) (Cons b.out chunks) (wrapping-add-i64 total (len-i64 b.out))
   else Err (fault f-block-header)
 
 -- | The streams from the byte `at` bits in. After the first, bytes that do not begin a stream
 -- are ignored, as bzip2(1) does. Reference: uncompressStream, in bzip2.c.
-#[diverges]
-streams: Bytes -> Src -> Room -> I64 -> I64 -> List Bytes -> I64 -> Result Bzip2Error Done
-streams crcs src room limit at chunks total =
+#[decreases(bits - at)]
+streams: (crcs: Bytes) -> (src: Src) -> (room: Room) -> (limit: I64) -> (bits: I64) -> (at: I64) -> (chunks: List Bytes) -> (total: I64) -> Result Bzip2Error Done
+streams crcs src room limit bits at chunks total =
   let q = expect src at 4348520 3 f-block-header in
   let level = (if q < 0 then 0 else wrapping-sub-i64 (bits-at src q 8) 48) in
   if q == f-truncated then Err Bzip2Truncated
-  else if 0 <= q && src.bits < wrapping-add-i64 q 8 then Err Bzip2Truncated
+  else if 0 <= q && bits < wrapping-add-i64 q 8 then Err Bzip2Truncated
   else if q < 0 || level < 1 || 9 < level then
     (if at == 0 then Err Bzip2Magic else Ok (Done chunks total at))
   else
     let max = wrapping-mul-i64 level 100000 in
     let mine = (if max <= len-i64 room.text then room else room-for max) in
-    case blocks crcs src mine max limit (wrapping-add-i64 q 8) 0 chunks total of
+    case blocks crcs src mine max limit bits (wrapping-add-i64 q 8) 0 chunks total of
       Err e -> Err e
       Ok d ->
         let next = shl (shr (wrapping-add-i64 d.next 7) 3) 3 in
-        if src.bits <= next then Ok d
-        else streams crcs src mine limit next d.chunks d.total
+        if bits <= next || next <= at then Ok d
+        else streams crcs src mine limit bits next d.chunks d.total
 
 -- | `xs`, held newest first, copied end to start into `out`, which ends at `end`.
 join-into: Bytes -> I64 -> List Bytes -> Unit
@@ -641,18 +655,23 @@ roomy b =
     r
 
 -- | The file `src` decompressed, refused past `limit` bytes of output.
-decompress-limit: I64 -> Bytes -> Result Bzip2Error Bytes
+decompress-limit: (limit: I64) -> (src: Bytes) -> Result Bzip2Error { b: Bytes | len-i64 b <= limit }
 decompress-limit limit src =
   let input = Src (roomy src) (shl (len-i64 src) 3) in
-  case streams (bzip2-crc-tables ()) input (room-for 0) limit 0 Nil 0 of
+  case streams (bzip2-crc-tables ()) input (room-for 0) limit input.bits 0 Nil 0 of
     Err e -> Err e
     Ok d -> case d.chunks of
-      Cons one Nil -> Ok one
+      Cons one Nil -> if len-i64 one <= limit then Ok one else Err Bzip2Limit
       _ ->
-        let out = new (to-nat d.total) in
-        let _ = join-into out d.total d.chunks in
-        Ok out
+        let n = d.total in
+        if 0 <= n && n <= limit then
+          let out = output-for limit n in
+          let _ = join-into out n d.chunks in
+          Ok out
+        else Err Bzip2Limit
 
 -- | The file `src` decompressed.
 decompress: Bytes -> Result Bzip2Error Bytes
-decompress src = decompress-limit no-limit src
+decompress src = case decompress-limit no-limit src of
+  Err e -> Err e
+  Ok b -> Ok b
