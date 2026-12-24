@@ -2,17 +2,35 @@
 
 Compression codecs for Cinch, written in Cinch and judged against the Rust crates and Python
 packages a program would otherwise call: DEFLATE (with the zlib and gzip framings) first, then
-LZ4, Snappy, Zstandard and bzip2, a directory each. **Status: DEFLATE and Zstandard
-decompression pass conformance (18,929 and 29,442 cases); Zstandard is not yet timed; nothing
-here is a release.**
+LZ4, Snappy, Zstandard and bzip2, a directory each. **Status: in development; nothing here
+is a release.** The table says how far each codec is.
 
 ## What works
 
 | Codec | Decompress | Compress | Directory |
 | --- | --- | --- | --- |
-| DEFLATE, zlib, gzip | passes conformance; keeps memory when its output grows (below) | not started | deflate/ |
-| Zstandard | passes conformance | the standard library's | zstd/ |
-| LZ4, Snappy, bzip2 | the standard library's, measured in the triage | the same | planned |
+| DEFLATE, zlib, gzip | passes conformance (18,929 cases); keeps memory when its output grows (below) | not started | deflate/ |
+| Zstandard | passes conformance (29,442 cases); not yet timed | the standard library's | zstd/ |
+| LZ4, block and frame | the standard library's, measured in the triage | the same | lz4/, planned |
+| Snappy, block and framed | the standard library's, measured in the triage | the same | snappy/, planned |
+| bzip2 | the standard library's, measured in the triage | the same | bzip2/, planned |
+
+### Shared code
+
+A codec's directory holds what belongs to its format. What a second codec needs goes in
+`common/`, one module a subject, and there is one of each:
+
+- `common/bytes`: byte and little-endian reads and writes that are no-ops out of range, and
+  I64 shifts.
+- `common/match`: the match copy and the literal copy. They need no slack past the output.
+- `steps/cases.py`: the conformance runner; `steps/stage3.sh`: the build.
+
+A codec leaves a shared function for one of its own only on a measurement, and says so beside
+it. How output grows stays with the codec: a format that states or allows measuring its size
+allocates once.
+
+A new codec adds its own row to the table above, its own section below, and its own keys in
+port.json, upstream.json and upstream-ledger.json, and changes no other codec's.
 
 ## Why this port exists, and the triage
 

@@ -1,0 +1,44 @@
+{
+ "suite": "zstd",
+ "passed": 29442,
+ "total": 29442,
+ "date": "2026-12-24",
+ "sections": {
+  "s1-golden": {
+   "cases": 31,
+   "failed": 0
+  },
+  "s2-levels": {
+   "cases": 374,
+   "failed": 0
+  },
+  "s3-generated": {
+   "cases": 2000,
+   "failed": 0
+  },
+  "s4-truncated": {
+   "cases": 5796,
+   "failed": 0
+  },
+  "s5-corrupt": {
+   "cases": 20868,
+   "failed": 0
+  },
+  "s6-frames": {
+   "cases": 15,
+   "failed": 0
+  },
+  "s7-dictionaries": {
+   "cases": 335,
+   "failed": 0
+  },
+  "s8-limit": {
+   "cases": 9,
+   "failed": 0
+  },
+  "s9-large": {
+   "cases": 14,
+   "failed": 0
+  }
+ }
+}
