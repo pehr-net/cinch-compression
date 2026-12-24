@@ -138,7 +138,7 @@ on chatg inside a window the hub opens; everything else runs on either VM.
 - `zstd/`: Zstandard frames, blocks and sequences; the FSE and Huffman tables; the conformance driver.
 - `deflate/`: inflate, the zlib and gzip framings, CRC-32 and Adler-32, the conformance driver.
 - `lz4/`: LZ4 blocks and frames; the conformance driver, and in `judge/` lz4_flex's side of it.
-- `common/`: byte reads and writes and the match copy, for any LZ77 decoder.
+- `common/`: shifts and byte reads, and the match and literal copies of any LZ77 decoder.
 - `triage/`: the standard library's codecs against the competitors, the zstd reducer, records.
 - `routes/crates/`: the competitor crates the `crates` route calls, pinned in Cargo.lock.
 - `steps/`, `port.json`: the kit's steps for this repository.

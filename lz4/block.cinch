@@ -3,19 +3,20 @@
 -- matches, with an optional dictionary before the first byte. The frame format is lz4/frame.
 --
 -- It follows lz4_flex's safe decoder, `decompress_internal`: a sequence whose two lengths fit
--- its token, far enough from both ends, copies a fixed 16 bytes of literals and a fixed span of
--- match; any other takes the careful path. The output is allocated once, at the size the caller
--- gives (a block carries no size), and never past what the input can expand to.
+-- its token, far enough from both ends, skips the checks a longer one needs. The copies are
+-- common/match's. The output is allocated once, at the size the caller gives (a block carries
+-- no size), and never past what the input can expand to.
 --
 -- A refusal carries lz4_flex's message for the same fault, looked for in the same order. As in
 -- lz4_flex, a block that breaks only the format's end conditions (its last five bytes literals,
 -- its last match twelve bytes before the end) is read: the format asks them of encoders, and
 -- leaves a decoder free to refuse or not.
 
-import common/copy (byte-at, copy-bytes, copy-into, copy-match, le16, shr, to-nat)
-import data/bytes (get-u8-at, len, len-i64, load-u128-at, new, store-u128-at)
+import common/copy (byte-at, le16, shr, to-nat)
+import common/match (copy-literal, copy-match, copy-run, roomy)
+import data/bytes (get-u8-at, len, len-i64, load-le32-at, new)
 import data/machine (bit-and-i64)
-import data/nat (from-i64)
+import data/nat (from-i64, to-i64)
 import data/option (None, Option, Some)
 import data/result (Err, Ok, Result)
 import data/string (String, concat)
@@ -23,7 +24,7 @@ import data/string as string
 
 export Lz4BlockError (..), lz4-block-error-message
 export lz4-block-decompress, lz4-block-decompress-dict
-export Decoded (..), sequences, finish
+export Decoded (..), decode, finish, room-for
 
 -- | Why a block was refused; each names lz4_flex's DecompressError.
 data Lz4BlockError
@@ -69,61 +70,40 @@ length-sum src from past =
   let last = wrapping-sub-i64 past 1 in
   wrapping-add-i64 (wrapping-mul-i64 (wrapping-sub-i64 last from) 255) (byte-at src last)
 
--- | Sixteen bytes, whatever they hold; nothing where either end lacks the room.
-copy-wide: Bytes -> I64 -> Bytes -> I64 -> Unit
-copy-wide dst d src s =
-  let dn = len-i64 dst in
-  let sn = len-i64 src in
-  if 0 <= s && 0 <= d && 16 <= sn && 16 <= dn && from-i64 s <= from-i64 sn - 16 && from-i64 d <= from-i64 dn - 16 then
-    store-u128-at dst d (load-u128-at src s)
-  else ()
+-- | The two bytes at `i`, least significant first: a match's distance.
+pair: (sl + 16 <= len src) => (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (i: I64) -> I64
+pair src sl slim i =
+  if 0 <= i && i <= slim then bit-and-i64 (u32-to-i64 (load-le32-at src i)) 65535 else le16 src i
 
--- | A match of 4 to 18 bytes with 32 bytes of room from `op`. lz4_flex: extend_from_within with
--- its fixed copy, and extend_from_within_overlapping.
-short-match: Bytes -> I64 -> I64 -> I64 -> Unit
-short-match out op dist n =
-  if ge-i64 dist 16 then
-    let s = wrapping-sub-i64 op dist in
-    let _ = copy-wide out op out s in
-    if gt-i64 n 16 then copy-wide out (wrapping-add-i64 op 16) out (wrapping-add-i64 s 16) else ()
-  else copy-match out op dist n
-
--- | A match of `n` bytes that writes nothing at or past `top`: whole words where they fit, then
--- the last few bytes one at a time. lz4_flex: duplicate_slice.
-exact-match: Bytes -> I64 -> I64 -> I64 -> I64 -> Unit
-exact-match out op dist n top =
-  if le-i64 (wrapping-add-i64 (wrapping-add-i64 op n) 7) top then copy-match out op dist n
+-- | A match of `n` bytes at `op`, whose first byte is `back` bytes from the end of `dict` when
+-- that is more than 0; past the dictionary's end it goes on from the output's first byte.
+-- lz4_flex: copy_from_dict and duplicate_slice.
+match-at: (ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (op: I64) -> (dist: I64) -> (n: I64) -> (dict: Bytes) -> (back: I64) -> Unit
+match-at out ol olim op dist n dict back =
+  if le-i64 back 0 then copy-match out ol olim op dist n
   else
-    let k = if gt-i64 n 7 then wrapping-sub-i64 n 7 else 0 in
-    let _ = copy-match out op dist k in
-    let at = wrapping-add-i64 op k in
-    copy-bytes out at (wrapping-sub-i64 at dist) (wrapping-sub-i64 n k)
-
--- | A match whose first byte is `back` bytes from the end of `dict`; past the dictionary's end
--- it goes on from `low`, the output's first byte. lz4_flex: copy_from_dict.
-dict-match: Bytes -> I64 -> I64 -> I64 -> I64 -> Bytes -> I64 -> Unit
-dict-match out op dist n top dict back =
-  let m = if gt-i64 n back then back else n in
-  let _ = copy-into out op dict (wrapping-sub-i64 (len-i64 dict) back) m in
-  if gt-i64 n m then exact-match out (wrapping-add-i64 op m) dist (wrapping-sub-i64 n m) top else ()
+    let m = if gt-i64 n back then back else n in
+    let _ = copy-run out op dict (wrapping-sub-i64 (len-i64 dict) back) m in
+    if gt-i64 n m then copy-match out ol olim (wrapping-add-i64 op m) dist (wrapping-sub-i64 n m) else ()
 
 -- | Decode the block `src[ip .. stop)` into `out[op .. top)`. A match may reach back to `low`,
--- and past it into `dict`. Copies may write past a sequence's end, never past `top`.
+-- and past it into `dict`. Copies may write past `top`, never past the end of `out`; `sl` and
+-- `ol` are the last positions a 16-byte access of `src` and `out` may start at (common/match).
 -- Every sequence takes at least its token, so the input left is the measure; the test that the
 -- next position is past this one also refuses a length whose bytes ran out (`length-end`).
 -- lz4_flex: decompress_internal.
 #[decreases(stop - ip)]
-sequences: Bytes -> I64 -> I64 -> Bytes -> I64 -> I64 -> I64 -> Bytes -> Decoded
-sequences src ip stop out op low top dict =
+sequences: (sl + 16 <= len src, ol + 16 <= len out) => (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (ip: I64) -> (stop: I64) -> (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (op: I64) -> (low: I64) -> (top: I64) -> (dict: Bytes) -> Decoded
+sequences src sl slim ip stop out ol olim op low top dict =
   if 0 <= ip && ip < stop && stop <= len-i64 src then
     let token = u8-to-i64 (get-u8-at src ip) in
     let at = wrapping-add-i64 ip 1 in
     let ll = shr token 4 in
     let ml = bit-and-i64 token 15 in
-    if lt-i64 ll 15 && lt-i64 ml 15 && le-i64 (wrapping-add-i64 at 18) stop && le-i64 (wrapping-add-i64 op 48) top then
-      let _ = copy-wide out op src at in
+    if lt-i64 ll 15 && lt-i64 ml 15 && le-i64 (wrapping-add-i64 at 18) stop && le-i64 (wrapping-add-i64 op 32) top then
+      let _ = copy-literal out ol olim op src sl slim at ll in
       let past = wrapping-add-i64 at ll in
-      let dist = le16 src past in
+      let dist = pair src sl slim past in
       let op2 = wrapping-add-i64 op ll in
       let n = wrapping-add-i64 ml 4 in
       let back = wrapping-sub-i64 dist (wrapping-sub-i64 op2 low) in
@@ -132,8 +112,8 @@ sequences src ip stop out op low top dict =
       else if gt-i64 back (len-i64 dict) then BlockBad Lz4OffsetOutOfBounds
       else if next <= ip then BlockBad Lz4ExpectedAnotherByte
       else
-        let _ = (if gt-i64 back 0 then dict-match out op2 dist n top dict back else short-match out op2 dist n) in
-        sequences src next stop out (wrapping-add-i64 op2 n) low top dict
+        let _ = match-at out ol olim op2 dist n dict back in
+        sequences src sl slim next stop out ol olim (wrapping-add-i64 op2 n) low top dict
     else
       let from = if eq-i64 ll 15 then length-end src at stop else at in
       let lits = if eq-i64 ll 15 then wrapping-add-i64 15 (length-sum src at from) else ll in
@@ -141,13 +121,13 @@ sequences src ip stop out op low top dict =
       else if gt-i64 lits (wrapping-sub-i64 stop from) then BlockBad Lz4LiteralOutOfBounds
       else if gt-i64 lits (wrapping-sub-i64 top op) then BlockBad (Lz4OutputTooSmall (wrapping-add-i64 op lits) top)
       else
-        let _ = copy-into out op src from lits in
+        let _ = copy-literal out ol olim op src sl slim from lits in
         let past = wrapping-add-i64 from lits in
         let op2 = wrapping-add-i64 op lits in
         if ge-i64 past stop then Decoded op2
         else if gt-i64 (wrapping-add-i64 past 2) stop then BlockBad Lz4ExpectedAnotherByte
         else
-          let dist = le16 src past in
+          let dist = pair src sl slim past in
           let more = wrapping-add-i64 past 2 in
           let next = if eq-i64 ml 15 then length-end src more stop else more in
           let n = if eq-i64 ml 15 then wrapping-add-i64 19 (length-sum src more next) else wrapping-add-i64 ml 4 in
@@ -157,9 +137,23 @@ sequences src ip stop out op low top dict =
           else if gt-i64 n (wrapping-sub-i64 top op2) then BlockBad (Lz4OutputTooSmall (wrapping-add-i64 op2 n) top)
           else if gt-i64 back (len-i64 dict) then BlockBad Lz4OffsetOutOfBounds
           else
-            let _ = (if gt-i64 back 0 then dict-match out op2 dist n top dict back else exact-match out op2 dist n top) in
-            sequences src next stop out (wrapping-add-i64 op2 n) low top dict
+            let _ = match-at out ol olim op2 dist n dict back in
+            sequences src sl slim next stop out ol olim (wrapping-add-i64 op2 n) low top dict
   else BlockBad Lz4ExpectedAnotherByte
+
+-- | `sequences` over any `src`, and an `out` from `room-for`.
+decode: Bytes -> I64 -> I64 -> Bytes -> I64 -> I64 -> I64 -> Bytes -> Decoded
+decode src ip stop out op low top dict =
+  let from = roomy src in
+  if 16 <= len from && 16 <= len out then
+    let sl = len from - 16 in
+    let ol = len out - 16 in
+    sequences from sl (to-i64 sl) ip stop out ol (to-i64 ol) op low top dict
+  else BlockBad (Lz4OutputTooSmall 16 (len-i64 out))
+
+-- | An output buffer for `n` bytes: 16 at the least, so that a 16-byte access fits.
+room-for: I64 -> Bytes
+room-for n = new (to-nat (if gt-i64 n 16 then n else 16))
 
 -- | The first `n` bytes of `out`: `out` itself when it holds no more. None longer than `most`.
 finish: (most: I64) -> (out: Bytes) -> (n: I64) -> Option { b: Bytes | len-i64 b <= most }
@@ -167,7 +161,7 @@ finish most out n =
   if len-i64 out <= n && len-i64 out <= most then Some out
   else if 0 <= n && n <= most then
     let b = new (from-i64 n) in
-    let _ = copy-into b 0 out 0 n in
+    let _ = copy-run b 0 out 0 n in
     Some b
   else None
 
@@ -184,8 +178,8 @@ lz4-block-decompress-dict dict size src =
   -- No input byte stands for more than 255 bytes of output.
   let most = if gt-i64 sn 36028797018963967 then size else wrapping-mul-i64 sn 255 in
   let cap = if gt-i64 size most then most else size in
-  let out = new (to-nat cap) in
-  case sequences src 0 sn out 0 0 (len-i64 out) dict of
+  let out = room-for cap in
+  case decode src 0 sn out 0 0 (if lt-i64 cap 0 then 0 else cap) dict of
     BlockBad e -> Err e
     Decoded n -> case finish size out n of
       Some b -> Ok b

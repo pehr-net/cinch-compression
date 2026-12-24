@@ -203,32 +203,35 @@
    "excluded": "the decoder writes into output buffers it allocates itself and returns, not into buffers a caller lends; that every write is in bounds is parser/bounds, and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83)"
   },
   "lz4:parser/bounds": {
-   "claim": "every byte read, write and copy in lz4/block, lz4/frame and common/copy is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site",
+   "claim": "every byte read, write and copy in lz4/block, lz4/frame, common/copy and common/match is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site",
    "check": "proofs/lz4-check.cinch",
    "proved": [
     "lz4/block.cinch",
     "lz4/frame.cinch",
-    "common/copy.cinch"
+    "common/copy.cinch",
+    "common/match.cinch"
    ],
    "false": "proofs/false/lz4-bounds"
   },
   "lz4:parser/no-fault": {
-   "claim": "no trap is reachable from any input in lz4/block, lz4/frame and common/copy: every nat/from-i64 carries its 0 <= x evidence, nothing divides, and every shift is a total wrapping form; running out of memory is outside the claim",
+   "claim": "no trap is reachable from any input in lz4/block, lz4/frame, common/copy and common/match: every nat/from-i64 carries its 0 <= x evidence, nothing divides, and every shift is a total wrapping form; running out of memory is outside the claim",
    "check": "proofs/lz4-check.cinch",
    "proved": [
     "lz4/block.cinch",
     "lz4/frame.cinch",
-    "common/copy.cinch"
+    "common/copy.cinch",
+    "common/match.cinch"
    ],
    "false": "proofs/false/lz4-no-fault"
   },
   "lz4:parser/terminates": {
-   "claim": "every loop in lz4/block, lz4/frame and common/copy terminates on every input, by a measure the checker proves (input left, bytes left to copy)",
+   "claim": "every loop in lz4/block, lz4/frame, common/copy and common/match terminates on every input, by a measure the checker proves (input left, bytes left to copy)",
    "check": "proofs/lz4-check.cinch",
    "proved": [
     "lz4/block.cinch",
     "lz4/frame.cinch",
-    "common/copy.cinch"
+    "common/copy.cinch",
+    "common/match.cinch"
    ],
    "false": "proofs/false/lz4-terminates"
   },

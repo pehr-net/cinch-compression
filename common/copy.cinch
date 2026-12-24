@@ -1,13 +1,11 @@
--- | What every LZ77 decoder here needs of a byte buffer: reads and writes that are no-ops out of
--- range, and the match copy, a word at a time. Each loop stops at the first position out of
--- bounds, so every access is proved by the guard beside it and every loop by its count.
+-- | Shifts and byte reads for the codecs here: I64 counts and positions, and a read past a
+-- buffer's end gives 0.
 
-import data/bytes (copy-range, get-u8-at, len, len-i64, load-le32-at, load-le64-at, set-u8-at, store-le64-at)
+import data/bytes (get-u8-at, len-i64, load-le32-at)
 import data/machine (bit-and-i64, bit-or-i64)
 import data/nat (from-i64)
 
-export shl, shr, to-nat, byte-at, byte-put, le16, le32
-export copy-into, copy-words, copy-bytes, splat, copy-match
+export shl, shr, to-nat, byte-at, le16, le32
 
 -- | Shifts of an I64 by an I64 count (0 to 63); the machine's take a U32 count.
 shl: I64 -> I64 -> I64
@@ -24,9 +22,6 @@ to-nat x = if 0 <= x then from-i64 x else 0
 byte-at: Bytes -> I64 -> I64
 byte-at b i = if 0 <= i && i < len-i64 b then u8-to-i64 (get-u8-at b i) else 0
 
-byte-put: Bytes -> I64 -> I64 -> Unit
-byte-put b i v = if 0 <= i && i < len-i64 b then set-u8-at b i (wrapping-i64-to-u8 v) else ()
-
 -- | Four and two bytes from `i`, least significant first; bytes past the end read 0.
 le32: Bytes -> I64 -> I64
 le32 b i =
@@ -42,62 +37,3 @@ le16 b i =
 
 le16-bytes: Bytes -> I64 -> I64
 le16-bytes b i = bit-or-i64 (byte-at b i) (shl (byte-at b (wrapping-add-i64 i 1)) 8)
-
--- | `src[si .. si + n)` to `dst` at `di`, exactly; nothing when either range is out of bounds.
-copy-into: Bytes -> I64 -> Bytes -> I64 -> I64 -> Unit
-copy-into dst di src si n =
-  if 0 <= di && 0 <= si && 0 <= n then
-    let din = from-i64 di in
-    let sin = from-i64 si in
-    let cn = from-i64 n in
-    if din + cn <= len dst && sin + cn <= len src then copy-range dst src din sin cn else ()
-  else ()
-
--- | Copy `n` bytes 8 at a time, up to 7 past the end: `dst` and `src` have that room, and
--- where they are one buffer `d - s` is at least 8.
-copy-words: Bytes -> I64 -> Bytes -> I64 -> I64 -> Unit
-copy-words dst d src s n =
-  if gt-i64 n 0 then
-    let dn = len-i64 dst in
-    let sn = len-i64 src in
-    if 0 <= s && 0 <= d && 8 <= sn && 8 <= dn && from-i64 s <= from-i64 sn - 8 && from-i64 d <= from-i64 dn - 8 then
-      let w = load-le64-at src s in
-      let _ = store-le64-at dst d w in
-      copy-words dst (wrapping-add-i64 d 8) src (wrapping-add-i64 s 8) (wrapping-sub-i64 n 8)
-    else ()
-  else ()
-
--- | Copy `n` bytes within `out` one at a time, so a match may overlap itself.
-copy-bytes: Bytes -> I64 -> I64 -> I64 -> Unit
-copy-bytes out d s n =
-  if gt-i64 n 0 then
-    let v = byte-at out s in
-    let _ = byte-put out d v in
-    copy-bytes out (wrapping-add-i64 d 1) (wrapping-add-i64 s 1) (wrapping-sub-i64 n 1)
-  else ()
-
--- | The word `w` over `n` bytes from `d`, up to 7 past the end.
-splat: Bytes -> I64 -> U64 -> I64 -> Unit
-splat out d w n =
-  if gt-i64 n 0 then
-    let on = len-i64 out in
-    if 0 <= d && 8 <= on && from-i64 d <= from-i64 on - 8 then
-      let _ = store-le64-at out d w in
-      splat out (wrapping-add-i64 d 8) w (wrapping-sub-i64 n 8)
-    else ()
-  else ()
-
--- | A match of `n` bytes at distance `dist` copied to `op`, up to 7 past the end. A distance of
--- 2 to 7 repeats a pattern: bytes extend it to the first multiple of `dist` that is 8 or more,
--- and words at that distance copy the rest.
-copy-match: Bytes -> I64 -> I64 -> I64 -> Unit
-copy-match out op dist n =
-  let s = wrapping-sub-i64 op dist in
-  if ge-i64 dist 8 then copy-words out op out s n
-  else if eq-i64 dist 1 then splat out op (wrapping-mul-u64 (wrapping-i64-to-u64 (byte-at out s)) 72340172838076673) n
-  else
-    let far = if eq-i64 dist 2 then 8 else if eq-i64 dist 3 then 9 else shl dist 1 in
-    let gap = wrapping-sub-i64 far dist in
-    let head = if gt-i64 n gap then gap else n in
-    let _ = copy-bytes out op s head in
-    copy-words out (wrapping-add-i64 op head) out s (wrapping-sub-i64 n head)

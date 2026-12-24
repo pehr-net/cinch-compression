@@ -14,7 +14,8 @@
 --
 -- Exit status: 0 every file was read; 2 one could not be; 64 a bad command line.
 
-import common/copy (copy-into, to-nat)
+import common/copy (to-nat)
+import common/match (copy-run)
 import data/bytes (len-i64, load-le64-at, new)
 import data/list (Cons, List, Nil, foldr)
 import data/option (None, Option, Some)
@@ -68,7 +69,7 @@ split b =
   if 8 <= n then
     let rest = wrapping-sub-i64 n 8 in
     let block = new (to-nat rest) in
-    let _ = copy-into block 0 b 8 rest in
+    let _ = copy-run block 0 b 8 rest in
     (wrapping-u64-to-i64 (load-le64-at b 0), block)
   else (0, b)
 
