@@ -1,0 +1,84 @@
+-- | One library's zlib inflate, repeated, for an instruction count of the inflate alone:
+--
+--   inflate-n LIBRARY FILE.zlib [FILE.zlib ...]
+--
+-- LIBRARY is `cinch` (this repository's deflate/zlib) or `flate2` (over zlib-rs, through
+-- cinch-bindings' `crates` route, its ZlibDecoder read to the end). The first FILE is read once
+-- and inflated once per FILE argument, so two runs whose argument counts differ by k differ by
+-- k inflates and nothing else; callgrind takes the difference. flate2 is handed a cursor over
+-- a fresh copy of the stream each time, as triage/triage.cinch hands it. Prints the bytes out
+-- of the last inflate.
+--
+-- Exit status: 0 done; 1 an inflate failed; 2 FILE unread; 64 a bad command line.
+
+import data/bytes
+import data/core
+import data/list hiding (concat)
+import data/string hiding (compare, find-byte-from, find-substring-from, get-u8-at, length, load-le64-at, load-u128-at)
+import effect/process hiding (run)
+import route/held
+import deflate/zlib
+import triage/load
+
+-- | A line on standard output.
+say: String -> [IO] Unit
+say s = ioWrite (to-bytes (concat s "\n"))
+
+foreign import ccall "std::io::Cursor::<std::vec::Vec<u8>>::new" cursor-new: Given -> [IO] Held
+foreign import ccall "std::vec::Vec::<u8>::new" vec-new: [IO] Held
+foreign import ccall "flate2::read::ZlibDecoder::<std::io::Cursor<std::vec::Vec<u8>>>::new" zlib-dec-new: Given -> [IO] Held
+foreign import ccall "<flate2::read::ZlibDecoder<std::io::Cursor<std::vec::Vec<u8>>> as std::io::Read>::read_to_end" zlib-dec-read: Held -> Held -> [IO] I64
+
+cursor-of: Held -> [IO] Held
+cursor-of v = do
+  g <- give v
+  cursor-new g
+
+flate2-once: Bytes -> [IO] I64
+flate2-once b = do
+  c <- with-bytes b (\v -> cursor-of v)
+  g <- give c
+  d <- zlib-dec-new g
+  out <- vec-new
+  n <- zlib-dec-read d out
+  _ <- release d
+  _ <- release out
+  n
+
+cinch-once: Bytes -> [IO] I64
+cinch-once b = case zlib-decompress b of
+  Ok r -> len-i64 r
+  Err _ -> failed-i64
+
+repeat: (Bytes -> [IO] I64) -> Bytes -> List String -> I64 -> [IO] I64
+repeat f b xs last = case xs of
+  Nil -> last
+  Cons _ rest -> do
+    n <- f b
+    repeat f b rest n
+
+-- | Inflate `b` once per name in `xs` with `lib`, print the last length, and exit by it.
+inflate-all: String -> Bytes -> List String -> [IO] Int
+inflate-all lib b xs = do
+  n <- (if lib == "flate2" then repeat (\s -> flate2-once s) b xs 0 else repeat (\s -> cinch-once s) b xs 0)
+  _ <- say (from-i64 n)
+  if n < 0 then 1 else 0
+
+-- | The first file read once, then inflated once per file argument.
+start: String -> List String -> [IO] Int
+start lib paths = case paths of
+  Nil -> 64
+  Cons path _ -> do
+    got <- slurp path
+    case got of
+      None -> 2
+      Some b -> inflate-all lib b paths
+
+main: [IO] Int
+main = do
+  words <- args
+  case words of
+    Ok ws -> case ws of
+      Cons lib paths -> start lib paths
+      Nil -> 64
+    _ -> 64
