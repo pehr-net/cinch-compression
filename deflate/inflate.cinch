@@ -143,10 +143,12 @@ byte-at b i = if 0 <= i && i < bytes-len-i64 b then u8-to-i64 (bytes-get-u8-at b
 byte-put: Bytes -> I64 -> I64 -> Unit
 byte-put b i v = if 0 <= i && i < bytes-len-i64 b then bytes-set-u8-at b i (wrapping-i64-to-u8 v) else ()
 
-#[diverges]
+-- | Every `step`th entry of `t` from `i` up to `stop` set to `v`; nothing when the step is
+-- not positive or a bound is past 2^31 (no table is that large).
+#[decreases(stop - i)]
 fill: Bytes -> I64 -> I64 -> I64 -> I64 -> Unit
 fill t i step stop v =
-  if lt-i64 i stop then
+  if i < stop && 1 <= step && step <= 2147483648 && stop <= 2147483648 then
     let _ = tab-set t i v in
     fill t (wrapping-add-i64 i step) step stop v
   else ()
@@ -317,14 +319,18 @@ data Br = {
 }
 
 -- | At least `n` (at most 56) bits in the buffer, a byte at a time.
-#[diverges]
-need: Bytes -> Br -> I64 -> Br
-need src br n =
-  if ge-i64 br.bc n then br
+need: (n <= 56) => (src: Bytes) -> (br: Br) -> (n: I64) -> Br
+need src br n = if n <= br.bc then br else need-from src br.ip br.bb br.bc n
+
+-- | `need` on the reader's fields: the measure is the bits still wanted, `n - bc`.
+#[decreases(n - bc)]
+need-from: (n <= 56) => (src: Bytes) -> (ip: I64) -> (bb: U64) -> (bc: I64) -> (n: I64) -> Br
+need-from src ip bb bc n =
+  if n <= bc then Br { ip = ip, bb = bb, bc = bc }
   else
-    let b = wrapping-i64-to-u64 (byte-at src br.ip) in
-    let bb = bit-or-u64 br.bb (wrapping-shl-u64 b (wrapping-i64-to-u32 br.bc)) in
-    need src (Br { ip = wrapping-add-i64 br.ip 1, bb = bb, bc = wrapping-add-i64 br.bc 8 }) n
+    let b = wrapping-i64-to-u64 (byte-at src ip) in
+    let bb2 = bit-or-u64 bb (wrapping-shl-u64 b (wrapping-i64-to-u32 bc)) in
+    need-from src (wrapping-add-i64 ip 1) bb2 (wrapping-add-i64 bc 8) n
 
 low-bits: U64 -> I64 -> I64
 low-bits bb n = wrapping-u64-to-i64 (bit-and-u64 bb (wrapping-sub-u64 (wrapping-shl-u64 1 (wrapping-i64-to-u32 n)) 1))
@@ -333,7 +339,7 @@ drop-bits: Br -> I64 -> Br
 drop-bits br n = Br { ip = br.ip, bb = wrapping-shr-u64 br.bb (wrapping-i64-to-u32 n), bc = wrapping-sub-i64 br.bc n }
 
 -- | `n` bits, least significant first, and the reader past them.
-take-bits: Bytes -> Br -> I64 -> (I64, Br)
+take-bits: (n <= 56) => (src: Bytes) -> (br: Br) -> (n: I64) -> (I64, Br)
 take-bits src br n =
   let b = need src br n in
   (low-bits b.bb n, drop-bits b n)
@@ -344,7 +350,11 @@ byte-pos br = wrapping-sub-i64 br.ip (shr br.bc 3)
 
 -- | True when the reader has consumed bits past the input's end.
 overran: Bytes -> Br -> Bool
-overran src br = gt-i64 (wrapping-sub-i64 (shl br.ip 3) br.bc) (shl (bytes-len-i64 src) 3)
+overran src br = bits-left src br < 0
+
+-- | The input's bits not yet consumed by the reader; negative once it has run past the end.
+bits-left: Bytes -> Br -> I64
+bits-left src br = wrapping-sub-i64 (shl (bytes-len-i64 src) 3) (wrapping-sub-i64 (shl br.ip 3) br.bc)
 
 -- | The refusal `msg` for a fault shown by the bits up to `br`, or truncation when those
 -- bits run past the input (`fault`, below, for the rule).
@@ -547,8 +557,8 @@ read-cl src br order k cl =
           read-cl src br2 rest (wrapping-sub-i64 k 1) cl
 
 -- | Decode `total` code lengths into `lens` with the code-length table `ct`.
-#[diverges]
-read-lens: Bytes -> Br -> Bytes -> Bytes -> I64 -> I64 -> Result InflateError Br
+#[decreases(total - i)]
+read-lens: (total <= 320) => (src: Bytes) -> (br: Br) -> (ct: Bytes) -> (lens: Bytes) -> (i: I64) -> (total: I64) -> Result InflateError Br
 read-lens src br ct lens i total =
   if ge-i64 i total then Ok br
   else
@@ -567,6 +577,7 @@ read-lens src br ct lens i total =
         let rep = wrapping-add-i64 rep-base (low-bits b2.bb rep-bits) in
         let b3 = drop-bits b2 rep-bits in
         if eq-i64 sym 16 && eq-i64 i 0 then corrupt src b2 "invalid bit length repeat"
+        else if rep < 3 || 138 < rep then corrupt src b3 "invalid bit length repeat"
         else if gt-i64 (wrapping-add-i64 i rep) total then corrupt src b3 "invalid bit length repeat"
         else
           let v = if eq-i64 sym 16 then byte-at lens (wrapping-sub-i64 i 1) else 0 in
@@ -591,7 +602,9 @@ dynamic src br lt dt =
         if not (build 0 cl 0 19 ct) then corrupt src br3 "invalid code lengths set"
         else
           let lens = bytes-new 320 in
-          case read-lens src br3 ct lens 0 (wrapping-add-i64 hlit hdist) of
+          let total = wrapping-add-i64 hlit hdist in
+          if 320 < total then corrupt src br3 "too many length or distance symbols" else
+          case read-lens src br3 ct lens 0 total of
             Err e -> Err e
             Ok br4 ->
               if eq-i64 (byte-at lens 256) 0 then corrupt src br4 "invalid code -- missing end-of-block"
@@ -600,10 +613,11 @@ dynamic src br lt dt =
               else Ok br4
 
 -- | Every block from the reader on, to the final one. libdeflate: the block loop of
--- decompress_template.h.
-#[diverges]
-blocks: Bytes -> St -> Bytes -> Bytes -> I64 -> Result InflateError St
-blocks src st lt dt limit =
+-- decompress_template.h. `left` is the input's bits not yet consumed (`bits-left`), which
+-- every block lowers by at least its 3-bit header.
+#[decreases(left)]
+blocks: Bytes -> St -> Bytes -> Bytes -> I64 -> I64 -> Result InflateError St
+blocks src st lt dt limit left =
   case take-bits src st.br 3 of
     (h, br) ->
       let final = eq-i64 (bit-and-i64 h 1) 1 in
@@ -624,9 +638,11 @@ blocks src st lt dt limit =
       case done of
         Err e -> Err e
         Ok st2 ->
-          if overran src st2.br then Err InflateTruncated
+          let left2 = bits-left src st2.br in
+          if left2 < 0 then Err InflateTruncated
           else if final then Ok st2
-          else blocks src st2 lt dt limit
+          else if left <= left2 then Err InflateTruncated
+          else blocks src st2 lt dt limit left2
 
 -- | Inflate the raw DEFLATE stream in `src` from byte `at`: `dict` is a preset dictionary
 -- (its last 32 KiB are the window before the first byte), `hint` a guess at the output's
@@ -648,7 +664,7 @@ inflate-at src at dict hint limit =
   let lt = new-table 1 in
   let dt = new-table 2 in
   let lim = if gt-i64 limit (wrapping-sub-i64 no-limit dn) then no-limit else wrapping-add-i64 limit dn in
-  case blocks src st lt dt lim of
+  case blocks src st lt dt lim (bits-left src st.br) of
     Err e -> Err e
     Ok fin ->
       let n = wrapping-sub-i64 fin.op dn in

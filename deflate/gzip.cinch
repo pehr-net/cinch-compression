@@ -74,7 +74,6 @@ header crc src at =
       else Ok p5
 
 -- | Members from `at` on, their outputs pushed onto `acc` in reverse, `total` bytes so far.
-#[diverges]
 members: Bytes -> Bytes -> I64 -> I64 -> I64 -> List Bytes -> Result InflateError (List Bytes)
 members crc src at limit total acc =
   case header crc src at of
@@ -95,7 +94,8 @@ members crc src at limit total acc =
           else if ne-i64 (le32 src (wrapping-add-i64 r.end 4)) (bit-and-i64 len 4294967295) then Err (InflateCorrupt "incorrect length check")
           else
             let next = skip-zeros src (wrapping-add-i64 r.end 8) in
-            if ge-i64 next n then Ok (Cons r.bytes acc)
+            if bytes-len-i64 src <= next then Ok (Cons r.bytes acc)
+            else if next <= at then Err (InflateCorrupt "incorrect header check")
             else members crc src next limit (wrapping-add-i64 total len) (Cons r.bytes acc)
 
 total-len: List Bytes -> I64 -> I64
