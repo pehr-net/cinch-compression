@@ -1,4 +1,4 @@
--- | False no-fault: common/copy.cinch's `to-nat`, which sizes LZ4's output, without its test,
+-- | False no-fault: common/bytes.cinch's `to-nat`, which sizes LZ4's output, without its test,
 -- so a negative size reaches `nat/from-i64`.
 import data/nat (from-i64)
 

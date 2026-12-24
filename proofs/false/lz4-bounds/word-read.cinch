@@ -1,4 +1,4 @@
--- | False bounds: common/copy.cinch's `le32`, which reads LZ4's magic, block sizes and
+-- | False bounds: common/bytes.cinch's `le32`, which reads LZ4's magic, block sizes and
 -- checksums, with 2 bytes of room asked for its 4.
 import data/bytes (len-i64, load-le32-at, new)
 import data/nat (from-i64)

@@ -1,6 +1,6 @@
 -- | False terminates: the walk of lz4/frame.cinch's `blocks-room` without its test that the
 -- next block's header is past this one's.
-import common/copy (le32)
+import common/bytes (le32)
 import data/bytes (len-i64, new)
 import data/machine (bit-and-i64)
 

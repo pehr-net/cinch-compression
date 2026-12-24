@@ -14,7 +14,7 @@
 --
 -- Exit status: 0 every file was read; 2 one could not be; 64 a bad command line.
 
-import common/copy (to-nat)
+import common/bytes (to-nat)
 import common/match (copy-run)
 import data/bytes (len-i64, load-le64-at, new)
 import data/list (Cons, List, Nil, foldr)

@@ -12,7 +12,7 @@
 -- its last match twelve bytes before the end) is read: the format asks them of encoders, and
 -- leaves a decoder free to refuse or not.
 
-import common/copy (byte-at, le16, shr, to-nat)
+import common/bytes (byte-at, le16, shr, to-nat)
 import common/match (copy-literal, copy-match, copy-run, roomy)
 import data/bytes (get-u8-at, len, len-i64, load-le32-at, new)
 import data/machine (bit-and-i64)
