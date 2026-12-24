@@ -3,7 +3,7 @@
 -- access's bound, every partial operation's evidence and every loop's measure. Run, it takes
 -- a short input through both formats and exits 0 when both give it back.
 import data/bytes (from-list, len-i64)
-import snappy/block (SnappyError (..), decompress, decompress-limit)
+import snappy/block (SnappyError, decompress, decompress-limit)
 import snappy/compress (compress)
 import snappy/frame (frame-compress, frame-decompress, frame-decompress-limit)
 

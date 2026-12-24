@@ -33,25 +33,25 @@ copy-bytes out d src s n =
 
 -- | `n` bytes from `s` to `d`, 16 at a time: in one buffer, `d - s` is at least 16.
 #[decreases(n)]
-copy-16: (sl + 16 <= len src, ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (d: I64) -> (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (s: I64) -> (n: I64) -> Unit
-copy-16 out ol olim d src sl slim s n =
+copy-wide: (sl + 16 <= len src, ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (d: I64) -> (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (s: I64) -> (n: I64) -> Unit
+copy-wide out ol olim d src sl slim s n =
   if 0 < n then
     if 0 <= s && s <= slim && 0 <= d && d <= olim then
       let w = load-u128-at src s in
       let _ = store-u128-at out d w in
-      copy-16 out ol olim (wrapping-add-i64 d 16) src sl slim (wrapping-add-i64 s 16) (wrapping-sub-i64 n 16)
+      copy-wide out ol olim (wrapping-add-i64 d 16) src sl slim (wrapping-add-i64 s 16) (wrapping-sub-i64 n 16)
     else copy-bytes out d src s n
   else ()
 
 -- | `n` bytes from `s` to `d` in `out`, 8 at a time: `d - s` is at least 8.
 #[decreases(n)]
-copy-8: (ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (d: I64) -> (s: I64) -> (n: I64) -> Unit
-copy-8 out ol olim d s n =
+copy-words: (ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (d: I64) -> (s: I64) -> (n: I64) -> Unit
+copy-words out ol olim d s n =
   if 0 < n then
     if 0 <= s && s <= olim && 0 <= d && d <= olim then
       let w = load-le64-at out s in
       let _ = store-le64-at out d w in
-      copy-8 out ol olim (wrapping-add-i64 d 8) (wrapping-add-i64 s 8) (wrapping-sub-i64 n 8)
+      copy-words out ol olim (wrapping-add-i64 d 8) (wrapping-add-i64 s 8) (wrapping-sub-i64 n 8)
     else copy-bytes out d out s n
   else ()
 
@@ -62,7 +62,7 @@ copy-8 out ol olim d s n =
 widen: (ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (d: I64) -> (s: I64) -> (n: I64) -> Unit
 widen out ol olim d s n =
   let gap = wrapping-sub-i64 d s in
-  if 8 <= gap then copy-8 out ol olim d s n
+  if 8 <= gap then copy-words out ol olim d s n
   else if 0 < n && 1 <= gap then
     if 0 <= s && s <= olim && 0 <= d && d <= olim then
       let w = load-le64-at out s in
@@ -76,7 +76,7 @@ widen out ol olim d s n =
 copy-match: (ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (op: I64) -> (dist: I64) -> (n: I64) -> Unit
 copy-match out ol olim op dist n =
   let s = wrapping-sub-i64 op dist in
-  if 16 <= dist then copy-16 out ol olim op out ol olim s n
+  if 16 <= dist then copy-wide out ol olim op out ol olim s n
   else widen out ol olim op s n
 
 -- | `n` bytes from `si` in `src` to `di` in `dst`, two buffers, by the runtime.
@@ -93,7 +93,7 @@ copy-run dst di src si n =
 -- buffers hold it, which the caller checks.
 copy-literal: (sl + 16 <= len src, ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (op: I64) -> (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (s: I64) -> (n: I64) -> Unit
 copy-literal out ol olim op src sl slim s n =
-  if n <= 128 then copy-16 out ol olim op src sl slim s n
+  if n <= 128 then copy-wide out ol olim op src sl slim s n
   else copy-run out op src s n
 
 -- | `b`, or its bytes in a buffer of 16 when it is shorter, so a 16-byte access fits.

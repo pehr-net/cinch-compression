@@ -38,10 +38,14 @@ hash: I64 -> I64
 hash v = bit-and-i64 (shr (bit-and-i64 (wrapping-mul-i64 v 506832829) 4294967295) 16) 65532
 
 t-get: Bytes -> I64 -> I64
-t-get t h = if 0 <= h && h + 4 <= len-i64 t then u32-to-i64 (load-le32-at t h) else 0
+t-get t h =
+  let n = len-i64 t in
+  if 0 <= h && 4 <= n && from-i64 h <= from-i64 n - 4 then u32-to-i64 (load-le32-at t h) else 0
 
 t-set: Bytes -> I64 -> I64 -> Unit
-t-set t h v = if 0 <= h && h + 4 <= len-i64 t then store-le32-at t h (wrapping-i64-to-u32 v) else ()
+t-set t h v =
+  let n = len-i64 t in
+  if 0 <= h && 4 <= n && from-i64 h <= from-i64 n - 4 then store-le32-at t h (wrapping-i64-to-u32 v) else ()
 
 byte-put: Bytes -> I64 -> I64 -> Unit
 byte-put b i v = if 0 <= i && i < len-i64 b then set-u8-at b i (wrapping-i64-to-u8 v) else ()
@@ -105,7 +109,9 @@ match-end src sl slim a b stop =
     let x = load-le64-at src a in
     let y = load-le64-at src b in
     let diff = bit-xor-u64 x y in
-    if eq-u64 diff 0 then match-end src sl slim (wrapping-add-i64 a 8) (wrapping-add-i64 b 8) stop
+    if eq-u64 diff 0 then
+      let next = wrapping-add-i64 b 8 in
+      if next <= b then b else match-end src sl slim (wrapping-add-i64 a 8) next stop
     else
       let end = wrapping-add-i64 b (shr (u32-to-i64 (trailing-zeros-u64 diff)) 3) in
       if stop < end then stop else end
@@ -151,7 +157,8 @@ put-varint out op n =
     wrapping-add-i64 op 1
   else
     let _ = byte-put out op (bit-or-i64 (bit-and-i64 n 127) 128) in
-    put-varint out (wrapping-add-i64 op 1) (shr n 7)
+    let rest = shr n 7 in
+    if rest < 0 || n <= rest then op else put-varint out (wrapping-add-i64 op 1) rest
 
 -- | Compress `src[lo .. stop)` as one block into `out` at `op`, with the table `t`; the
 -- position after it. `src` holds at least 16 bytes, and `out` room for `max-compressed-length`.

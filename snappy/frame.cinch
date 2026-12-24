@@ -8,14 +8,15 @@
 -- reference ships the format's description and no code for it.
 
 import common/match (copy-run, roomy)
-import data/bytes (copy-range, get-u8-at, len, len-i64, new, set-u8-at)
+import data/bytes (copy-range, get-u8-at, len, len-i64, load-le64-at, new, set-u8-at)
 import data/machine (
-  bit-and-i64, bit-or-i64, u32-to-i64, u8-to-i64, wrapping-add-i64, wrapping-i64-to-u32,
+  bit-and-i64, bit-or-i64, bit-xor-u32, ne-i64, u32-to-i64, u8-to-i64, wrapping-add-i64, wrapping-i64-to-u32,
   wrapping-i64-to-u8, wrapping-shl-i64, wrapping-shr-i64, wrapping-sub-i64)
 import data/nat (div, from-i64, to-i64)
 import data/result (Err, Ok, Result)
-import engine/simd/crc32c as crc32c
-import snappy/block (SnappyError (..), decode, reachable, varint, verdict)
+import prim/simd-ext (hw-crc32c-u64, hw-crc32c-u8)
+import snappy/block (
+  SnappyCorrupt, SnappyError, SnappyLimit, SnappyTruncated, decode, reachable, varint, verdict)
 import snappy/compress as c
 
 export frame-compress, frame-decompress, frame-decompress-limit
@@ -42,14 +43,23 @@ put-le24 b i v =
   let _ = byte-put b (wrapping-add-i64 i 1) (wrapping-shr-i64 v 8) in
   byte-put b (wrapping-add-i64 i 2) (wrapping-shr-i64 v 16)
 
+-- | The CRC-32C register `crc` after `b[at .. stop)`, eight bytes at a time and then one.
+#[decreases(stop - at)]
+crc32c: Bytes -> I64 -> I64 -> U32 -> U32
+crc32c b at stop crc =
+  let bn = len-i64 b in
+  if at < stop && 0 <= at && at < bn then
+    if 8 <= wrapping-sub-i64 stop at && 8 <= bn && from-i64 at <= from-i64 bn - 8 then
+      crc32c b (wrapping-add-i64 at 8) stop (hw-crc32c-u64 crc (load-le64-at b at))
+    else crc32c b (wrapping-add-i64 at 1) stop (hw-crc32c-u8 crc (get-u8-at b at))
+  else crc
+
 -- | The masked CRC-32C of `b[at .. at + n)` (framing_format.txt, section 3).
 checksum: Bytes -> I64 -> I64 -> I64
 checksum b at n =
-  if 0 <= at && 0 <= n then
-    let c = u32-to-i64 (crc32c/finish (crc32c/update-bytes crc32c/init b (from-i64 at) (from-i64 n))) in
-    let turned = bit-or-i64 (wrapping-shr-i64 c 15) (bit-and-i64 (shl c 17) 4294967295) in
-    bit-and-i64 (wrapping-add-i64 turned 2726488792) 4294967295
-  else 0
+  let c = u32-to-i64 (bit-xor-u32 (crc32c b at (wrapping-add-i64 at n) 4294967295) 4294967295) in
+  let turned = bit-or-i64 (wrapping-shr-i64 c 15) (bit-and-i64 (shl c 17) 4294967295) in
+  bit-and-i64 (wrapping-add-i64 turned 2726488792) 4294967295
 
 -- | The most output a chunk may hold.
 chunk-most: I64
@@ -58,6 +68,18 @@ chunk-most = 65536
 -- | Whether the chunk body at `i` is the stream identifier's, "sNaPpY".
 identifier: Bytes -> I64 -> Bool
 identifier b i = le24 b i == 6377075 && le24 b (wrapping-add-i64 i 3) == 5861456
+
+-- | The output's length a chunk of data in `src[held .. next)` states, and the length of that
+-- statement: a stored chunk states it by its own size.
+chunk-size: Bytes -> I64 -> I64 -> I64 -> (I64, I64)
+chunk-size src kind held next =
+  if kind == 1 then (wrapping-sub-i64 next held, 0) else varint src held next 0 0
+
+-- | The error of a block that did not decode.
+undecoded: Result SnappyError Bytes -> Result SnappyError I64
+undecoded r = case r of
+  Err e -> Err e
+  Ok _ -> Err (SnappyCorrupt "invalid block")
 
 -- | The output's length, when the chunks from `ip` on are sound as far as their headers say;
 -- `total` is what the chunks before hold.
@@ -71,7 +93,7 @@ measure src ip total =
     let n = le24 src (wrapping-add-i64 ip 1) in
     let body = wrapping-add-i64 ip 4 in
     let next = wrapping-add-i64 body n in
-    if ip == 0 && kind != 255 then Err (SnappyCorrupt "missing stream identifier")
+    if ip == 0 && ne-i64 kind 255 then Err (SnappyCorrupt "missing stream identifier")
     else if next <= ip || sn < next then Err SnappyTruncated
     else if kind == 255 then
       if n == 6 && identifier src body then measure src next total else Err (SnappyCorrupt "invalid stream identifier")
@@ -79,8 +101,8 @@ measure src ip total =
     else if 1 < kind then Err (SnappyCorrupt "unknown chunk type")
     else if n < 4 then Err (SnappyCorrupt "chunk without a checksum")
     else
-      let data = wrapping-add-i64 body 4 in
-      case (if kind == 1 then (wrapping-sub-i64 n 4, 0) else varint src data next 0 0) of
+      let held = wrapping-add-i64 body 4 in
+      case chunk-size src kind held next of
         (size, at) ->
           if at == -1 then Err SnappyTruncated
           else if at < 0 || size < 0 then Err (SnappyCorrupt "invalid length")
@@ -102,20 +124,18 @@ fill src sn ip out op =
     if next <= ip then Err SnappyTruncated
     else if 1 < kind then fill src sn next out op
     else
-      let data = wrapping-add-i64 body 4 in
+      let held = wrapping-add-i64 body 4 in
       let want = le32 src body in
       if kind == 1 then
         let size = wrapping-sub-i64 n 4 in
-        let _ = copy-run out op src data size in
+        let _ = copy-run out op src held size in
         if checksum out op size == want then fill src sn next out (wrapping-add-i64 op size)
         else Err (SnappyCorrupt "checksum mismatch")
-      else case varint src data next 0 0 of
+      else case varint src held next 0 0 of
         (size, at) ->
           let end = wrapping-add-i64 op size in
-          let code = decode src (wrapping-add-i64 data at) next out op end in
-          if code != 0 then (case verdict code out of
-            Err e -> Err e
-            Ok _ -> Err (SnappyCorrupt "invalid block"))
+          let code = decode src (wrapping-add-i64 held at) next out op end in
+          if ne-i64 code 0 then undecoded (verdict code out)
           else if checksum out op size == want then fill src sn next out end
           else Err (SnappyCorrupt "checksum mismatch")
 
@@ -155,11 +175,11 @@ chunks src sn ip t out op =
     let left = wrapping-sub-i64 sn ip in
     let n = (if chunk-most < left then chunk-most else left) in
     let stop = wrapping-add-i64 ip n in
-    let data = wrapping-add-i64 op 8 in
-    let end = c/compress-into src ip stop t out data in
-    let small = end < wrapping-sub-i64 (wrapping-add-i64 data n) (wrapping-shr-i64 n 3) in
-    let _ = (if small then () else copy-run out data src ip n) in
-    let last = (if small then end else wrapping-add-i64 data n) in
+    let held = wrapping-add-i64 op 8 in
+    let end = c/compress-into src ip stop t out held in
+    let small = end < wrapping-sub-i64 (wrapping-add-i64 held n) (wrapping-shr-i64 n 3) in
+    let _ = (if small then () else copy-run out held src ip n) in
+    let last = (if small then end else wrapping-add-i64 held n) in
     let _ = byte-put out op (if small then 0 else 1) in
     let _ = put-le24 out (wrapping-add-i64 op 1) (wrapping-sub-i64 last (wrapping-add-i64 op 4)) in
     let sum = checksum src ip n in
