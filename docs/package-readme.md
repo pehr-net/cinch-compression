@@ -1,29 +1,13 @@
 # cinch-compression
 
-DEFLATE, zlib, gzip, bzip2 and LZ4 decompression, and LZ4 compression, from a library written in
-[Cinch](https://github.com/iand675/cinch) and called from Python or Rust as an ordinary
-package. The package carries the compiled library, so calling it needs no Cinch compiler and
-no zlib, liblz4 or libbz2.
+DEFLATE, zlib, gzip, Snappy, Zstandard, LZ4 and bzip2 decompression, and Snappy and LZ4
+compression, from a library written in [Cinch](https://github.com/iand675/cinch) and called from Python or Rust as an
+ordinary package. The package carries the compiled library, so calling it needs no Cinch
+compiler and none of zlib, libsnappy, libzstd, liblz4 or libbz2.
 
 Each decompressor takes the compressed bytes and the most bytes to give back, negative for no
-limit. Set a limit for input you do not trust: a small DEFLATE stream can expand about a
-thousandfold, and one bzip2 block of a few dozen bytes can stand for 45 MB.
-
-| function | input |
-| --- | --- |
-| `inflate` | a raw DEFLATE stream (RFC 1951) |
-| `zlib_decompress` | a zlib stream (RFC 1950) |
-| `gzip_decompress` | a gzip file of one or more members (RFC 1952) |
-| `bzip2_decompress` | a bzip2 file of one or more streams; bytes after the last are ignored, as bzip2 does |
-| `lz4_frame_decompress` | one or more LZ4 frames, skippable ones included |
-| `lz4_block_decompress` | one raw LZ4 block |
-| `lz4_frame_compress` | any bytes, made one LZ4 frame |
-| `lz4_block_compress` | any bytes, made one raw LZ4 block |
-
-The two compressors take the bytes alone, and refuse nothing. A raw LZ4 block carries neither its
-size nor a checksum: keep the size beside it, give it as the limit and compare the length that
-comes back. A frame can carry both, and `lz4_frame_decompress` checks what a frame carries;
-`lz4_frame_compress` writes neither a content size nor a content checksum.
+limit. Set a limit for input you do not trust: a few bytes of DEFLATE can expand about a
+thousandfold, of Zstandard far more, and 46 bytes of bzip2 can stand for 45 MB.
 
 ## Python
 
@@ -31,11 +15,30 @@ comes back. A frame can carry both, and `lz4_frame_decompress` checks what a fra
 import cinch_compression
 
 data = cinch_compression.gzip_decompress(packed, 1 << 20)   # bytes, at most 1 MiB
-small = cinch_compression.lz4_frame_compress(data)
 ```
 
-Input a function refuses raises
-`cinch_compression.CinchError`, whose `code` says why.
+| function | what it takes |
+| --- | --- |
+| `inflate(input, max_out)` | a raw DEFLATE stream (RFC 1951) |
+| `zlib_decompress(input, max_out)` | a zlib stream (RFC 1950) |
+| `gzip_decompress(input, max_out)` | a gzip file of one or more members (RFC 1952) |
+| `snappy_decompress(input, max_out)` | a Snappy block |
+| `snappy_frame_decompress(input, max_out)` | a stream in Snappy's framing format |
+| `snappy_compress(input)` | bytes to compress as a Snappy block |
+| `snappy_frame_compress(input)` | bytes to compress in Snappy's framing format |
+| `zstd_decompress(input, max_out)` | one or more Zstandard frames (RFC 8878) |
+| `zstd_decompress_with_dictionary(input, dictionary, max_out)` | the same, with the dictionary they were made with |
+| `lz4_frame_decompress(input, max_out)` | one or more LZ4 frames, skippable ones included |
+| `lz4_block_decompress(input, max_out)` | a raw LZ4 block |
+| `lz4_frame_compress(input)` | bytes to compress as one LZ4 frame |
+| `lz4_block_compress(input)` | bytes to compress as a raw LZ4 block |
+| `bzip2_decompress(input, max_out)` | a bzip2 file of one or more streams; bytes after the last are ignored, as bzip2 does |
+
+A raw LZ4 block carries neither its size nor a checksum: keep the size beside it, give it as the
+limit and compare the length that comes back. `lz4_frame_decompress` checks the size and the
+checksums a frame carries; `lz4_frame_compress` writes only the header's own.
+
+Input a function refuses raises `cinch_compression.CinchError`, whose `code` says why.
 
 ## Rust
 
@@ -50,12 +53,15 @@ The same functions, each giving `Result<Vec<u8>, Error>` with the same `code`.
 | code | why the input was refused |
 | --- | --- |
 | 1 | it is corrupt |
-| 2 | it ends early |
+| 2 | it ends early, or, for Zstandard, goes on after its last frame |
 | 3 | its output passes the limit |
-| 4 | it is a zlib stream that needs a preset dictionary |
+| 4 | it needs a dictionary: a zlib stream's, which cannot be given, or a Zstandard one other than the one given |
+| 5 | it is too long to compress as one Snappy block, which holds under 4 GiB |
+| 6 | it is a Zstandard frame with a reserved bit set, or a window of 4 GiB or more |
 
 ## Limits
 
-One call takes the whole input and gives the whole output: there is no streaming. Only LZ4
-compresses, at one level, and LZ4 dictionaries are not offered. The limit is on the bytes given
-back; a decoder's working memory comes on top of it. The built library is for Linux on x86-64.
+One call takes the whole input and gives the whole output: there is no streaming. Only Snappy
+and LZ4 compress, each at one level, and LZ4 dictionaries are not offered. The limit is on the
+bytes given back; a decoder's working memory comes on top of it. A result over four times the
+input's size, and 256 bytes, is decompressed twice: the first call finds the size. The built library is for Linux on x86-64.

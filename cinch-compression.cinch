@@ -1,23 +1,30 @@
 -- | cinch-compression called from Rust and Python (cinch-ports' docs/callable.md): DEFLATE
--- (RFC 1951), zlib (RFC 1950), gzip (RFC 1952) and bzip2 decompression, and LZ4 both ways,
--- blocks and frames, each a byte string in and a byte string out, through cinch-bindings' rust
--- and python routes. Each export is a thin wrapper over its codec's own module.
+-- (RFC 1951), zlib (RFC 1950) and gzip (RFC 1952) decompression, Snappy's block and framing
+-- formats both ways, Zstandard (RFC 8878) and bzip2 decompression, and LZ4 blocks and frames both
+-- ways, each a byte string in and a byte string out, through cinch-bindings' rust and python
+-- routes. Each export is a thin wrapper over the codec's own module.
 --
 -- The input is a byte string the caller lends (`input`, `len`). The output goes into a
 -- buffer the caller lends (`out`, `cap`, route/lent), at most `max-out` bytes of it, or no
--- limit when `max-out` is negative; a compressor takes no `max-out`. Each export returns `n`:
+-- limit when `max-out` is negative. Each export returns `n`:
 --
 -- - `0 <= n <= cap`: the output is the `n` bytes written at `out`;
 -- - `n > cap`: nothing written, and the output is `n` bytes, so the caller calls again with
 --   at least that much room;
 -- - `n < 0`: refused, `-n` saying why: 1 corrupt input, 2 input that ends early, 3 output
---   past `max-out`, 4 a zlib stream that needs a preset dictionary.
+--   past `max-out`, 4 a dictionary the input needs and was not given, 5 input too long for the
+--   format to state, 6 a feature of the format this library does not read.
+--
+-- The compressors take no `max-out`. Snappy's output is at most a sixth longer than the input,
+-- and 32 bytes, or for the framing format 10 bytes and 8 for each 65,536 of input; LZ4's is at
+-- most a byte in 128 longer, and a few tens of bytes.
 --
 -- Rust and Python see none of this: the loader and the macro lend the buffer and call again
 -- when it is too small, and return the bytes, or raise (Python) or return Err (Rust) with
 -- the code.
 
-import bzip2/decompress (Bzip2Corrupt, Bzip2Error, Bzip2Limit, Bzip2Magic, Bzip2Truncated, decompress-limit)
+import bzip2/decompress (
+  Bzip2Corrupt, Bzip2Error, Bzip2Limit, Bzip2Magic, Bzip2Truncated, decompress-limit as bzip2-limit)
 import data/bytes
 import data/core
 import data/result
@@ -26,10 +33,18 @@ import deflate/inflate (InflateError, InflateCorrupt, InflateTruncated, InflateL
 import deflate/zlib (zlib-decompress-limit)
 import lz4/block (
   Lz4BlockError, Lz4ExpectedAnotherByte, Lz4LiteralOutOfBounds, Lz4OffsetOutOfBounds, Lz4OffsetZero,
-  Lz4OutputTooSmall, lz4-block-decompress)
-import lz4/compress (lz4-block-compress, lz4-frame-compress)
+  Lz4OutputTooSmall, lz4-block-decompress as block-unpacked)
+import lz4/compress (lz4-block-compress as block-packed, lz4-frame-compress as frame-packed)
 import lz4/frame (Lz4FrameError, Lz4FrameLimit, Lz4FrameTruncated, lz4-frame-decompress-limit)
 import route/lent (lent-at, lent-bytes, lent-out)
+import snappy/block (
+  SnappyCorrupt, SnappyError, SnappyLimit, SnappyTooBig, SnappyTruncated, decompress-limit)
+import snappy/compress (compress)
+import snappy/frame (frame-compress, frame-decompress-limit)
+import zstd/decompress (
+  ZstdChecksum, ZstdCorrupt, ZstdDictionaryCorrupted, ZstdDictionaryWrong, ZstdError, ZstdLimit,
+  ZstdLiteralsHeader, ZstdSourceSize, ZstdUnknownFrame, ZstdUnsupported, ZstdWindowTooLarge,
+  zstd-decompress-dict, zstd-decompress-limit)
 
 -- | The code an export returns, negated, for each refusal.
 code: InflateError -> I64
@@ -76,7 +91,75 @@ zlib-decompress input len max-out out cap = answer (zlib-within (bound max-out) 
 gzip-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
 gzip-decompress input len max-out out cap = answer (gzip-within (bound max-out) (lent-bytes input len)) out cap
 
--- LZ4 and bzip2 give the codes above: what each refusal of theirs comes to.
+-- | What an export returns for a result whose refusal is already its code.
+given: Result I64 Bytes -> RawPtr U8 -> I64 -> [IO] I64
+given r out cap = case r of
+  Ok b -> lent-out b (lent-at out) cap
+  Err c -> wrapping-sub-i64 0 c
+
+-- Snappy ------------------------------------------------------------------------------
+
+snappy-code: SnappyError -> I64
+snappy-code e = case e of
+  SnappyCorrupt m -> 1
+  SnappyTruncated -> 2
+  SnappyLimit -> 3
+  SnappyTooBig -> 5
+
+snappy-result: Result SnappyError Bytes -> Result I64 Bytes
+snappy-result r = case r of
+  Err e -> Err (snappy-code e)
+  Ok b -> Ok b
+
+-- | A Snappy block.
+snappy-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+snappy-decompress input len max-out out cap = given (snappy-result (decompress-limit (bound max-out) (lent-bytes input len))) out cap
+
+-- | A stream in Snappy's framing format, each chunk's CRC-32C checked.
+snappy-frame-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+snappy-frame-decompress input len max-out out cap = given (snappy-result (frame-decompress-limit (bound max-out) (lent-bytes input len))) out cap
+
+-- | The input as a Snappy block; refused past the 2^32 - 1 bytes a block can state.
+snappy-compress: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+snappy-compress input len out cap = given (snappy-result (compress (lent-bytes input len))) out cap
+
+-- | The input as a stream in Snappy's framing format.
+snappy-frame-compress: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+snappy-frame-compress input len out cap = lent-out (frame-compress (lent-bytes input len)) (lent-at out) cap
+
+-- Zstandard ---------------------------------------------------------------------------
+
+-- | Input that goes on after its last frame has the code of input that ends inside one, as
+-- libzstd gives both one error.
+zstd-code: ZstdError -> I64
+zstd-code e = case e of
+  ZstdCorrupt -> 1
+  ZstdSourceSize -> 2
+  ZstdUnknownFrame -> 1
+  ZstdUnsupported -> 6
+  ZstdWindowTooLarge -> 6
+  ZstdLiteralsHeader -> 1
+  ZstdChecksum -> 1
+  ZstdDictionaryWrong -> 4
+  ZstdDictionaryCorrupted -> 1
+  ZstdLimit -> 3
+
+zstd-result: Result ZstdError Bytes -> Result I64 Bytes
+zstd-result r = case r of
+  Err e -> Err (zstd-code e)
+  Ok b -> Ok b
+
+-- | Every Zstandard frame in the input, one after another.
+zstd-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+zstd-decompress input len max-out out cap = given (zstd-result (zstd-decompress-limit (bound max-out) (lent-bytes input len))) out cap
+
+-- | The same, read with a dictionary: one that `zstd --train` made, or any bytes as content.
+zstd-decompress-with-dictionary: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+zstd-decompress-with-dictionary input len dictionary dictionary-len max-out out cap =
+  given (zstd-result (zstd-decompress-dict (lent-bytes dictionary dictionary-len) (bound max-out) (lent-bytes input len))) out cap
+
+-- LZ4 --------------------------------------------------------------------------------
+
 lz4-block-code: Lz4BlockError -> I64
 lz4-block-code e = case e of
   Lz4OffsetZero -> 1
@@ -91,16 +174,8 @@ lz4-frame-code e = case e of
   Lz4FrameLimit -> 3
   _ -> 1
 
-bzip2-code: Bzip2Error -> I64
-bzip2-code e = case e of
-  Bzip2Magic -> 1
-  Bzip2Corrupt _ -> 1
-  Bzip2Truncated -> 2
-  Bzip2Limit -> 3
-
--- Each decoder's bytes, or its refusal's code.
 lz4-block-within: I64 -> Bytes -> Result I64 Bytes
-lz4-block-within limit src = case lz4-block-decompress limit src of
+lz4-block-within limit src = case block-unpacked limit src of
   Err e -> Err (lz4-block-code e)
   Ok b -> Ok b
 
@@ -109,41 +184,51 @@ lz4-frame-within limit src = case lz4-frame-decompress-limit limit src of
   Err e -> Err (lz4-frame-code e)
   Ok b -> Ok b
 
+-- | An LZ4 frame, or several one after another.
+lz4-frame-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+lz4-frame-decompress input len max-out out cap = given (lz4-frame-within (bound max-out) (lent-bytes input len)) out cap
+
+-- | A raw LZ4 block, which carries neither its size nor a checksum.
+lz4-block-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+lz4-block-decompress input len max-out out cap = given (lz4-block-within (bound max-out) (lent-bytes input len)) out cap
+
+-- | The input as one LZ4 frame, with lz4_flex's defaults.
+lz4-frame-compress: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+lz4-frame-compress input len out cap = lent-out (frame-packed (lent-bytes input len)) (lent-at out) cap
+
+-- | The input as one raw LZ4 block.
+lz4-block-compress: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+lz4-block-compress input len out cap = lent-out (block-packed (lent-bytes input len)) (lent-at out) cap
+
+-- bzip2 ------------------------------------------------------------------------------
+
+bzip2-code: Bzip2Error -> I64
+bzip2-code e = case e of
+  Bzip2Magic -> 1
+  Bzip2Corrupt _ -> 1
+  Bzip2Truncated -> 2
+  Bzip2Limit -> 3
+
 bzip2-within: I64 -> Bytes -> Result I64 Bytes
-bzip2-within limit src = case decompress-limit limit src of
+bzip2-within limit src = case bzip2-limit limit src of
   Err e -> Err (bzip2-code e)
   Ok b -> Ok b
 
-give: Result I64 Bytes -> RawPtr U8 -> I64 -> [IO] I64
-give r out cap = case r of
-  Ok b -> lent-out b (lent-at out) cap
-  Err c -> wrapping-sub-i64 0 c
-
--- | An LZ4 frame, or several one after another.
-lz4-frame-unpack: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
-lz4-frame-unpack input len max-out out cap = give (lz4-frame-within (bound max-out) (lent-bytes input len)) out cap
-
--- | A raw LZ4 block, which carries neither its size nor a checksum.
-lz4-block-unpack: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
-lz4-block-unpack input len max-out out cap = give (lz4-block-within (bound max-out) (lent-bytes input len)) out cap
-
--- | The input as one LZ4 frame, with lz4_flex's defaults.
-lz4-frame-pack: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
-lz4-frame-pack input len out cap = lent-out (lz4-frame-compress (lent-bytes input len)) (lent-at out) cap
-
--- | The input as one raw LZ4 block.
-lz4-block-pack: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
-lz4-block-pack input len out cap = lent-out (lz4-block-compress (lent-bytes input len)) (lent-at out) cap
-
 -- | A bzip2 file of one stream or more.
-bzip2-unpack: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
-bzip2-unpack input len max-out out cap = give (bzip2-within (bound max-out) (lent-bytes input len)) out cap
+bzip2-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+bzip2-decompress input len max-out out cap = given (bzip2-within (bound max-out) (lent-bytes input len)) out cap
 
 foreign export ccall "cc_inflate" inflate: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
 foreign export ccall "cc_zlib_decompress" zlib-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
 foreign export ccall "cc_gzip_decompress" gzip-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
-foreign export ccall "cc_lz4_frame_decompress" lz4-frame-unpack: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
-foreign export ccall "cc_lz4_block_decompress" lz4-block-unpack: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
-foreign export ccall "cc_lz4_frame_compress" lz4-frame-pack: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
-foreign export ccall "cc_lz4_block_compress" lz4-block-pack: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
-foreign export ccall "cc_bzip2_decompress" bzip2-unpack: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+foreign export ccall "cc_snappy_decompress" snappy-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+foreign export ccall "cc_snappy_frame_decompress" snappy-frame-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+foreign export ccall "cc_snappy_compress" snappy-compress: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+foreign export ccall "cc_snappy_frame_compress" snappy-frame-compress: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+foreign export ccall "cc_zstd_decompress" zstd-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+foreign export ccall "cc_zstd_decompress_with_dictionary" zstd-decompress-with-dictionary: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+foreign export ccall "cc_lz4_frame_decompress" lz4-frame-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+foreign export ccall "cc_lz4_block_decompress" lz4-block-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+foreign export ccall "cc_lz4_frame_compress" lz4-frame-compress: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+foreign export ccall "cc_lz4_block_compress" lz4-block-compress: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+foreign export ccall "cc_bzip2_decompress" bzip2-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
