@@ -3,7 +3,7 @@
 --
 --   cli MODE FILE [FILE ...]
 --
--- MODE is `plain`, or `cap`, which refuses output past 65536 bytes; or `tables`, which prints the
+-- MODE is `plain`; `cap` or `cap7`, which refuse output past 65536 bytes or past 7; or `tables`, which prints the
 -- CRC-32 of each constant table (brotli/tables) as this program holds it, and takes no FILE.
 --
 -- One line per file: `ok LENGTH CRC32` (the output's length and CRC-32, in decimal), `limit`,
@@ -32,17 +32,14 @@ import effect/process (args)
 line: String -> [IO] Unit
 line s = ioWrite (to-bytes (concat s "\n"))
 
-cap: I64
-cap = 65536
-
 -- | The two calls, the bound in their results' types left behind.
 plain: Bytes -> Result BrotliError Bytes
 plain src = case decompress src of
   Err e -> Err e
   Ok b -> Ok b
 
-capped: Bytes -> Result BrotliError Bytes
-capped src = case decompress-limit cap src of
+capped: I64 -> Bytes -> Result BrotliError Bytes
+capped most src = case decompress-limit most src of
   Err e -> Err e
   Ok b -> Ok b
 
@@ -115,7 +112,8 @@ main = do
     Ok ws -> case ws of
       Cons mode paths ->
         if mode == "plain" then each crc plain paths 0
-        else if mode == "cap" then each crc capped paths 0
+        else if mode == "cap" then each crc (capped 65536) paths 0
+        else if mode == "cap7" then each crc (capped 7) paths 0
         else if mode == "tables" then held crc
         else 64
       Nil -> 64

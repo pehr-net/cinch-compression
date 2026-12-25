@@ -180,7 +180,8 @@ one-call function returns the output and says nothing of them.
 **Brotli's memory beside the output.** Every call makes about 50 KB of working memory, however short
 the stream. The decoding tables come on top: 4,320 bytes for each prefix code the stream declares, kept
 for the largest block of the stream and used again. A stream may declare 768, so the most is
-3.4 MB in all. A caller of many small streams pays the 50 KB each time. These are sums from the
+3.4 MB in all, or 6.7 MB for a moment when a block with more codes takes over from one with
+nearly as many. A caller of many small streams pays the 50 KB each time. These are sums from the
 buffers' sizes in the code, not measurements.
 
 ### Snappy

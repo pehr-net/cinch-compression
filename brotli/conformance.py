@@ -15,9 +15,9 @@ verdict is google/brotli's. yeast must accept the same streams and give the same
 the bytes are known beforehand both must give those. Where google/brotli stops reading at the end
 of the stream, bytes after it are expected to be refused (`TRAILING`).
 
-One difference in the order of faults is allowed (`agrees`): a command whose literals pass the end
-of its meta-block is refused here when it is read, and there after reading them, so a stream cut
-among those literals is `truncated` there.
+google/brotli has two names for a command that passes the end of its meta-block, BLOCK_LENGTH_1 when
+it finds out while writing its buffer and BLOCK_LENGTH_2 at the end of the meta-block. The decoder
+here has the second alone, and both are expected as that.
 
   c1. shipped: google/brotli's test files; yeast's good and bad streams; this repository's cases
       for the Rust and Python calls (conformance/routes), whose answers must be the judges'.
@@ -31,7 +31,8 @@ among those literals is `truncated` there.
   c6. changed: each byte of small streams changed in turn, three ways, and bits flipped at random
       in c3's.
   c7. trailing: bytes after the last.
-  c8. limit: 65536 and 65537 bytes of output, and 64 MiB, read with the 65536-byte cap.
+  c8. limit: 65536 and 65537 bytes of output, and 64 MiB, read with the 65536-byte cap; 0 to 40
+      bytes read with a cap of 7, less than the least buffer the decoder makes.
 
 `tables`, first of all, holds the program's constant tables against the RFC's CRC-32s. The run
 fails if a fault in NAMES was never expected of any stream.
@@ -52,15 +53,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'steps'))
 import tables
 from cases import Run, ok
 
+SHIPPED = [45, 6, 25]  # google/brotli's test files, yeast's good and bad streams, at their pins
 LIMIT, TRUNCATED, TRAILING = ('limit',), ('truncated',), ('refused', 'TRAILING')
 # BLOCK_SWITCH, more than 16,777,216 commands in one block, needs a stream past 20 MB.
 NAMES = ('EXUBERANT_NIBBLE', 'RESERVED', 'EXUBERANT_META_NIBBLE', 'SIMPLE_HUFFMAN_ALPHABET', 'SIMPLE_HUFFMAN_SAME', 'CL_SPACE',
          'HUFFMAN_SPACE', 'CONTEXT_MAP_REPEAT', 'BLOCK_LENGTH_2', 'TRANSFORM', 'DICTIONARY', 'WINDOW_BITS', 'PADDING_1', 'PADDING_2',
          'DISTANCE', 'TRAILING')
-
-
-def agrees(got, want):
-    return got == want or (want == TRUNCATED and got == ('refused', 'BLOCK_LENGTH_2'))
 
 
 class Google:
@@ -581,12 +579,16 @@ def held_tables(cli):
 def shipped(run, j, judge, google, adler):
     """c1: small streams, for the sections that break them."""
     small, data = {}, google / 'tests' / 'testdata'
-    for p in sorted(data.glob('*.compressed*')):
+    theirs, good, bad = data.glob('*.compressed*'), adler.glob('good/*.gen'), adler.glob('bad/*')
+    theirs, good, bad = sorted(theirs), sorted(good), sorted(bad)
+    if [len(theirs), len(good), len(bad)] != SHIPPED:
+        sys.exit(f'{len(theirs)}, {len(good)} and {len(bad)} test files where the pins have {SHIPPED}')
+    for p in theirs:
         raw, packed = (data / p.name.split('.compressed')[0]).read_bytes(), p.read_bytes()
         run.add('c1-shipped', p.name, 'plain', packed, j.verdict(p.name, packed, raw))
         if len(packed) < 200 and len(raw) < 100000:
             small[p.name] = packed
-    for p in sorted([*adler.glob('good/*.gen'), *adler.glob('bad/*')]):
+    for p in [*good, *bad]:
         name = f'{p.parent.name}/{p.name}'
         packed = p.read_bytes() if p.suffix != '.gen' else subprocess.run([judge / 'brogen'], input=p.read_bytes(), capture_output=True, check=True).stdout  # noqa: S603
         want = j.verdict(name, packed)
@@ -691,6 +693,11 @@ def limit(run, j, words, text):
             for quality in (0, 5):
                 packed = j.google.encode(raw, quality)
                 run.add('c8-limit', f'{n} bytes of {name}, quality {quality}', 'cap', packed, want or j.verdict(name, packed, raw))
+    for n in range(41):
+        for name, raw in (('zeros', bytes(n)), ('text', text[:n])):
+            for quality in (0, 11):
+                packed = j.google.encode(raw, quality)
+                run.add('c8-limit', f'{n} bytes of {name}, quality {quality}, cap 7', 'cap7', packed, LIMIT if n > 7 else j.verdict(name, packed, raw))
     for seed in range(300):
         packed, raw = random_stream(10000 + seed, words, text)
         run.add('c8-limit', f'seed {10000 + seed}', 'cap', packed, ok(raw) if len(raw) <= 65536 else LIMIT)
@@ -702,7 +709,7 @@ def main():
     judge, google, corpus = Path(judge), Path(google), Path(corpus)
     held_tables(cli)
     j = Judges(judge)
-    run = Run(cli, work, agrees)
+    run = Run(cli, work)
     words = (google / 'c' / 'common' / 'dictionary.bin').read_bytes()
     text = (corpus / 'dickens').read_bytes()[:200000]
     small = shipped(run, j, judge, google, Path(adler))

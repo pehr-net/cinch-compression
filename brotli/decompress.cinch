@@ -69,7 +69,8 @@ brotli-error-message e = case e of
     else "corrupt stream"
 
 -- | The reference's own name for the same fault (BrotliDecoderErrorCode), and TRAILING for the
--- one it does not report.
+-- one it does not report. It has two names for a command that passes the end of its meta-block, by
+-- where it finds out; this has the second.
 brotli-error-name: BrotliError -> String
 brotli-error-name e = case e of
   BrotliTruncated -> "NEEDS_MORE_INPUT"
@@ -600,7 +601,7 @@ commands-of src slim bits room h out far op stop =
 -- Meta-blocks ---------------------------------------------------------------------------
 
 -- | `out`, whose first `used` bytes are written, or a copy with room for `need`: twice what it had,
--- if that is more and `limit` allows it, so that all the copies together are no longer than the
+-- if that is more and `limit` allows it, so that all the copies together stay under twice the
 -- output.
 grown: Bytes -> I64 -> I64 -> I64 -> Bytes
 grown out used need limit =

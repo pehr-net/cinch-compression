@@ -845,7 +845,7 @@
    "excluded": "the input is a Bytes this process owns, never shared during a call"
   },
   "brotli:parser/bounded-resources": {
-   "excluded": "covered by kernel/bounded-output for what is returned. By reading, not proof: every recursion is a tail call; the working buffers come to about 50 KB and the decoding tables to at most 3.4 MB; the output's buffer doubles as it grows, within the limit, so the old and the new together are at most three times the output; and a meta-block's output, up to 16 MiB within the limit, is allocated once its header has been read, before its bytes are known to be there"
+   "excluded": "covered by kernel/bounded-output for what is returned. By reading, not proof: every recursion is a tail call; the working buffers come to about 50 KB and the decoding tables to at most 3.4 MB, or 6.7 MB while a larger set takes a smaller one's place; the output's buffer doubles as it grows, within the limit, so the old and the new together are at most three times the output; and a meta-block's output, up to 16 MiB within the limit, is allocated once its header has been read, before its bytes are known to be there"
   },
   "brotli:kernel/no-overflow": {
    "excluded": "covered by parser/no-fault: positions are wrapping sums, each compared with its buffer before use"
