@@ -112,7 +112,7 @@ was refused.
 
 | Codec | Every access in bounds, no trap, every loop ends | Output within the limit given | Also |
 | --- | --- | --- | --- |
-| DEFLATE | proved | proved, for the calls that take a limit | no match reads before the output's start or past the bytes written so far; CRC-32's table step and Adler-32's eight-byte step equal their definitions |
+| DEFLATE | proved | proved, for the calls that take a limit | no match reads before the output's start or past the bytes written so far; CRC-32's table step and Adler-32's eight-byte step equal their definitions; what a length or distance symbol stands for equals RFC 1951's tables |
 | LZ4 | proved, except in the standard library's xxHash-32 | proved | no match reads before the output its block may read |
 | Snappy | proved | proved | every match stays in its own block's output |
 | bzip2 | proved | proved | every index read from the file is in bounds |
