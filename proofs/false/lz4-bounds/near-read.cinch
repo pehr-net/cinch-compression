@@ -1,0 +1,18 @@
+-- | False bounds: the match lz4/block.cinch's `sequences` copies in place, without its test against
+-- `low`, so it returns bytes an earlier block, an earlier frame or the caller left in the buffer.
+import data/bytes (len, load-u128-at, new, store-u128-at)
+
+reach: (low <= from) => (low: I64) -> (from: I64) -> { r: I64 | r == from }
+reach low from = from
+
+near-read: (ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (low: I64) -> (op: I64) -> (dist: I64) -> Unit
+near-read out ol olim low op dist =
+  let from = wrapping-sub-i64 op dist in
+  if 0 <= from && from <= olim && 0 <= op && op <= olim then
+    let start = reach low from in
+    let w = load-u128-at out start in
+    store-u128-at out op w
+  else ()
+
+main: [IO] Int
+main = let _ = near-read (new 48) 32 32 16 16 16 in 0

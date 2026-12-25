@@ -30,12 +30,16 @@ known bytes must give them back. For any other:
   s6. joined: several frames, skippable frames, and bytes after the last.
   s7. dictionaries: blocks and frames read with the right one, another and none.
   s8. limit: 65536 and 65537 bytes of output, and 64 MiB, read with the 65536-byte cap; and
-      content sizes that lie.
+      content sizes, and a raw block's, that lie; and blocks of their frame's most and one byte more.
   s9. large: every Silesia file whole, at the fast level and HC level 9.
   s10. compressed: blocks and frames compressed by lz4/compress, byte for byte lz4_flex's: the
       inputs of s2 and s3, every length to 300, and Silesia files whole.
   s11. packed: frames compressed by lz4/compress with every option, whose header must say so,
       read back by liblz4 and then by lz4/frame.
+  s12. offsets: matches written by hand whose distance is 0, or ends exactly at, or one past, the
+      first byte a match may read: the output's, a dictionary's, an independent block's, a linked
+      frame's, and a second frame's. One past must be refused though an earlier block or frame
+      has a byte there.
 """
 
 import ctypes
@@ -338,6 +342,13 @@ def limits(run, j, corpus):
     for how in ({}, {'sized': 1}, {'block_size': 7}, {'block_size': 7, 'independent': 1, 'sized': 1}):
         for name, raw in (('at', text[:CAP]), ('past', text[:CAP + 1]), ('bomb', bytes(64 << 20)), ('stored', random.Random(3).randbytes(CAP + 1))):
             run.add('s8-limit', f'{name} {how}', 'cap', j.lz4.frame(raw, **how), ok(raw) if len(raw) <= CAP else ('limit',))
+    # Blocks that hold their frame's most, 65536 bytes, and one more: alone, and before a block
+    # whose bytes leave the output room for it.
+    j.frames('s8-limit', [(f'block of {n}, {len(after)} after', j.lz4.frame(b'')[:7] + struct.pack('<I', len(b)) + b + after + bytes(4))
+                          for n in (CAP, CAP + 1) for b in (j.lz4.block(bytes(n)), j.lz4.block(text[:n]))
+                          for after in (b'', struct.pack('<I', 100 | 1 << 31) + bytes(100))])
+    # A raw block said to hold a tebibyte: the input is too short for it, so no such buffer is made.
+    run.add('s8-limit', 'block size 1 << 40', 'block', sized(1 << 40, j.lz4.block(text[:9000])), ok(text[:9000]))
     # A content size changed, the header checksum made right again by search.
     whole = j.lz4.frame(text[:100000], sized=1, content_sum=1)
     for size in (1, 99999, 100001, 1 << 40, (1 << 64) - 1, 0):
@@ -396,12 +407,56 @@ def packed(run, j, raws, corpus):
         run.add('s11-packed', path.name, 'plain', data, ok(raw))
 
 
-def main():
-    cli, lib, judge, data, corpus, work = sys.argv[1:7]
-    result = sys.argv[sys.argv.index('--result') + 1] if '--result' in sys.argv else None
-    data, corpus = Path(data), Path(corpus)
-    run = Run(cli, work)
-    j = Judged(run, Lz4(lib), judge)
+def offsets(run, j):  # noqa: C901 -- a table of cases, a loop a kind
+    """s12."""
+    lits, tiny = b'xyz', run.dicts['block-dict:tiny'].stat().st_size
+
+    def seq(dist, long):
+        # Three literals, a match of 4 at `dist`, and the last literals: 40 take the decoder's
+        # short way, 5 its long one.
+        tail = b'\xf0\x19' + bytes(range(40)) if long else b'\x50tail.'
+        return bytes([len(lits) << 4]) + lits + struct.pack('<H', dist) + tail
+
+    # liblz4 marks a frame of one block independent whatever it is asked, so the flag is set here
+    # and the header checksum found by search.
+    magic = j.lz4.frame(b'')[:4]
+    heads = [next(h for c in range(256) if j.lz4.verdict((h := magic + bytes([64 | ind << 5, 64, c])) + bytes(4)) == ok(b'')) for ind in (0, 1)]
+
+    def frame(blocks, independent):
+        return heads[independent] + b''.join(struct.pack('<I', len(b) | stored << 31) + b for b, stored in blocks) + bytes(4)
+
+    first = bytes(range(100, 200))
+    plain, after, with_dict, block, block_dict = [], [], [], [], []
+    for long in (0, 1):
+        size = 3 + 4 + (40 if long else 5)
+        for dist, good in ((3, True), (4, False), (0, False), (65535, False)):
+            block.append((f'block {dist} {long}', sized(size + 40 * long, seq(dist, long)), good))
+            after += [(f'second frame {dist} {long} independent {ind}', frame([(first, 1)], ind), frame([(seq(dist, long), 0)], ind), good) for ind in (0, 1)]
+        for dist, good in ((3, True), (4, False), (103, False), (104, False)):
+            plain.append((f'independent block {dist} {long}', frame([(first, 1), (seq(dist, long), 0)], 1), good))
+        for dist, good in ((4, True), (103, True), (104, False)):
+            plain.append((f'linked block {dist} {long}', frame([(first, 1), (seq(dist, long), 0)], 0), good))
+        for past, good in ((0, True), (1, False)):
+            dist = len(lits) + tiny + past
+            block_dict.append((f'block dict {dist} {long}', sized(size + 40 * long, seq(dist, long)), good))
+            with_dict.append((f'frame dict {dist} {long}', frame([(seq(dist, long), 0)], 0), good))
+            with_dict.append((f'independent block dict {dist} {long}', frame([(first, 1), (seq(dist, long), 0)], 1), good))
+    before = len(run.cases)
+    j.frames('s12-offsets', [(name, d) for name, d, _ in plain])
+    j.blocks('s12-offsets', [(name, d) for name, d, _ in block])
+    j.blocks('s12-offsets', [(name, d) for name, d, _ in block_dict], 'block-dict:tiny')
+    # lz4_flex reads one frame, so it is asked of the second alone.
+    for (name, one, two, _), crate in zip(after, flex(j.judge, 'plain', [two for _, _, two, _ in after]), strict=True):
+        run.add('s12-offsets', name, 'plain', one + two, frame_verdict(j.lz4.verdict(one + two), crate))
+    for name, d, _ in with_dict:
+        run.add('s12-offsets', name, 'dict:tiny', d, j.lz4.verdict(d, run.dicts['dict:tiny'].read_bytes()))
+    for case, (name, *_, good) in zip(run.cases[before:], plain + block + block_dict + after + with_dict, strict=True):
+        if (case[4][0] == 'ok') != good:
+            sys.exit(f'{name}: the judge says {case[4]}, and the distance is {"in" if good else "out of"} reach')
+
+
+def gather(run, j, data, corpus):
+    """Every case, with its verdict."""
     raws = samples(corpus)
     vectors(run, j, data)
     blocks(run, j, raws)
@@ -415,6 +470,15 @@ def main():
     large(run, j, corpus)
     compressed(run, j, raws, corpus)
     packed(run, j, raws, corpus)
+    offsets(run, j)
+
+
+def main():
+    cli, lib, judge, data, corpus, work = sys.argv[1:7]
+    result = sys.argv[sys.argv.index('--result') + 1] if '--result' in sys.argv else None
+    data, corpus = Path(data), Path(corpus)
+    run = Run(cli, work)
+    gather(run, Judged(run, Lz4(lib), judge), data, corpus)
     run.finish('liblz4 1.11.1 and lz4_flex 0.14.2', result)
 
 

@@ -1,0 +1,59 @@
+-- | One LZ4 block compressed or decompressed a number of times, for steps/lz4-count.sh to count
+-- the instructions of one call:
+--
+--   count MODE TIMES FILE
+--
+-- MODE is `compress`, FILE being the input, or `decompress`, FILE being the output's size in
+-- eight bytes and then the block (lz4/cli.cinch, `block`). Two runs whose TIMES differ by one
+-- differ by one call and nothing else. Prints the last call's length, -1 for a refusal.
+
+import common/bytes (le64, to-nat)
+import common/match (copy-run)
+import data/bytes (len-i64, new)
+import data/list (Cons, Nil)
+import data/path (from-string)
+import data/result (Err, Ok)
+import data/string (concat, from-i64, to-bytes)
+import effect/fs (read)
+import effect/process (args)
+import lz4/block (lz4-block-decompress)
+import lz4/compress (lz4-block-compress)
+import text/strconv (atoi)
+
+inflated: I64 -> Bytes -> I64
+inflated size block = case lz4-block-decompress size block of
+  Ok out -> len-i64 out
+  Err _ -> -1
+
+number: String -> I64
+number s = case atoi s of
+  Ok k -> k
+  Err _ -> 0
+
+#[decreases(times)]
+repeat: (Bytes -> I64) -> Bytes -> I64 -> I64 -> [IO] I64
+repeat f b times last =
+  if times < 1 then last
+  else do
+    let n = f b
+    repeat f b (wrapping-sub-i64 times 1) n
+
+main: [IO] Int
+main = do
+  words <- args
+  case words of
+    Ok (Cons mode (Cons times (Cons path Nil))) -> do
+      got <- read (from-string path)
+      case got of
+        Err _ -> 2
+        Ok b -> do
+          let count = number times
+          let n = wrapping-sub-i64 (len-i64 b) 8
+          let block = new (to-nat n)
+          let _ = copy-run block 0 b 8 n
+          let size = le64 b 0
+          last <- (if mode == "compress" then repeat (\s -> len-i64 (lz4-block-compress s)) b count 0
+            else repeat (\s -> inflated size s) block count 0)
+          _ <- ioWrite (to-bytes (concat (from-i64 last) "\n"))
+          0
+    _ -> 64

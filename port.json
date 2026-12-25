@@ -74,6 +74,11 @@
     }
    ]
   },
+  "lz4-count": {
+   "help": "reads only: the instructions one LZ4 block call takes, ours beside lz4_flex's and liblz4's, counted by callgrind on whole Silesia files (lz4/count.py); with a file's name and compress or decompress, where ours go, by function",
+   "sandbox": "build",
+   "script": "steps/lz4-count.sh"
+  },
   "zstd-reduce": {
    "help": "reads only: reduce a Silesia file (argument 1) to the smallest input whose standard-library Zstandard frame at a level (argument 2) libzstd refuses",
    "sandbox": "build",
@@ -434,7 +439,7 @@
    "excluded": "six exports write into a Bytes their caller passes (byte-put and put-le32 in common/bytes, copy-literal, copy-match and copy-run in common/match, and decode in lz4/block), and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83); that every such write is in bounds is parser/bounds. The compressors and decompressors write only into buffers they allocate themselves"
   },
   "lz4:parser/bounds": {
-   "claim": "every byte read, write and copy in lz4/block, lz4/frame, lz4/compress, common/bytes, common/match and common/find is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site; the standard library's xxHash-32, which the frame's checksums call on input and output bytes, is outside the claim",
+   "claim": "every byte read, write and copy in lz4/block, lz4/frame, lz4/compress, common/bytes, common/match and common/find is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site. No match lz4/block copies starts before the first output byte its block may read (`low`: the frame's start for linked blocks, else the block's), so none returns bytes an earlier block or frame, or decode's caller, left in the buffer: copy-history, and reach for the matches copied in place, state it as a precondition, taking common/match's copy-match to read upward from op less the distance it is given, which is by reading. The standard library's xxHash-32, which the frame's checksums call on input and output bytes, is outside the claim",
    "check": "proofs/lz4-check.cinch",
    "proved": [
     "lz4/block.cinch",
@@ -848,7 +853,7 @@
    "platform": {
     "assumed": "64-bit Linux on x86-64 with SSE4.2",
     "relied_on_by": "every claim",
-    "tested": "conformance, 22,585 of 22,585, on the test machines only"
+    "tested": "conformance, 22,762 of 22,762, on the test machines only"
    }
   },
   "snappy:isolation": {

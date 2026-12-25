@@ -11,8 +11,8 @@ is a release.** The table says how far each codec is.
 | --- | --- | --- | --- |
 | DEFLATE, zlib, gzip | passes conformance (18,929 cases); keeps memory when its output grows (below) | not started | deflate/ |
 | Zstandard | passes conformance (29,442 cases); not yet timed | the standard library's | zstd/ |
-| LZ4, block and frame, both ways | passes conformance (32,865 cases); not yet timed | passes, the same run; not yet timed | lz4/ |
-| Snappy, block and framed | passes conformance (22,585 cases); not yet timed | passes, the same run; not yet timed | snappy/ |
+| LZ4, block and frame, both ways | passes conformance (32,924 cases); on upstream's compiler takes 4.2 to 6.7 times lz4_flex's instructions to decompress and 7.1 to 7.5 to compress (`lz4-count`); not yet timed | passes, the same run; not yet timed | lz4/ |
+| Snappy, block and framed | passes conformance (22,762 cases); not yet timed | passes, the same run; not yet timed | snappy/ |
 | bzip2 | passes conformance (10,299 cases); not yet timed | not started | bzip2/ |
 
 ### Shared code
@@ -121,7 +121,7 @@ message. The judge is built without libzstd's fast literal loop, which accepts a
 with bits left over; its portable loop refuses one, as RFC 8878 requires and as we do.
 
 The `lz4-conformance` step judges lz4/cli by liblz4 and lz4_flex, both built at their pins, in
-eleven sections (lz4/conformance.py says each in full): vectors and golden files; blocks and frames
+twelve sections (lz4/conformance.py says each in full): vectors and golden files; blocks and frames
 at fast and HC levels; prefixes; changed bytes; joined and skippable frames; dictionaries; the
 output cap and content sizes that lie; whole Silesia files. A frame's refusal must carry
 liblz4's error name, and a raw block's lz4_flex's message. Where the two differ on a block, we
@@ -162,6 +162,14 @@ files. libsnappy says only that a block is bad, never why, so a refusal agrees w
 its message. google/snappy describes the framing format and ships no code for it, so there the
 verdicts are the description's, and python-snappy's stream reader reads what we write.
 python-snappy 0.5's CRC-32C crashes on Python 3.14; the driver lends it its own.
+
+The `snappy-guards` step asks what those cases would miss: it takes each check out of the codec
+in turn and runs them again. Of 168 such versions, 127 fail a case, 8 compress to correct output
+of another size, and 33 pass everything. By reading, most of the 33 change only which error is
+reported, repeat another check or choose between two right routes. Three are worth knowing: no
+case covers the refusal to compress 4 GiB or more, which takes more memory than the runs have;
+none tells an output past the caller's limit from one inside it, which the bounded-output claim
+does; and nothing found reaches the framed reader's last check that the chunks filled the output.
 
 Compressed as blocks, the twelve Silesia files come to 98,229,512 bytes, against 101,352,257
 from libsnappy. It takes far more work than either library, in both directions. Instructions a
