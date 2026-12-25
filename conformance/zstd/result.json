@@ -1,11 +1,15 @@
 {
  "suite": "zstd",
- "passed": 29442,
- "total": 29442,
+ "passed": 31380,
+ "total": 31380,
  "date": "2026-12-25",
  "sections": {
   "s1-golden": {
    "cases": 31,
+   "failed": 0
+  },
+  "s10-offsets": {
+   "cases": 1938,
    "failed": 0
   },
   "s2-levels": {

@@ -37,6 +37,9 @@ the system's zlib), except where a section says otherwise:
       a fault after the output has passed the cap, which must be refused as `limit`, before
       the fault is reached; and Adler-32 sums on each side of 65521. Judged by zlib, but for
       the cap, which zlib has not got.
+  s9. distances: matches written by hand: every distance code at its least and greatest distance,
+      reaching exactly the first byte of the output and one byte before it, at lengths where the
+      length's code or the way of copying changes.
 
 Prints each section's count and its failures (the first 20 of each), then a summary line, and
 writes `{suite, passed, total, date}` to PATH for the registry's tally (cinch-ports README, "The
@@ -45,6 +48,7 @@ registry"), with the sections beside; exits 1 when any case fails.
 
 import random
 import re
+import struct
 import sys
 import zlib
 from pathlib import Path
@@ -208,6 +212,50 @@ def dictionary(run, corpus):
     run.add('s6-dictionary', 'with none', 'zlib', data, ('need dictionary',))
 
 
+def matched(before, length, dist):
+    """A raw stream: `before` stored, then one match in a fixed-code block."""
+    bits = []
+
+    def low(v, n):  # as DEFLATE packs a number
+        bits.extend(v >> i & 1 for i in range(n))
+
+    def code(v, n):  # as it packs a Huffman code
+        bits.extend(v >> n - 1 - i & 1 for i in range(n))
+
+    out = b''.join(b'\0' + struct.pack('<HH', len(c), len(c) ^ 65535) + c for c in (before[i:i + 65535] for i in range(0, len(before), 65535)))
+    low(1, 1)
+    low(1, 2)
+    sym, extra, base = 285, 0, 258
+    if length < 258:
+        extra = max(0, (length - 3).bit_length() - 3)
+        sym, base = 257 + 4 * extra + (length - 3 >> extra), 3 + (length - 3 >> extra << extra)
+    code(sym - 256, 7) if sym < 280 else code(192 + sym - 280, 8)
+    low(length - base, extra)
+    d = dist - 1
+    extra = max(0, d.bit_length() - 2)
+    code(2 * extra + (d >> extra), 5)
+    low(d & (1 << extra) - 1, extra)
+    code(0, 7)
+    low(0, -len(bits) % 8)
+    return out + bytes(sum(b << i for i, b in enumerate(bits[k:k + 8])) for k in range(0, len(bits), 8))
+
+
+def distances(run):
+    """s9."""
+    before = random.Random(8).randbytes(32768)
+    ends = {1, 2, 3, 4} | {(2 + k << e) + 1 + top for e in range(1, 14) for k in range(2) for top in (0, (1 << e) - 1)}
+    seen = set()
+    for dist in sorted(ends):
+        for length in (3, 7, 8, 9, 10, 11, 16, 17, 32, 33, 257, 258):
+            for reach in (dist, dist - 1):
+                data = matched(before[:reach], length, dist)
+                want = expected(data, 'raw')
+                seen.add((want[0], reach == dist))
+                run.add('s9-distances', f'{length} bytes from {dist} back, after {reach}', 'raw', data, want)
+    if seen != {('ok', True), ('refused', False)}:
+        sys.exit(f'the hand-written matches are not what they should be: {seen}')
+
+
 def large(run, corpus):
     """s7: inputs past the standard library's stack ceiling."""
     for name in ('dickens', 'mozilla', 'webster'):
@@ -325,6 +373,7 @@ def main():
     dictionary(run, corpus)
     large(run, corpus)
     checks(run)
+    distances(run)
 
     run.finish('deflate', result)
 

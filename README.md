@@ -9,9 +9,9 @@ is a release.** The table says how far each codec is.
 
 | Codec | Decompress | Compress | Directory |
 | --- | --- | --- | --- |
-| DEFLATE, zlib, gzip | passes conformance (19,938 cases) | not started | deflate/ |
-| Zstandard | passes conformance (29,442 cases) | the standard library's | zstd/ |
-| LZ4, block and frame, both ways | passes conformance (32,924 cases) | passes, the same run | lz4/ |
+| DEFLATE, zlib, gzip | passes conformance (21,282 cases) | not started | deflate/ |
+| Zstandard | passes conformance (31,380 cases) | the standard library's | zstd/ |
+| LZ4, block and frame, both ways | passes conformance (33,060 cases) | passes, the same run | lz4/ |
 | Snappy, block and framed | passes conformance (23,074 cases) | passes, the same run | snappy/ |
 | bzip2 | passes conformance (10,299 cases) | not started | bzip2/ |
 
@@ -132,18 +132,20 @@ its module. `--twins DIR` writes each without its fault, and those must build.
 ## Conformance
 
 The `conformance` step builds deflate/cli and judges it by zlib, through Python's zlib module, in
-seven sections (deflate/conformance.py says each in full): zlib's infcover
+nine sections (deflate/conformance.py says each in full): zlib's infcover
 vectors; every block type, level and strategy in all three framings on corpus slices; every
 prefix of small streams; every byte of small streams changed; the output cap, a 64 MiB bomb
 included; preset dictionaries; whole files of 10 to 41 MB, past the standard library's stack
-ceiling. A refusal must carry zlib's own message for the same fault. The newest run's counts are
+ceiling; and matches written by hand, every distance code at its least and greatest distance,
+reaching the output's first byte and one byte before it. A refusal must carry zlib's own message for the same fault. The newest run's counts are
 in conformance/deflate/result.json.
 
 The `zstd-conformance` step does the same for zstd/cli, judged by libzstd built at its pin, in
-nine sections (zstd/conformance.py says each in full): libzstd's own golden files; levels -7 to
+ten sections (zstd/conformance.py says each in full): libzstd's own golden files; levels -7 to
 22; frames its generator draws at random; prefixes; changed bytes; several frames and skippable
-ones; dictionaries; the output cap; whole Silesia files. A refusal must carry libzstd's own
-message. The judge is built without libzstd's fast literal loop, which accepts a Huffman stream
+ones; dictionaries; the output cap; whole Silesia files; and matches written by hand, their offsets
+fresh and repeated, reaching the output's first byte and one byte before it. A refusal must
+carry libzstd's own message. The judge is built without libzstd's fast literal loop, which accepts a Huffman stream
 with bits left over; its portable loop refuses one, as RFC 8878 requires and as we do.
 
 The `lz4-conformance` step judges lz4/cli by liblz4 and lz4_flex, both built at their pins, in
@@ -153,7 +155,7 @@ output cap and content sizes that lie; whole Silesia files. A frame's refusal mu
 liblz4's error name, and a raw block's lz4_flex's message. Where the two differ on a block, we
 read as lz4_flex does: one that breaks only the format's end conditions is read, and a match at
 distance 0, which liblz4 reads as zeros, is refused. What lz4/compress writes for a block, or for a
-frame with the default options, must be lz4_flex's own bytes; a frame with any other options must
+frame with the default options, must be lz4_flex's own bytes, matches at 65,535 and 65,536 back among them; a frame with any other options must
 carry them in its header and be read back by liblz4 and by us.
 
 The `bzip2-conformance` step does the same for bzip2/cli, judged by libbzip2 and bzip2(1) built at
