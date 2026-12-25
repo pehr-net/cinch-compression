@@ -381,3 +381,132 @@ that project's terms. NOTICE says who holds what, and the texts are beside the c
 | LZ4 | lz4_flex; liblz4 for frames | MIT (lz4/LICENSE.lz4_flex); BSD-2-Clause (lz4/LICENSE.lz4) |
 | Snappy | libsnappy | BSD-3-Clause (snappy/LICENSE.snappy) |
 | bzip2 | bzip2 | bzip2-1.0.6 (bzip2/LICENSE.bzip2) |
+
+## Feature coverage: deflate
+
+<!-- coverage:begin deflate -->
+Counted by function, against the Rust crate flate2 1.1.11, and Python 3.14's zlib and gzip where they have more: 62 public functions, of which 61 are planned here.
+
+| | of all functions | of the planned ones |
+|---|---|---|
+| Code | 11% (7 of 62) | 11% (7 of 61) |
+| Tests | 11% (7 of 62) | 11% (7 of 61) |
+| Proved safe | 11% (7 of 62) | 11% (7 of 61) |
+| Proved right | 0% (0 of 62) | 0% (0 of 61) |
+
+Code: we have it, for a program in Cinch; what Rust and Python can call is said elsewhere on this page. Tests: its answers were compared with the reference or an official test set. Proved safe: at least one of staying in bounds, never trapping and always ending is proved of it. Proved right: that it gives the right answer is proved. A type or a constant has nothing to prove, and is not ticked. Computed from the committed list and results, never typed in.
+
+**Not written yet:** `DeflateDecoder: read or written piece by piece`, `ZlibDecoder: read or written piece by piece`, `GzDecoder: the first member alone, the bytes after it left`, `GzDecoder and MultiGzDecoder: read or written piece by piece`, `GzDecoder and MultiGzDecoder::header`, `The decoders: new_with_buf`, `ZlibDecoder::new_with_decompress`, `The decoders: reset and reset_data`, `The decoders: try_finish and finish`, `The decoders: total_in and total_out`, `The decoders: get_ref, get_mut and into_inner`, `DeflateEncoder: a whole raw stream`, `DeflateEncoder: read or written piece by piece`, `ZlibEncoder: a whole zlib stream`, `ZlibEncoder: read or written piece by piece`, `GzEncoder: a whole gzip member`, `GzEncoder: read or written piece by piece`, `ZlibEncoder::new_with_compress`, `The encoders: reset`, `The encoders: try_finish and finish`, `The encoders: flush_finish`, `The encoders: total_in and total_out`, `The encoders: get_ref, get_mut and into_inner`, `Compression: new, none, fast, best and level`, `GzBuilder: a member's header, its name, comment, time, extra field and system`, `GzBuilder: write, read and buf_read`, `GzHeader: filename, extra, comment and operating_system`, `GzHeader: mtime, mtime_as_datetime and mtime_as_duration`, `Compress::new`, `Compress::new_with_window_bits`, `Compress::new_gzip`, `Compress::compress, compress_uninit and compress_vec, with FlushCompress`, `Compress::set_dictionary`, `Compress::set_level`, `Compress::reset`, `Compress::total_in and total_out`, `Decompress::new`, `Decompress::new_with_window_bits`, `Decompress::new_gzip`, `Decompress::decompress, decompress_uninit and decompress_vec, with FlushDecompress`, `Decompress::reset`, `Decompress::total_in and total_out`, `DecompressError and CompressError: Display`, `CompressError::message`, `Crc::amount`, `Crc::combine`, `CrcReader and CrcWriter`, `zlib.compressobj: strategy and memLevel`, `zlib.compressobj and decompressobj: copy`, `zlib.decompressobj: max_length and unconsumed_tail, to stop at a length and go on`, `zlib.decompressobj: unused_data and eof`, `gzip.GzipFile: seek, rewind and tell`, `gzip.open and GzipFile: a file by its name, as bytes or lines`.
+
+**Partly written, and counted as not written:**
+
+- `DecompressError::needs_dictionary`: says that a dictionary is needed, not which
+
+**Left out on purpose:**
+
+- `Debug text of every type`: text for Rust's own debugging
+<!-- coverage:end deflate -->
+
+## Feature coverage: lz4
+
+<!-- coverage:begin lz4 -->
+Counted by function, against the Rust crate lz4_flex 0.14.2, and Python's lz4 4.4.5 where it has more: 43 public functions, of which 42 are planned here.
+
+| | of all functions | of the planned ones |
+|---|---|---|
+| Code | 27% (12 of 43) | 28% (12 of 42) |
+| Tests | 27% (12 of 43) | 28% (12 of 42) |
+| Proved safe | 16% (7 of 43) | 16% (7 of 42) |
+| Proved right | 0% (0 of 43) | 0% (0 of 42) |
+
+Code: we have it, for a program in Cinch; what Rust and Python can call is said elsewhere on this page. Tests: its answers were compared with the reference or an official test set. Proved safe: at least one of staying in bounds, never trapping and always ending is proved of it. Proved right: that it gives the right answer is proved. A type or a constant has nothing to prove, and is not ticked. Computed from the committed list and results, never typed in.
+
+**Not written yet:** `block::decompress_into, the caller's slice`, `block::decompress_size_prepended`, `block::decompress_into_with_dict`, `block::decompress_size_prepended_with_dict`, `block::uncompressed_size`, `block::compress_into, the caller's slice`, `block::compress_prepend_size`, `block::compress_with_dict`, `block::compress_into_with_dict`, `block::compress_prepend_size_with_dict`, `block::compress_into_with_table, and CompressTable`, `block::get_maximum_output_size`, `block::CompressError: its kinds and Display`, `frame::FrameDecoder: a legacy frame`, `frame::FrameDecoder: piece by piece`, `frame::FrameDecoder: get_ref, get_mut and into_inner`, `frame::FrameEncoder: piece by piece, and flush`, `frame::FrameEncoder: frame_info, get_ref, get_mut and into_inner`, `frame::FrameEncoder: finish and try_finish`, `frame::FrameEncoder::auto_finish, and AutoFinishEncoder`, `frame::FrameInfo::legacy_frame`, `Python: lz4.block.compress, high compression`, `Python: lz4.block.compress, acceleration`, `Python: lz4.frame.compress, compression levels`, `Python: lz4.frame.get_frame_info`, `Python: lz4.frame.LZ4FrameDecompressor: max_length, unused_data and eof`, `Python: lz4.frame.LZ4FrameFile: seek and tell`, `Python: lz4.frame.open and LZ4FrameFile: a file by its name, as bytes or lines`.
+
+**Partly written, and counted as not written:**
+
+- `frame::FrameInfo::block_size, and BlockSize`: not the 8 MiB blocks, which only a legacy frame has
+- `frame::Error: its kinds and Display`: liblz4's error names, not the crate's kinds
+
+**Left out on purpose:**
+
+- `Debug text of every type`: text for Rust's own debugging
+<!-- coverage:end lz4 -->
+
+## Feature coverage: snappy
+
+<!-- coverage:begin snappy -->
+Counted by function, against the Rust crate snap 1.1.2, and python-snappy 0.5.3 where it has more: 25 public functions, of which 24 are planned here.
+
+| | of all functions | of the planned ones |
+|---|---|---|
+| Code | 24% (6 of 25) | 25% (6 of 24) |
+| Tests | 20% (5 of 25) | 20% (5 of 24) |
+| Proved safe | 24% (6 of 25) | 25% (6 of 24) |
+| Proved right | 0% (0 of 25) | 0% (0 of 24) |
+
+Code: we have it, for a program in Cinch; what Rust and Python can call is said elsewhere on this page. Tests: its answers were compared with the reference or an official test set. Proved safe: at least one of staying in bounds, never trapping and always ending is proved of it. Proved right: that it gives the right answer is proved. A type or a constant has nothing to prove, and is not ticked. Computed from the committed list and results, never typed in.
+
+**Not written yet:** `raw::Decoder::decompress, into the caller's slice`, `read::FrameDecoder: piece by piece`, `read::FrameDecoder: get_ref, get_mut and into_inner`, `read::FrameEncoder: piece by piece`, `write::FrameEncoder: piece by piece, and flush`, `read::FrameEncoder and write::FrameEncoder: get_ref and get_mut`, `write::FrameEncoder::into_inner`, `IntoInnerError: error, into_error and into_inner`, `Error: equality`, `python-snappy: isValidCompressed`, `python-snappy: StreamDecompressor.check_format`, `python-snappy: StreamCompressor and StreamDecompressor, copy`, `python-snappy: stream_compress and stream_decompress, from file to file`, `python-snappy: hadoop_stream_compress`, `python-snappy: hadoop_stream_decompress`.
+
+**Partly written, and counted as not written:**
+
+- `raw::Encoder::compress, into the caller's slice`: says nothing when the slice is too small, and drops what does not fit
+- `Error: its kinds`: fewer kinds, and without the lengths and offsets the crate's carry
+- `Error: Display`: our own words, without the crate's numbers
+
+**Left out on purpose:**
+
+- `Debug text of every type`: text for Rust's own debugging
+<!-- coverage:end snappy -->
+
+## Feature coverage: zstd
+
+<!-- coverage:begin zstd -->
+Counted by function, against the Rust crate ruzstd 0.9.1, and Python 3.14's compression.zstd where it has more: 43 public functions, of which 41 are planned here.
+
+| | of all functions | of the planned ones |
+|---|---|---|
+| Code | 6% (3 of 43) | 7% (3 of 41) |
+| Tests | 6% (3 of 43) | 7% (3 of 41) |
+| Proved safe | 6% (3 of 43) | 7% (3 of 41) |
+| Proved right | 0% (0 of 43) | 0% (0 of 41) |
+
+Code: we have it, for a program in Cinch; what Rust and Python can call is said elsewhere on this page. Tests: its answers were compared with the reference or an official test set. Proved safe: at least one of staying in bounds, never trapping and always ending is proved of it. Proved right: that it gives the right answer is proved. A type or a constant has nothing to prove, and is not ticked. Computed from the committed list and results, never typed in.
+
+**Not written yet:** `decoding::FrameDecoder::decode_all, into the caller's slice`, `decoding::FrameDecoder::decode_blocks, and BlockDecodingStrategy`, `decoding::FrameDecoder::decode_from_to`, `decoding::FrameDecoder: init and reset`, `decoding::FrameDecoder: collect, collect_to_writer, can_collect and Read`, `decoding::FrameDecoder::force_dict`, `decoding::FrameDecoder: set_max_window_size and max_window_size`, `decoding::FrameDecoder::content_size`, `decoding::FrameDecoder: get_checksum_from_data and get_calculated_checksum`, `decoding::FrameDecoder: bytes_read_from_source, blocks_decoded and is_finished`, `decoding::StreamingDecoder: one frame, piece by piece`, `decoding::StreamingDecoder: new_with_decoder and new_with_max_window_size`, `decoding::StreamingDecoder: get_ref, get_mut, into_inner, into_parts and into_frame_decoder`, `encoding::compress_to_vec`, `encoding::compress, from a reader to a writer`, `encoding::CompressionLevel: Uncompressed`, `encoding::CompressionLevel: Fastest`, `encoding::FrameCompressor: new, set_source, set_drain and compress`, `encoding::FrameCompressor: set_compression_level and compression_level`, `encoding::FrameCompressor: source, drain and their mut and take forms`, `encoding::FrameCompressor: new_with_matcher and replace_matcher, with Matcher`, `dictionary::create_raw_dict_from_source`, `dictionary::create_raw_dict_from_dir`, `Python: compress, levels past the crate's`, `Python: CompressionParameter and Strategy`, `Python: DecompressionParameter`, `Python: compress with a ZstdDict`, `Python: ZstdCompressor: compress and flush, piece by piece`, `Python: ZstdCompressor.set_pledged_input_size`, `Python: ZstdDecompressor: max_length, unused_data and eof`, `Python: ZstdDict: dict_id, dict_content and as_prefix`, `Python: train_dict`, `Python: finalize_dict`, `Python: get_frame_info`, `Python: get_frame_size`, `Python: ZstdFile: seek and tell`, `Python: open and ZstdFile: a file by its name, as bytes or lines`.
+
+**Partly written, and counted as not written:**
+
+- `decoding::errors: the kinds and Display`: libzstd's kinds and texts, not the crate's
+
+**Left out on purpose:**
+
+- `ruzstd::io`: Rust's own std::io, or what stands in for it where there is none
+- `Debug text of every type`: text for Rust's own debugging
+<!-- coverage:end zstd -->
+
+## Feature coverage: bzip2
+
+<!-- coverage:begin bzip2 -->
+Counted by function, against the Rust crate bzip2 0.6.1, and Python 3.14's bz2 where it has more: 25 public functions, of which 24 are planned here.
+
+| | of all functions | of the planned ones |
+|---|---|---|
+| Code | 8% (2 of 25) | 8% (2 of 24) |
+| Tests | 8% (2 of 25) | 8% (2 of 24) |
+| Proved safe | 8% (2 of 25) | 8% (2 of 24) |
+| Proved right | 0% (0 of 25) | 0% (0 of 24) |
+
+Code: we have it, for a program in Cinch; what Rust and Python can call is said elsewhere on this page. Tests: its answers were compared with the reference or an official test set. Proved safe: at least one of staying in bounds, never trapping and always ending is proved of it. Proved right: that it gives the right answer is proved. A type or a constant has nothing to prove, and is not ticked. Computed from the committed list and results, never typed in.
+
+**Not written yet:** `MultiBzDecoder: piece by piece`, `BzDecoder: the first stream alone, the bytes after it left`, `BzDecoder: read or written piece by piece`, `The decoders: try_finish and finish`, `The decoders: total_in and total_out`, `The decoders: get_ref, get_mut and into_inner`, `BzEncoder: a whole stream`, `BzEncoder: read or written piece by piece`, `BzEncoder: try_finish and finish`, `BzEncoder: total_in and total_out`, `BzEncoder: get_ref, get_mut and into_inner`, `Compression: new, try_new, none, fast, best and level`, `Compress::new, its level and work factor`, `Compress::compress, compress_uninit and compress_vec, with Action`, `Compress::total_in and total_out`, `Decompress::new, and its small form`, `Decompress::decompress, decompress_uninit and decompress_vec`, `Decompress::total_in and total_out`, `Python: BZ2Decompressor: max_length, unused_data and eof`, `Python: BZ2File: seek and tell`, `Python: open and BZ2File: a file by its name, as bytes or lines`.
+
+**Partly written, and counted as not written:**
+
+- `Error: Display`: our own words, not the crate's
+
+**Left out on purpose:**
+
+- `Debug text of every type`: text for Rust's own debugging
+<!-- coverage:end bzip2 -->
