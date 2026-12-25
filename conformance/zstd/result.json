@@ -1,48 +1,49 @@
 {
- "suite": "zstd",
+ "suite": "libzstd 1.6.0, which this port follows",
  "passed": 31380,
  "total": 31380,
  "date": "2026-12-25",
+ "port_commit": "70357d5d5",
  "sections": {
   "s1-golden": {
-   "cases": 31,
-   "failed": 0
+   "passed": 31,
+   "total": 31
   },
   "s10-offsets": {
-   "cases": 1938,
-   "failed": 0
+   "passed": 1938,
+   "total": 1938
   },
   "s2-levels": {
-   "cases": 374,
-   "failed": 0
+   "passed": 374,
+   "total": 374
   },
   "s3-generated": {
-   "cases": 2000,
-   "failed": 0
+   "passed": 2000,
+   "total": 2000
   },
   "s4-truncated": {
-   "cases": 5796,
-   "failed": 0
+   "passed": 5796,
+   "total": 5796
   },
   "s5-corrupt": {
-   "cases": 20868,
-   "failed": 0
+   "passed": 20868,
+   "total": 20868
   },
   "s6-frames": {
-   "cases": 15,
-   "failed": 0
+   "passed": 15,
+   "total": 15
   },
   "s7-dictionaries": {
-   "cases": 335,
-   "failed": 0
+   "passed": 335,
+   "total": 335
   },
   "s8-limit": {
-   "cases": 9,
-   "failed": 0
+   "passed": 9,
+   "total": 9
   },
   "s9-large": {
-   "cases": 14,
-   "failed": 0
+   "passed": 14,
+   "total": 14
   }
  }
 }

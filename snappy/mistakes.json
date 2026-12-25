@@ -16,16 +16,16 @@
  {
   "file": "snappy/compress.cinch",
   "kind": "match length",
-  "guard": "the end found from the first differing byte not held to the input's",
-  "held": "ne-u64 diff 0 && met <= stop",
-  "put": "ne-u64 diff 0"
+  "guard": "a match's end not held to the input's",
+  "held": "if end <= stop then end else stop",
+  "put": "end"
  },
  {
   "file": "snappy/compress.cinch",
   "kind": "match length",
   "guard": "that end one byte too far",
-  "held": "then met else match-end",
-  "put": "then wrapping-add-i64 met 1 else match-end"
+  "held": "met <= stop then met else",
+  "put": "met <= stop then wrapping-add-i64 met 1 else"
  },
  {
   "file": "snappy/compress.cinch",
@@ -87,8 +87,8 @@
   "file": "snappy/compress.cinch",
   "kind": "match distance",
   "guard": "a match 65,536 bytes back",
-  "held": "dist < 65536",
-  "put": "dist < 65537"
+  "held": "dist < 65536 && (skip",
+  "put": "dist < 65537 && (skip"
  },
  {
   "file": "snappy/compress.cinch",

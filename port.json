@@ -133,6 +133,38 @@
    "sandbox": "build",
    "script": "steps/leak.sh"
   },
+  "all-conformance": {
+   "help": "writes conformance/*/result.json: the five conformance steps in turn, then the test suite, as one job",
+   "sandbox": "build",
+   "script": "steps/all-conformance.sh",
+   "bring_back": [
+    {
+     "from": "deflate.json",
+     "to": "conformance/deflate/result.json",
+     "as": "file"
+    },
+    {
+     "from": "zstd.json",
+     "to": "conformance/zstd/result.json",
+     "as": "file"
+    },
+    {
+     "from": "lz4.json",
+     "to": "conformance/lz4/result.json",
+     "as": "file"
+    },
+    {
+     "from": "snappy.json",
+     "to": "conformance/snappy/result.json",
+     "as": "file"
+    },
+    {
+     "from": "bzip2.json",
+     "to": "conformance/bzip2/result.json",
+     "as": "file"
+    }
+   ]
+  },
   "snappy-conformance": {
    "help": "writes conformance/snappy/result.json: snappy/cli judged by libsnappy through Python (snappy/conformance.py)",
    "sandbox": "build",
@@ -381,7 +413,16 @@
    "excluded": "no spec of the two formats written apart from the code; acceptance rests on conformance against libsnappy (conformance/snappy/result.json)"
   },
   "snappy:parser/round-trip": {
-   "excluded": "not proved: neither that what compress writes decompresses to its input, nor that max-compressed-length is room enough for it (compress-into drops what does not fit). Both are tested by libsnappy on every compression case (conformance/snappy/result.json). An input past the 2^32 - 1 bytes a block can state is refused"
+   "claim": "each of the two forms of copy compress writes, read by the functions decompress reads it with, gives back the length and the distance it was made from, and takes the bytes it should, whatever follows it: for every length and distance the form's type lets a caller ask for (4 to 11 bytes from under 2,048 back; 1 to 64 from under 65,536), and compress builds only because each of its choices keeps to them. And no match compress writes ends past its input: scan's type says so. Not proved: that a literal's header reads back, that the bytes a copy names are the bytes it stands for, that the elements together make the input, so the round trip itself, nor that max-compressed-length is room enough (compress-into drops what does not fit)",
+   "status": "partial",
+   "tested": "the round trip whole: libsnappy reads back every compression case (conformance/snappy/result.json), matches at each form's least and greatest length and distance among them",
+   "check": "proofs/snappy-elements.cinch",
+   "proved": [
+    "proofs/snappy-elements.cinch",
+    "snappy/element.cinch",
+    "snappy/compress.cinch"
+   ],
+   "false": "proofs/false/snappy-round-trip"
   },
   "snappy:parser/non-malleable": {
    "excluded": "Snappy claims no deterministic encoding: many blocks decompress to one output"

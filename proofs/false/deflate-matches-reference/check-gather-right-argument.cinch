@@ -1,0 +1,41 @@
+-- | False matches-reference: gather-right with 0 for 56 in the last argument it reads. The same law is proved as the port has it.
+
+import data/machine (bit-and-i64)
+
+shr: I64 -> I64 -> I64
+shr x n = wrapping-shr-i64 x (wrapping-i64-to-u32 n)
+
+low: I64 -> I64
+low x = bit-and-i64 x 255
+
+pair: I64 -> I64 -> I64
+pair x y = wrapping-add-i64 x y
+
+add-a: I64 -> I64 -> I64
+add-a x y = wrapping-add-i64 x y
+
+add-c: I64 -> I64 -> I64
+add-c x y = wrapping-add-i64 x y
+
+cat: I64 -> I64 -> I64
+cat x y = wrapping-add-i64 x y
+
+proof assoc: (x: I64) -> (y: I64) -> (z: I64) -> wrapping-add-i64 x (wrapping-add-i64 y z) == wrapping-add-i64 (wrapping-add-i64 x y) z
+assoc x y z = by bv_decide
+proof pair-open: (x: I64) -> (y: I64) -> pair x y == (wrapping-add-i64 x y)
+pair-open x y = by bv_decide
+proof add-a-open: (x: I64) -> (y: I64) -> add-a x y == (wrapping-add-i64 x y)
+add-a-open x y = by bv_decide
+proof add-c-open: (x: I64) -> (y: I64) -> add-c x y == (wrapping-add-i64 x y)
+add-c-open x y = by bv_decide
+proof cat-open: (x: I64) -> (y: I64) -> cat x y == (wrapping-add-i64 x y)
+cat-open x y = by bv_decide
+proof zero-left: (x: I64) -> (wrapping-add-i64 0 x) == x
+zero-left x = by bv_decide
+proof zero-right: (x: I64) -> (wrapping-add-i64 x 0) == x
+zero-right x = by bv_decide
+proof gather-right: (s: I64) -> (a: I64) -> (w: I64) -> pair (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 s a) a) a) a) a) a) a) a) (cat (cat (cat (cat (cat (cat (cat (cat 0 (low (shr w 0))) (wrapping-add-i64 (low (shr w 0)) (low (shr w 8)))) (wrapping-add-i64 (wrapping-add-i64 (low (shr w 0)) (low (shr w 8))) (low (shr w 16)))) (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (low (shr w 0)) (low (shr w 8))) (low (shr w 16))) (low (shr w 24)))) (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (low (shr w 0)) (low (shr w 8))) (low (shr w 16))) (low (shr w 24))) (low (shr w 32)))) (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (low (shr w 0)) (low (shr w 8))) (low (shr w 16))) (low (shr w 24))) (low (shr w 32))) (low (shr w 40)))) (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (low (shr w 0)) (low (shr w 8))) (low (shr w 16))) (low (shr w 24))) (low (shr w 32))) (low (shr w 40))) (low (shr w 48)))) (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (low (shr w 0)) (low (shr w 8))) (low (shr w 16))) (low (shr w 24))) (low (shr w 32))) (low (shr w 40))) (low (shr w 48))) (low (shr w 56)))) == (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 s a) a) a) a) a) a) a) a) (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (low (shr w 0)) (wrapping-add-i64 (low (shr w 0)) (low (shr w 8)))) (wrapping-add-i64 (wrapping-add-i64 (low (shr w 0)) (low (shr w 8))) (low (shr w 16)))) (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (low (shr w 0)) (low (shr w 8))) (low (shr w 16))) (low (shr w 24)))) (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (low (shr w 0)) (low (shr w 8))) (low (shr w 16))) (low (shr w 24))) (low (shr w 32)))) (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (low (shr w 0)) (low (shr w 8))) (low (shr w 16))) (low (shr w 24))) (low (shr w 32))) (low (shr w 40)))) (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (low (shr w 0)) (low (shr w 8))) (low (shr w 16))) (low (shr w 24))) (low (shr w 32))) (low (shr w 40))) (low (shr w 48)))) (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (low (shr w 0)) (low (shr w 8))) (low (shr w 16))) (low (shr w 24))) (low (shr w 32))) (low (shr w 40))) (low (shr w 48))) (low (shr w 0)))))
+gather-right s a w = by simp [pair-open, add-a-open, add-c-open, cat-open, zero-left, zero-right, assoc]
+
+main: Unit -> Int
+main _ = 0

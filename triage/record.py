@@ -1,8 +1,8 @@
-# Copied unchanged from private-runner portbench/record.py at 857006411; copy it again rather than edit it here.
+# A copy of the kit's portbench/record.py in an earlier form, which triage/run.py is written for.
 """The results record a Cinch port's bench run writes on the VM (portbench/README.md).
 
 Standard library only, since it runs in the VM's build sandbox beside the port's compare.py.
-Every port carries this file at bench/record.py, copied unchanged from private-runner's
+Every port carries this file at bench/record.py, copied unchanged from the kit's
 portbench/record.py; portbench/render.py warns when a port's copy differs from it.
 
 A record is Google Benchmark's JSON: `context`, describing the run, and `benchmarks`, one
@@ -49,7 +49,7 @@ def git(tree, *args):
 
 
 def upstreams(path):
-    """The port's upstream pins from its upstream.json (private-runner README, "Tracking
+    """The port's upstream pins from its upstream.json (README, "Tracking
     upstream"): {name: {"repo", "tag", "commit", "roles"}}, so a record says which upstream it
     was measured against. {} when the port has no upstream.json."""
     try:

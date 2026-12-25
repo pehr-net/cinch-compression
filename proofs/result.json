@@ -1,7 +1,7 @@
 {
- "date": "2026-12-25T09:29:39-0600",
- "port_commit": "bf0c94e39",
- "machine": "cincha",
+ "date": "2026-12-25T10:26:57-0600",
+ "port_commit": "848efafe2",
+ "machine": "cinchb",
  "opt": 2,
  "compiler": {
   "name": "Cinch Stage 3",
@@ -9,7 +9,7 @@
   "upstream_date": "2026-12-24",
   "patches": [],
   "tree_diff_sha256": null,
-  "stage3_sha256": "f8eb992e6eb09eedbdcd7b552e421fa644b514d3fac741a731e42035c51b7a5d",
+  "stage3_sha256": "34daddd195625ed613a2c95cbb310ffd1e82a20e470bc2080ffb42f0abe835b3",
   "driver_sha256": "2be93aa7868957d6b370bb8e2f9311badc6670afb3dcee47d9deba0e6349cd19",
   "driver_key": "decb48720986a595",
   "target": "x86_64-pc-linux-gnu",
@@ -24,7 +24,7 @@
    "obligations": null,
    "files": {
     "deflate/check.cinch": "184bf741d1222528436e2b5e26f4e768e52f3082",
-    "deflate/gzip.cinch": "b5ac0c75248e92d72f9bfbf564d196d6f00354ae",
+    "deflate/gzip.cinch": "062f4686d10666290a5d843e406c86e5391e5832",
     "deflate/inflate.cinch": "35c2597bdd6d1485c222fa7e87d31b3f40969670",
     "deflate/zlib.cinch": "72c738929e69b6c2cc25880c0b85b932d470e507",
     "proofs/deflate-check.cinch": "767a78f4dbcbc82869470f314704fd2dc1799214",
@@ -66,7 +66,7 @@
    "obligations": null,
    "files": {
     "deflate/check.cinch": "184bf741d1222528436e2b5e26f4e768e52f3082",
-    "deflate/gzip.cinch": "b5ac0c75248e92d72f9bfbf564d196d6f00354ae",
+    "deflate/gzip.cinch": "062f4686d10666290a5d843e406c86e5391e5832",
     "deflate/inflate.cinch": "35c2597bdd6d1485c222fa7e87d31b3f40969670",
     "deflate/zlib.cinch": "72c738929e69b6c2cc25880c0b85b932d470e507",
     "proofs/deflate-check.cinch": "767a78f4dbcbc82869470f314704fd2dc1799214",
@@ -88,7 +88,7 @@
    "obligations": null,
    "files": {
     "deflate/check.cinch": "184bf741d1222528436e2b5e26f4e768e52f3082",
-    "deflate/gzip.cinch": "b5ac0c75248e92d72f9bfbf564d196d6f00354ae",
+    "deflate/gzip.cinch": "062f4686d10666290a5d843e406c86e5391e5832",
     "deflate/inflate.cinch": "35c2597bdd6d1485c222fa7e87d31b3f40969670",
     "deflate/zlib.cinch": "72c738929e69b6c2cc25880c0b85b932d470e507",
     "proofs/deflate-check.cinch": "767a78f4dbcbc82869470f314704fd2dc1799214",
@@ -146,14 +146,80 @@
     "proofs/deflate-checksums.cinch": "6f07876cce5cc3ad4cfd23a77a45a345543742c5",
     "proofs/false/deflate-matches-reference/check-adler-lane-dropped.cinch": "57cbc35e782df08d212f8cee33e02f25f105ebda",
     "proofs/false/deflate-matches-reference/check-adler-weight.cinch": "daa9480b21319f4b06bb924a50d8c4095253dc88",
+    "proofs/false/deflate-matches-reference/check-at10-argument.cinch": "67f8fbd6fd525446839c80a5f2dcdc65a7d6cf9e",
+    "proofs/false/deflate-matches-reference/check-at11-argument.cinch": "044820765a0de958426edc8fbfe753b0d6726fa0",
+    "proofs/false/deflate-matches-reference/check-at12-argument.cinch": "90bc5d81687cf6d23aa08237ddf15fdf4dbf1acb",
+    "proofs/false/deflate-matches-reference/check-at13-argument.cinch": "ec64374380b3e3872307b5edd7b567d0d5c30264",
+    "proofs/false/deflate-matches-reference/check-at2-argument.cinch": "37ac28374616d92356f3e15fcd66e5a676107c5d",
+    "proofs/false/deflate-matches-reference/check-at2-constant.cinch": "82c312f74072c8612e92643ef67d876b35c2b0db",
+    "proofs/false/deflate-matches-reference/check-at3-argument.cinch": "3d275f4199766174b7c6f620c622dbb92cd3bce4",
+    "proofs/false/deflate-matches-reference/check-at4-argument.cinch": "3f550811179cf691c1f458f03ae48ae0e5d1757b",
+    "proofs/false/deflate-matches-reference/check-at5-argument.cinch": "ed21e1ea7a8f0413eb4efa44cc6dce9e44abff5f",
+    "proofs/false/deflate-matches-reference/check-at6-argument.cinch": "069db2d5168f27ef90927e78b2eb96751d74776c",
+    "proofs/false/deflate-matches-reference/check-at7-argument.cinch": "db62dc384036d62b5b56e80fdb190fe48ccaaf1d",
+    "proofs/false/deflate-matches-reference/check-at8-argument.cinch": "d3c3f5eb43b787aa515135ce3331acc4943df405",
+    "proofs/false/deflate-matches-reference/check-at9-argument.cinch": "613115ced3e75ecf781d108e798911f31d35d160",
     "proofs/false/deflate-matches-reference/check-crc-no-byte-mask.cinch": "14259b869842e7b40ae6be5c4c070ae5ec5b1fad",
-    "proofs/false/deflate-matches-reference/check-crc-wrong-polynomial.cinch": "b6f57c43c42e6a6687330e25ce52134ee91ed960"
+    "proofs/false/deflate-matches-reference/check-crc-wrong-polynomial.cinch": "b6f57c43c42e6a6687330e25ce52134ee91ed960",
+    "proofs/false/deflate-matches-reference/check-eight-at-argument.cinch": "4a568817930f27e55f071fb78496dd80d4a55cee",
+    "proofs/false/deflate-matches-reference/check-gather-argument.cinch": "909ddf824ae64761b18bccfc86f1e2a1f502280d",
+    "proofs/false/deflate-matches-reference/check-gather-constant.cinch": "ca0268f0447ceb7ec534e41dba34047ed0c65fbd",
+    "proofs/false/deflate-matches-reference/check-gather-left-argument.cinch": "b9d6a3a5f2282a28011e565ccea2060550d3f2cc",
+    "proofs/false/deflate-matches-reference/check-gather-right-argument.cinch": "7d2b39c5845af4fc86d40cc38412e9049a4584b2",
+    "proofs/false/deflate-matches-reference/check-pair-zero-argument.cinch": "0e35404304fc861d9c20440dca45119f8510b508",
+    "proofs/false/deflate-matches-reference/check-row0-argument.cinch": "e20c44d7dc21c6e0814507b2492bb7381de39f1c",
+    "proofs/false/deflate-matches-reference/check-row1-argument.cinch": "ae848037b9a2d91974f30fc257636597ab784117",
+    "proofs/false/deflate-matches-reference/check-row1-constant.cinch": "226d6b8c956a3a1a92fdbf75bed7a93763686f9b",
+    "proofs/false/deflate-matches-reference/check-row2-argument.cinch": "21cd1ad0885253f28b47ed5ab28a5f19ff56a0cf",
+    "proofs/false/deflate-matches-reference/check-row3-argument.cinch": "8d4d1dbdddce06ab513fcc2fb71af40fab7c155d",
+    "proofs/false/deflate-matches-reference/check-row4-argument.cinch": "8c8344ccbc22efb54e56e40b9c4d884bb257622a",
+    "proofs/false/deflate-matches-reference/check-row5-argument.cinch": "512559f9fc61acced9f2d524a38131ebf879efff",
+    "proofs/false/deflate-matches-reference/check-row6-argument.cinch": "cde43cdde6707d2e45578dd56d504ed3c3b86991",
+    "proofs/false/deflate-matches-reference/check-row7-argument.cinch": "65eff3657be361dfa2c675481c62cf02782290cd",
+    "proofs/false/deflate-matches-reference/check-weighted-by-argument.cinch": "0720019d9a1bce527c38b37baa46a614664c9241",
+    "proofs/false/deflate-matches-reference/check-weighted-by-constant.cinch": "fc123044b0cb7ed8d1f0b716b4d47e240df15840",
+    "proofs/false/deflate-matches-reference/check-word-a-at-argument.cinch": "a9cdb22bc8714064d08bd597fe476b80dcacd93f",
+    "proofs/false/deflate-matches-reference/check-word-a-by-argument.cinch": "833174b112e081f6cd5e9d2e515f5a583501e413",
+    "proofs/false/deflate-matches-reference/check-word-a-by-constant.cinch": "08bec9a36e56f0ac952f38c22f22498cb9e771c1"
    },
    "false": {
     "proofs/false/deflate-matches-reference/check-adler-lane-dropped.cinch": "refused",
     "proofs/false/deflate-matches-reference/check-adler-weight.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-at10-argument.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-at11-argument.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-at12-argument.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-at13-argument.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-at2-argument.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-at2-constant.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-at3-argument.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-at4-argument.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-at5-argument.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-at6-argument.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-at7-argument.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-at8-argument.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-at9-argument.cinch": "refused",
     "proofs/false/deflate-matches-reference/check-crc-no-byte-mask.cinch": "refused",
-    "proofs/false/deflate-matches-reference/check-crc-wrong-polynomial.cinch": "refused"
+    "proofs/false/deflate-matches-reference/check-crc-wrong-polynomial.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-eight-at-argument.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-gather-argument.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-gather-constant.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-gather-left-argument.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-gather-right-argument.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-pair-zero-argument.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-row0-argument.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-row1-argument.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-row1-constant.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-row2-argument.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-row3-argument.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-row4-argument.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-row5-argument.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-row6-argument.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-row7-argument.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-weighted-by-argument.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-weighted-by-constant.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-word-a-at-argument.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-word-a-by-argument.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-word-a-by-constant.cinch": "refused"
    },
    "assumed": []
   },
@@ -163,7 +229,7 @@
    "built": true,
    "obligations": null,
    "files": {
-    "deflate/gzip.cinch": "b5ac0c75248e92d72f9bfbf564d196d6f00354ae",
+    "deflate/gzip.cinch": "062f4686d10666290a5d843e406c86e5391e5832",
     "deflate/inflate.cinch": "35c2597bdd6d1485c222fa7e87d31b3f40969670",
     "deflate/zlib.cinch": "72c738929e69b6c2cc25880c0b85b932d470e507",
     "proofs/deflate-check.cinch": "767a78f4dbcbc82869470f314704fd2dc1799214",
@@ -191,7 +257,7 @@
    "reasons": [],
    "files": {
     "deflate/check.cinch": "184bf741d1222528436e2b5e26f4e768e52f3082",
-    "deflate/gzip.cinch": "b5ac0c75248e92d72f9bfbf564d196d6f00354ae",
+    "deflate/gzip.cinch": "062f4686d10666290a5d843e406c86e5391e5832",
     "deflate/inflate.cinch": "35c2597bdd6d1485c222fa7e87d31b3f40969670",
     "deflate/zlib.cinch": "72c738929e69b6c2cc25880c0b85b932d470e507",
     "proofs/deflate-check.cinch": "767a78f4dbcbc82869470f314704fd2dc1799214",
@@ -217,7 +283,7 @@
    "reasons": [],
    "files": {
     "deflate/check.cinch": "184bf741d1222528436e2b5e26f4e768e52f3082",
-    "deflate/gzip.cinch": "b5ac0c75248e92d72f9bfbf564d196d6f00354ae",
+    "deflate/gzip.cinch": "062f4686d10666290a5d843e406c86e5391e5832",
     "deflate/inflate.cinch": "35c2597bdd6d1485c222fa7e87d31b3f40969670",
     "deflate/zlib.cinch": "72c738929e69b6c2cc25880c0b85b932d470e507",
     "proofs/deflate-check.cinch": "767a78f4dbcbc82869470f314704fd2dc1799214",
@@ -243,7 +309,7 @@
    "reasons": [],
    "files": {
     "deflate/check.cinch": "184bf741d1222528436e2b5e26f4e768e52f3082",
-    "deflate/gzip.cinch": "b5ac0c75248e92d72f9bfbf564d196d6f00354ae",
+    "deflate/gzip.cinch": "062f4686d10666290a5d843e406c86e5391e5832",
     "deflate/inflate.cinch": "35c2597bdd6d1485c222fa7e87d31b3f40969670",
     "deflate/zlib.cinch": "72c738929e69b6c2cc25880c0b85b932d470e507",
     "proofs/deflate-check.cinch": "767a78f4dbcbc82869470f314704fd2dc1799214",
@@ -269,8 +335,8 @@
     "proofs/false/snappy-bounds/tag-load.cinch": "ea76a3f4cd9b7df4768df54c05bef2e5515a4dff",
     "proofs/false/snappy-bounds/widen-source.cinch": "821093c29f7105a0789abf21c91b73a4cee49133",
     "proofs/snappy-check.cinch": "ed135bc2aad5766dcc7d4faae787e72bcf8229bd",
-    "snappy/block.cinch": "8294b9ed922f260111b78381ada3ac43f9243cc3",
-    "snappy/compress.cinch": "603abc4a65f63ab77d0042fe2168284d2d6a6feb",
+    "snappy/block.cinch": "074f20dc39b13bee2a04d66fb65209faf0d25569",
+    "snappy/compress.cinch": "25d59027890926950960e27bfcaf9b6ba55d6bbb",
     "snappy/frame.cinch": "dfa59c1a0a2d60cae0de9222ff9560d204dfaf58"
    },
    "false": {
@@ -295,8 +361,8 @@
     "proofs/false/snappy-no-fault/copy-length.cinch": "96c10c39e52c88aa8bdbfcca40bed25b5b357243",
     "proofs/false/snappy-no-fault/table-subtraction.cinch": "cdeec085e6fec323b9694b11844cecaf591e2cce",
     "proofs/snappy-check.cinch": "ed135bc2aad5766dcc7d4faae787e72bcf8229bd",
-    "snappy/block.cinch": "8294b9ed922f260111b78381ada3ac43f9243cc3",
-    "snappy/compress.cinch": "603abc4a65f63ab77d0042fe2168284d2d6a6feb",
+    "snappy/block.cinch": "074f20dc39b13bee2a04d66fb65209faf0d25569",
+    "snappy/compress.cinch": "25d59027890926950960e27bfcaf9b6ba55d6bbb",
     "snappy/frame.cinch": "dfa59c1a0a2d60cae0de9222ff9560d204dfaf58"
    },
    "false": {
@@ -315,12 +381,12 @@
     "common/bytes.cinch": "06b76dd8df6d18dc1a244e37771704a585bfe6d2",
     "common/find.cinch": "ac1daff5e23d797ba695bcc9bc348b59ddd539bb",
     "common/match.cinch": "65668ba12eb701406c53f6f7c1f1c035c3cf60a6",
-    "proofs/false/snappy-terminates/elements.cinch": "6776668757b52662f1194ab91890ded83c59e49d",
-    "proofs/false/snappy-terminates/scan-step.cinch": "ccf6550da69937f267e35636a07c6b4f98446d3b",
+    "proofs/false/snappy-terminates/elements.cinch": "50ad3c654ffe67e70a4fff28ae7f1b08ffb5d732",
+    "proofs/false/snappy-terminates/scan-step.cinch": "17d8c657d0a61525b7242d9ffce1f8bba78dbdde",
     "proofs/false/snappy-terminates/widen-gap.cinch": "cd1f541e9132e180601a237343daf76e880276bb",
     "proofs/snappy-check.cinch": "ed135bc2aad5766dcc7d4faae787e72bcf8229bd",
-    "snappy/block.cinch": "8294b9ed922f260111b78381ada3ac43f9243cc3",
-    "snappy/compress.cinch": "603abc4a65f63ab77d0042fe2168284d2d6a6feb",
+    "snappy/block.cinch": "074f20dc39b13bee2a04d66fb65209faf0d25569",
+    "snappy/compress.cinch": "25d59027890926950960e27bfcaf9b6ba55d6bbb",
     "snappy/frame.cinch": "dfa59c1a0a2d60cae0de9222ff9560d204dfaf58"
    },
    "false": {
@@ -339,7 +405,7 @@
     "proofs/false/snappy-bounded-output/limit-ignored.cinch": "f0d6a496077b7e30782a5e3fff67bc5dfe2ba7f0",
     "proofs/false/snappy-bounded-output/limit-unchecked.cinch": "828bbb58b685259bab5ed9b929f0ca27c6f27b6a",
     "proofs/snappy-check.cinch": "ed135bc2aad5766dcc7d4faae787e72bcf8229bd",
-    "snappy/block.cinch": "8294b9ed922f260111b78381ada3ac43f9243cc3",
+    "snappy/block.cinch": "074f20dc39b13bee2a04d66fb65209faf0d25569",
     "snappy/frame.cinch": "dfa59c1a0a2d60cae0de9222ff9560d204dfaf58"
    },
    "false": {
@@ -354,14 +420,40 @@
    "built": true,
    "obligations": null,
    "files": {
-    "proofs/false/snappy-match-source/before-block.cinch": "836fcfa5db07da905e4f80566422781165ff2629",
-    "proofs/false/snappy-match-source/distance-zero.cinch": "3bc4d23ba2aae2c834b4704900f8815c06211d5b",
+    "proofs/false/snappy-match-source/before-block.cinch": "2858539e710c1058d39b268b02053199ee82fcd1",
+    "proofs/false/snappy-match-source/distance-zero.cinch": "704c6848ef47b4d52296060ba04266f091a0a407",
     "proofs/snappy-check.cinch": "ed135bc2aad5766dcc7d4faae787e72bcf8229bd",
-    "snappy/block.cinch": "8294b9ed922f260111b78381ada3ac43f9243cc3"
+    "snappy/block.cinch": "074f20dc39b13bee2a04d66fb65209faf0d25569"
    },
    "false": {
     "proofs/false/snappy-match-source/before-block.cinch": "refused",
     "proofs/false/snappy-match-source/distance-zero.cinch": "refused"
+   },
+   "assumed": []
+  },
+  "snappy:parser/round-trip": {
+   "claim": "each of the two forms of copy compress writes, read by the functions decompress reads it with, gives back the length and the distance it was made from, and takes the bytes it should, whatever follows it: for every length and distance the form's type lets a caller ask for (4 to 11 bytes from under 2,048 back; 1 to 64 from under 65,536), and compress builds only because each of its choices keeps to them. And no match compress writes ends past its input: scan's type says so. Not proved: that a literal's header reads back, that the bytes a copy names are the bytes it stands for, that the elements together make the input, so the round trip itself, nor that max-compressed-length is room enough (compress-into drops what does not fit)",
+   "check": "proofs/snappy-elements.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "proofs/false/snappy-round-trip/caller-past-distance.cinch": "df740b831317b8f88e2d5dcba9375a3a309efcfc",
+    "proofs/false/snappy-round-trip/long-past-distance.cinch": "73aa1fdfad7ad1135848091c0fe8e6ec7721675a",
+    "proofs/false/snappy-round-trip/long-past-length.cinch": "7a7b5aafb46aab480ec60216ecc5be4a01b57685",
+    "proofs/false/snappy-round-trip/match-past-stop.cinch": "d0a6c5ddb566c5d7ee62ea6077d44f0d8520ddb5",
+    "proofs/false/snappy-round-trip/short-past-distance.cinch": "08ec2d980d7d3b93918ea3e4898eaab4c0c102cb",
+    "proofs/false/snappy-round-trip/short-past-length.cinch": "f4f751ab8f26fa8ad79e7a1e4ed1eab3f91e7020",
+    "proofs/snappy-elements.cinch": "89b148c355297d201f5b0ceb92a18aaed899a746",
+    "snappy/compress.cinch": "25d59027890926950960e27bfcaf9b6ba55d6bbb",
+    "snappy/element.cinch": "a2f5d97c72efbad71e48e5659fa74b7444db2a8d"
+   },
+   "false": {
+    "proofs/false/snappy-round-trip/caller-past-distance.cinch": "refused",
+    "proofs/false/snappy-round-trip/long-past-distance.cinch": "refused",
+    "proofs/false/snappy-round-trip/long-past-length.cinch": "refused",
+    "proofs/false/snappy-round-trip/match-past-stop.cinch": "refused",
+    "proofs/false/snappy-round-trip/short-past-distance.cinch": "refused",
+    "proofs/false/snappy-round-trip/short-past-length.cinch": "refused"
    },
    "assumed": []
   },
@@ -391,8 +483,9 @@
     "proofs/false/snappy-effects-ambient/raw-load.cinch": "abf56969f22a2d40f90cbd77f670c0e10b975c3d",
     "proofs/false/snappy-effects-ambient/raw-load/block.cinch": "64eb971a6f9beec9a2c943e52d5c1034720a4219",
     "proofs/snappy-check.cinch": "ed135bc2aad5766dcc7d4faae787e72bcf8229bd",
-    "snappy/block.cinch": "8294b9ed922f260111b78381ada3ac43f9243cc3",
-    "snappy/compress.cinch": "603abc4a65f63ab77d0042fe2168284d2d6a6feb",
+    "snappy/block.cinch": "074f20dc39b13bee2a04d66fb65209faf0d25569",
+    "snappy/compress.cinch": "25d59027890926950960e27bfcaf9b6ba55d6bbb",
+    "snappy/element.cinch": "a2f5d97c72efbad71e48e5659fa74b7444db2a8d",
     "snappy/frame.cinch": "dfa59c1a0a2d60cae0de9222ff9560d204dfaf58"
    },
    "false": {
@@ -426,8 +519,9 @@
     "proofs/false/snappy-effects-ambient/raw-load.cinch": "abf56969f22a2d40f90cbd77f670c0e10b975c3d",
     "proofs/false/snappy-effects-ambient/raw-load/block.cinch": "64eb971a6f9beec9a2c943e52d5c1034720a4219",
     "proofs/snappy-check.cinch": "ed135bc2aad5766dcc7d4faae787e72bcf8229bd",
-    "snappy/block.cinch": "8294b9ed922f260111b78381ada3ac43f9243cc3",
-    "snappy/compress.cinch": "603abc4a65f63ab77d0042fe2168284d2d6a6feb",
+    "snappy/block.cinch": "074f20dc39b13bee2a04d66fb65209faf0d25569",
+    "snappy/compress.cinch": "25d59027890926950960e27bfcaf9b6ba55d6bbb",
+    "snappy/element.cinch": "a2f5d97c72efbad71e48e5659fa74b7444db2a8d",
     "snappy/frame.cinch": "dfa59c1a0a2d60cae0de9222ff9560d204dfaf58"
    },
    "false": {
@@ -457,8 +551,9 @@
     "proofs/false/snappy-effects-foreign/libc-move.cinch": "ab3348b5c5ed5a5d75cb9dfb0ef33ff44df45514",
     "proofs/false/snappy-effects-foreign/libc-move/copy.cinch": "74e843d7bf4137687e6822d8757daa9006fa7141",
     "proofs/snappy-check.cinch": "ed135bc2aad5766dcc7d4faae787e72bcf8229bd",
-    "snappy/block.cinch": "8294b9ed922f260111b78381ada3ac43f9243cc3",
-    "snappy/compress.cinch": "603abc4a65f63ab77d0042fe2168284d2d6a6feb",
+    "snappy/block.cinch": "074f20dc39b13bee2a04d66fb65209faf0d25569",
+    "snappy/compress.cinch": "25d59027890926950960e27bfcaf9b6ba55d6bbb",
+    "snappy/element.cinch": "a2f5d97c72efbad71e48e5659fa74b7444db2a8d",
     "snappy/frame.cinch": "dfa59c1a0a2d60cae0de9222ff9560d204dfaf58"
    },
    "false": {

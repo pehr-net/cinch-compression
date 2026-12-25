@@ -8,9 +8,10 @@ import data/bytes (
   len, len-i64, load-le32-at, load-le64-at, load-u128-at, new, set-u8-at, store-le32-at,
   store-u128-at)
 import data/machine (
-  bit-and-i64, bit-or-i64, bit-xor-u64, ne-u64, trailing-zeros-u64, u32-to-i64, wrapping-add-i64,
+  bit-and-i64, bit-xor-u64, ne-u64, trailing-zeros-u64, u32-to-i64, wrapping-add-i64,
   wrapping-i64-to-u32, wrapping-i64-to-u8, wrapping-mul-i64, wrapping-sub-i64)
 import data/nat (to-i64)
+import snappy/element (long-copy, short-copy)
 
 hash: I64 -> I64
 hash v = bit-and-i64 (shr (bit-and-i64 (wrapping-mul-i64 v 506832829) 4294967295) 16) 65532
@@ -30,33 +31,34 @@ emit-literal src sl slim s n out ol olim op =
     let _ = copy-literal out ol olim at src sl slim s n in
     wrapping-add-i64 at n
 
-emit-short: (ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (op: I64) -> (dist: I64) -> (n: I64) -> I64
+emit-short: (ol + 16 <= len out, 4 <= n, n <= 64, 0 <= dist, dist < 65536) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (op: I64) -> (dist: I64) -> (n: I64) -> I64
 emit-short out ol olim op dist n =
   if n < 12 && dist < 2048 then
-    let v = bit-or-i64 (bit-or-i64 1 (shl (wrapping-sub-i64 n 4) 2)) (bit-or-i64 (shl (shr dist 8) 5) (shl (bit-and-i64 dist 255) 8)) in
-    let _ = word-put out ol olim op v in
+    let _ = word-put out ol olim op (short-copy dist n) in
     wrapping-add-i64 op 2
   else
-    let v = bit-or-i64 (bit-or-i64 2 (shl (wrapping-sub-i64 n 1) 2)) (shl dist 8) in
-    let _ = word-put out ol olim op v in
+    let _ = word-put out ol olim op (long-copy dist n) in
     wrapping-add-i64 op 3
 
 #[decreases(n)]
-emit-copy: (ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (op: I64) -> (dist: I64) -> (n: I64) -> I64
+emit-copy: (ol + 16 <= len out, 4 <= n, 0 <= dist, dist < 65536) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (op: I64) -> (dist: I64) -> (n: I64) -> I64
 emit-copy out ol olim op dist n =
-  if 68 <= n then
-    let next = emit-short out ol olim op dist 64 in
-    emit-copy out ol olim next dist (wrapping-sub-i64 n 64)
-  else if 64 < n then
-    let next = emit-short out ol olim op dist 60 in
-    emit-short out ol olim next dist (wrapping-sub-i64 n 60)
-  else emit-short out ol olim op dist n
+  if n <= 64 then emit-short out ol olim op dist n
+  else
+    let rest = wrapping-sub-i64 n 64 in
+    if 4 <= rest && rest < n then emit-copy out ol olim (emit-short out ol olim op dist 64) dist rest
+    else
+      let tail = wrapping-sub-i64 n 60 in
+      if 4 <= tail && tail <= 64 then emit-short out ol olim (emit-short out ol olim op dist 60) dist tail else op
 
 word-at: (sl + 16 <= len src) => (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (i: I64) -> I64
 word-at src sl slim i = if 0 <= i && i <= slim then u32-to-i64 (load-le32-at src i) else 0
 
+held-to: (stop: I64) -> (end: I64) -> { r: I64 | r <= stop }
+held-to stop end = if end <= stop then end else stop
+
 #[decreases(stop - ip)]
-scan: (sl + 16 <= len src, ol + 16 <= len out) => (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (lo: I64) -> (stop: I64) -> (last: I64) -> (t: Bytes) -> (tlim: { l: I64 | l + 4 <= len-i64 t }) -> (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (ip: I64) -> (emit: I64) -> (op: I64) -> (skip: I64) -> I64
+scan: (sl + 16 <= len src, ol + 16 <= len out) => (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (lo: I64) -> (stop: I64) -> (last: I64) -> (t: Bytes) -> (tlim: { l: I64 | l + 4 <= len-i64 t }) -> (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (ip: I64) -> (emit: { r: I64 | r <= stop }) -> (op: I64) -> (skip: I64) -> I64
 scan src sl slim lo stop last t tlim out ol olim ip emit op skip =
   if last < ip || stop <= ip then emit-literal src sl slim emit (wrapping-sub-i64 stop emit) out ol olim op
   else
@@ -78,17 +80,15 @@ scan src sl slim lo stop last t tlim out ol olim ip emit op skip =
       let b = wrapping-add-i64 ip 4 in
       let diff = (if 0 <= a && a <= slim && 0 <= b && b <= slim then bit-xor-u64 (load-le64-at src a) (load-le64-at src b) else 0) in
       let met = wrapping-add-i64 b (shr (u32-to-i64 (trailing-zeros-u64 diff)) 3) in
-      let end = (if ne-u64 diff 0 && met <= stop then met else match-end src sl slim a b stop) in
-      if end <= ip then op1
+      let end = (if ne-u64 diff 0 && met <= stop then met else held-to stop (match-end src sl slim a b stop)) in
+      let n = wrapping-sub-i64 end ip in
+      if end <= ip || n < 4 then op1
       else
-        let n = wrapping-sub-i64 end ip in
         let op2 = (if n < 12 && dist < 2048 && 0 <= op1 && op1 <= olim then
-                     let v = bit-or-i64 (bit-or-i64 1 (shl (wrapping-sub-i64 n 4) 2)) (bit-or-i64 (shl (shr dist 8) 5) (shl (bit-and-i64 dist 255) 8)) in
-                     let _ = store-le32-at out op1 (wrapping-i64-to-u32 v) in
+                     let _ = store-le32-at out op1 (wrapping-i64-to-u32 (short-copy dist n)) in
                      wrapping-add-i64 op1 2
                    else if n <= 64 && 0 <= op1 && op1 <= olim then
-                     let v = bit-or-i64 (bit-or-i64 2 (shl (wrapping-sub-i64 n 1) 2)) (shl dist 8) in
-                     let _ = store-le32-at out op1 (wrapping-i64-to-u32 v) in
+                     let _ = store-le32-at out op1 (wrapping-i64-to-u32 (long-copy dist n)) in
                      wrapping-add-i64 op1 3
                    else emit-copy out ol olim op1 dist n) in
         let back = wrapping-sub-i64 end 1 in

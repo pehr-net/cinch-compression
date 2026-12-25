@@ -1,44 +1,45 @@
 {
- "suite": "bzip2",
+ "suite": "libbzip2 1.0.8, which this port follows",
  "passed": 10299,
  "total": 10299,
  "date": "2026-12-25",
+ "port_commit": "70357d5d5",
  "sections": {
   "b1-shipped": {
-   "cases": 3,
-   "failed": 0
+   "passed": 3,
+   "total": 3
   },
   "b2-levels": {
-   "cases": 184,
-   "failed": 0
+   "passed": 184,
+   "total": 184
   },
   "b3-written": {
-   "cases": 78,
-   "failed": 0
+   "passed": 78,
+   "total": 78
   },
   "b4-truncated": {
-   "cases": 1787,
-   "failed": 0
+   "passed": 1787,
+   "total": 1787
   },
   "b5-changed": {
-   "cases": 5361,
-   "failed": 0
+   "passed": 5361,
+   "total": 5361
   },
   "b6-streams": {
-   "cases": 32,
-   "failed": 0
+   "passed": 32,
+   "total": 32
   },
   "b7-broken": {
-   "cases": 2832,
-   "failed": 0
+   "passed": 2832,
+   "total": 2832
   },
   "b8-limit": {
-   "cases": 9,
-   "failed": 0
+   "passed": 9,
+   "total": 9
   },
   "b9-large": {
-   "cases": 13,
-   "failed": 0
+   "passed": 13,
+   "total": 13
   }
  }
 }

@@ -1,0 +1,7 @@
+-- | False round-trip: the end of a match, as snappy/compress' `held-to` gives it, without the
+-- test that keeps it at the input's end.
+held-to: (stop: I64) -> (end: I64) -> { r: I64 | r <= stop }
+held-to stop end = end
+
+main: Unit -> Int
+main _ = if held-to 8 9 == 8 then 0 else 1

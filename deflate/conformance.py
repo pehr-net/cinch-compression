@@ -42,8 +42,8 @@ the system's zlib), except where a section says otherwise:
       length's code or the way of copying changes.
 
 Prints each section's count and its failures (the first 20 of each), then a summary line, and
-writes `{suite, passed, total, date}` to PATH for the registry's tally (cinch-ports README, "The
-registry"), with the sections beside; exits 1 when any case fails.
+writes `{suite, passed, total, date, port_commit}` to PATH for the registry's tally
+(cinch-ports README, "The registry"), with the sections beside; exits 1 when any case fails.
 """
 
 import random
@@ -375,7 +375,7 @@ def main():
     checks(run)
     distances(run)
 
-    run.finish('deflate', result)
+    run.finish(f"zlib {zlib.ZLIB_RUNTIME_VERSION}, through Python's zlib module", result)
 
 
 if __name__ == '__main__':

@@ -123,7 +123,9 @@ was refused.
 - a. **Out of memory is outside every claim.**
 - b. **The claims are about memory, not about the output being correct.** A decoder that wrote the
   wrong bytes, in bounds, would still prove them. What the output holds rests on conformance.
-- c. **That compression round-trips is tested, not proved**, for LZ4 and Snappy.
+- c. **That compression round-trips is tested, not proved**, for LZ4 and Snappy. Proved for Snappy:
+  each form of copy its compressor writes reads back as the length and distance it was made from,
+  and no match ends past the input (`snappy:parser/round-trip`).
 - d. **No codec does input or output**: no exported function has an effect in its type. That check trusts `prim/simd-ext`, the standard library's CRC-32C
   instructions, which Snappy's framing calls.
 
@@ -142,6 +144,10 @@ ceiling; streams made by hand that each need one check of the decoder; and match
 hand, every distance code at its least and greatest distance, reaching the output's first byte
 and one byte before it. A refusal must carry zlib's own message for the same fault. The newest
 run's counts are in conformance/deflate/result.json.
+
+Zstandard, Snappy and bzip2 are each judged by the library the port follows (upstream.json,
+`ported-from`), so no judge of theirs is independent of it: a fault taken over from that library
+would pass. DEFLATE follows libdeflate and is judged by zlib.
 
 The `zstd-conformance` step does the same for zstd/cli, judged by libzstd built at its pin, in
 ten sections (zstd/conformance.py says each in full): libzstd's own golden files; levels -7 to
@@ -196,7 +202,8 @@ changed bytes; random streams, good and bad; lengths that lie; the output cap; w
 files. libsnappy says only that a block is bad, never why, so a refusal agrees with it whatever
 its message. google/snappy describes the framing format and ships no code for it, so there the
 verdicts are the description's, and python-snappy's stream reader reads what we write.
-python-snappy 0.5's CRC-32C crashes on Python 3.14; the driver lends it its own.
+The Rust crate `snap`, which the speed table compares with, is a port of google/snappy too, so it is
+no independent judge of our Snappy either.
 
 The `snappy-guards` step asks what those cases would miss: it takes each check out of the codec
 in turn and runs them again. Of the 192 such versions that Stage 3 accepts, 142 fail a case, 9
@@ -215,11 +222,12 @@ not build.
 | --- | --- |
 | The 16-byte literal store runs past the end of the output | proved (`snappy:parser/bounds`): without its test it does not build |
 | That store is used for a literal of more than 16 bytes | round trips through libsnappy |
-| A match's length runs past the input's end | the longer search: round trips. The first eight bytes: nothing, and by reading it cannot, since a search starts 16 bytes or more before the end, so the test there repeats what holds |
-| A match's length is one byte too long | round trips |
-| The one-byte copy form is used past 11 bytes, or 2,048 bytes back; the two-byte form past 64 bytes | round trips, on matches made at exactly those lengths and distances |
+| A match's length runs past the input's end | proved (`snappy:parser/round-trip`): the length is held to the input, and without that test it does not build; a longer search let run past the end is cut back by it |
+| A match's length is one byte too long | proved in the first eight bytes: it could pass the input's end |
+| The one-byte copy form is used past 11 bytes, or 2,048 bytes back; the two-byte form past 64 bytes | proved (`snappy:parser/round-trip`): each form's type states what it holds, so it does not build |
 | A table position lies past the table's last word, or off a word | proved for memory (`load4` and `store4` take the limit in their type and test it); the output is still right, and only its size changes |
-| A match 65,536 bytes back or more, at or after its own position, or on bytes that differ | round trips |
+| A match 65,536 bytes back or more, or at or after its own position | proved (`snappy:parser/round-trip`): the copy forms ask for a distance under 65,536 and not below 0, so without either test it does not build |
+| A match on bytes that differ | round trips |
 | A match before the block's start | nothing, and by reading it cannot be: a table entry is unsigned and counted from the start |
 | A match across a 64 KiB fragment | not a mistake: a copy may reach 65,535 bytes back whatever fragment it starts in. Taken while the search takes long steps, it costs time, not a wrong byte, and no case here tells the difference |
 
@@ -260,13 +268,17 @@ Snappy, instructions a byte of the uncompressed file (`run.py snappy-count`):
 
 | File | Compress: ours | snap | libsnappy | Decompress: ours | snap | libsnappy |
 | --- | --- | --- | --- | --- | --- | --- |
-| dickens | 135.3 | 13.3 | 13.6 | 72.2 | 8.0 | 19.8 |
-| xml | 56.3 | 5.8 | 7.6 | 28.8 | 3.4 | 8.8 |
+| dickens | 136.7 | 13.3 | 13.6 | 72.2 | 8.0 | 19.8 |
+| xml | 56.9 | 5.8 | 7.6 | 28.8 | 3.4 | 8.8 |
 | x-ray | 7.3 | 1.9 | 3.4 | 2.0 | 1.1 | 2.2 |
-| ooffice | 164.0 | 14.0 | 15.3 | 57.1 | 6.1 | 16.5 |
+| ooffice | 164.3 | 14.0 | 15.3 | 57.1 | 6.1 | 16.5 |
 
 Every library decompresses libsnappy's block. Snappy's proof that a match stays in its own
-block's output costs 1.7 to 4.0% of its decompression. Compressed as blocks, the twelve Silesia
+block's output costs 1.7 to 4.0% of its decompression. Its proof that a copy reads back as the
+length and distance it was made from, and that no match passes the input's end, costs 0.2 to 1.1%
+of compression on the three files of text and code, and nothing measurable on x-ray. It buys what
+tests give only at the values they try: a copy form used past what it holds writes wrong output, and the
+suite before the edge cases passed the 2,048-byte one. Compressed as blocks, the twelve Silesia
 files come to 98,759,466 bytes, against 101,352,257 from libsnappy. LZ4's figures, file by file,
 are what `run.py lz4-count` prints.
 
@@ -288,8 +300,9 @@ decompression, measured as in the table above (0074 in its first form):
 
 ## Working here
 
-Cinch runs only on the private-runner VMs, through the Cinch Ports kit (cinch-ports, beside this
-checkout) and a runner (`CINCH_PORTS_RUNNER`, private-runner's `infra/portrunner.py`):
+Every step runs through the Cinch Ports kit's `run.py` (cinch-ports, beside this checkout) and a
+runner of your own (`CINCH_PORTS_RUNNER`; the kit's README, "Runners"). The maintainers' tooling
+supplies theirs, and names the machines below:
 
 ```bash
 python3 ../cinch-ports/run.py --list                       # the steps, and what each writes
@@ -302,6 +315,7 @@ python3 ../cinch-ports/run.py lz4-conformance              # lz4 judged by liblz
 python3 ../cinch-ports/run.py snappy-conformance           # snappy judged by libsnappy
 python3 ../cinch-ports/run.py bzip2-conformance            # bzip2 judged by libbzip2
 python3 ../cinch-ports/run.py brotli-conformance           # brotli judged by google/brotli and yeast
+python3 ../cinch-ports/run.py all-conformance              # all but brotli-conformance, and the test suite, as one job
 python3 ../cinch-ports/run.py entry -- deflate/probe.cinch FILE
 python3 ../cinch-ports/run.py compare --target girdwood    # timing: chatg, in a window; the five codecs beside their Rust crates and Python packages, about 25 minutes
 python3 ../cinch-ports/run.py triage --target girdwood     # timing: chatg, in a window
