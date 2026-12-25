@@ -4,7 +4,10 @@
 
 EDITS lists removals Stage 3 accepted from the kit's guards step (`guards --claim
 snappy:parser/bounds`), each a file, a place in its text and what is put there. A program with
-one of them still proves its claim, so only a test can tell it from the original. This builds
+one of them still proves its claim, so only a test can tell it from the original.
+snappy/mistakes.json is such a list written by hand, the mistakes the compressor could make, each
+placed by its text alone, which must occur once; one that `not built` is refused by the proofs.
+This builds
 snappy/cli.cinch with each (--opt 0) and runs snappy/conformance.py's cases over it, both formats
 and both directions, the corpus replaced by this repository's own text cut to 300 kB.
 
@@ -115,8 +118,11 @@ def one(shared, work, e):
         for d in ('snappy', 'common', 'deflate'):
             shutil.copytree(HERE.parent / d, tree / d, ignore=shutil.ignore_patterns('__pycache__'))
         if e:
-            path, (start, end) = tree / e['file'], e['at']
+            path = tree / e['file']
             text = path.read_text()
+            start, end = e['at'] if 'at' in e else (text.find(e['held']), text.find(e['held']) + len(e['held']))
+            if 'at' not in e and text.count(e['held']) != 1:
+                return {'result': 'not placed'}
             if text[start:end] != e['held']:
                 return {'result': 'not placed'}
             path.write_text(text[:start] + e['put'] + text[end:])
@@ -154,7 +160,7 @@ def main():
 
     for e in edits:
         began = time.monotonic()
-        r = {k: e[k] for k in ('file', 'line', 'kind', 'guard')} | one((run, inputs, whole['sizes']), work, e)
+        r = {k: e.get(k) for k in ('file', 'line', 'kind', 'guard')} | one((run, inputs, whole['sizes']), work, e)
         r['seconds'] = round(time.monotonic() - began, 1)
         done.append(r)
         print(f"{r['seconds']:6} s {r['result']:28} {r['file']}:{r['line']} {r['kind']} {r['guard']}  "
