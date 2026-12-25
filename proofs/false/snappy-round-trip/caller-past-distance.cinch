@@ -1,0 +1,9 @@
+-- | False round-trip: a caller that picks the one-byte form for any distance up to 2,048, as
+-- snappy/compress would with one of its tests off by one.
+import snappy/element (long-copy, short-copy)
+
+pick: (4 <= n, n <= 64, 0 <= dist, dist < 65536) => (dist: I64) -> (n: I64) -> I64
+pick dist n = if n < 12 && dist < 2049 then short-copy dist n else long-copy dist n
+
+main: Unit -> Int
+main _ = if pick 2048 4 == 0 then 1 else 0

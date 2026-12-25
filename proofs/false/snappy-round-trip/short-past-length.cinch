@@ -1,0 +1,16 @@
+-- | False round-trip: the one-byte form is claimed to hold a copy of 12 bytes.
+import common/bytes (shl)
+import data/machine (bit-or-i64)
+import snappy/element (copy-length, kind-of, short-bits, six-of)
+
+before: I64 -> I64 -> I64 -> I64
+before bits size more = bit-or-i64 bits (shl more size)
+
+length-of: I64 -> I64
+length-of w = copy-length (kind-of w) (six-of w)
+
+proof short-length: (dist: I64) -> (n: I64) -> (more: I64) -> (n-lo: le-i64 4 n == True) -> (n-hi: le-i64 n 12 == True) -> (d-lo: le-i64 0 dist == True) -> (d-hi: lt-i64 dist 2048 == True) -> length-of (before (short-bits dist n) 16 more) == n
+short-length dist n more n-lo n-hi d-lo d-hi = by bv_decide
+
+main: Unit -> Int
+main _ = 0

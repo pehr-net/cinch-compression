@@ -1,0 +1,51 @@
+-- Upstream (upstream.json): google/snappy 1.3.1 at 9c28114a3, format_description.txt and snappy.cc (EmitCopyAtMost64).
+-- | The two forms of copy the compressor writes, and how the decompressor reads any copy: one
+-- place for both, so proofs/snappy-elements can show that each form, read, gives back the length
+-- and distance it was made from. A form's type states the lengths and distances it can hold, so a
+-- caller that picks the wrong one does not build. An element is read from the eight bytes it
+-- starts at, whatever follows it.
+
+import common/bytes (shl, shr)
+import data/machine (bit-and-i64, bit-or-i64, wrapping-add-i64, wrapping-sub-i64)
+
+export copy-distance, copy-length, copy-size, kind-of, six-of, long-bits, long-copy, short-bits, short-copy
+
+-- | The two bytes of a copy of 4 to 11 bytes from under 2,048 back. The numbers alone;
+-- `short-copy` is this with its ranges in its type.
+short-bits: I64 -> I64 -> I64
+short-bits dist n =
+  bit-or-i64 (bit-or-i64 1 (shl (wrapping-sub-i64 n 4) 2)) (bit-or-i64 (shl (shr dist 8) 5) (shl (bit-and-i64 dist 255) 8))
+
+short-copy: (4 <= n, n < 12, 0 <= dist, dist < 2048) => (dist: I64) -> (n: I64) -> I64
+short-copy dist n = short-bits dist n
+
+-- | The three bytes of a copy of 1 to 64 bytes from under 65,536 back.
+long-bits: I64 -> I64 -> I64
+long-bits dist n = bit-or-i64 (bit-or-i64 2 (shl (wrapping-sub-i64 n 1) 2)) (shl dist 8)
+
+long-copy: (1 <= n, n <= 64, 0 <= dist, dist < 65536) => (dist: I64) -> (n: I64) -> I64
+long-copy dist n = long-bits dist n
+
+-- What the loop has of an element: `w`, the word it starts; `kind`, that word's low two bits,
+-- which name the form; and `six`, the six bits above them.
+
+kind-of: I64 -> I64
+kind-of w = bit-and-i64 w 3
+
+six-of: I64 -> I64
+six-of w = bit-and-i64 (shr w 2) 63
+
+-- | The bytes a copy makes.
+copy-length: I64 -> I64 -> I64
+copy-length kind six = if eq-i64 kind 1 then wrapping-add-i64 (bit-and-i64 six 7) 4 else wrapping-add-i64 six 1
+
+-- | How far back it copies from.
+copy-distance: I64 -> I64 -> I64 -> I64
+copy-distance kind six w =
+  if eq-i64 kind 1 then bit-or-i64 (shl (shr six 3) 8) (bit-and-i64 (shr w 8) 255)
+  else if eq-i64 kind 2 then bit-and-i64 (shr w 8) 65535
+  else bit-and-i64 (shr w 8) 4294967295
+
+-- | The bytes the element itself takes.
+copy-size: I64 -> I64
+copy-size kind = if eq-i64 kind 1 then 2 else if eq-i64 kind 2 then 3 else 5

@@ -121,7 +121,9 @@ was refused.
 - a. **Out of memory is outside every claim.**
 - b. **The claims are about memory, not about the output being correct.** A decoder that wrote the
   wrong bytes, in bounds, would still prove them. What the output holds rests on conformance.
-- c. **That compression round-trips is tested, not proved**, for LZ4 and Snappy.
+- c. **That compression round-trips is tested, not proved**, for LZ4 and Snappy. Proved for Snappy:
+  each form of copy its compressor writes reads back as the length and distance it was made from,
+  and no match ends past the input (`snappy:parser/round-trip`).
 - d. **No codec does input or output**: no exported function has an effect in its type. That check trusts `prim/simd-ext`, the standard library's CRC-32C
   instructions, which Snappy's framing calls.
 

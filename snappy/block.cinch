@@ -18,6 +18,7 @@ import data/machine (
   wrapping-u64-to-i64)
 import data/nat (from-i64, to-i64)
 import data/result (Err, Ok, Result)
+import snappy/element (copy-distance, copy-length, copy-size, kind-of, six-of)
 
 export SnappyError (..), snappy-error-message
 export decompress, decompress-limit, uncompressed-length
@@ -112,8 +113,8 @@ elements src sl slim sn out ol olim lo on ip op =
   if sn <= ip then (if op == on then done else too-short)
   else
     let w = tag-word src sl slim ip in
-    let kind = bit-and-i64 w 3 in
-    let six = bit-and-i64 (shr w 2) 63 in
+    let kind = kind-of w in
+    let six = six-of w in
     if kind == 0 then
       let extra = (if six < 60 then 0 else wrapping-sub-i64 six 59) in
       let n = (if six < 60 then wrapping-add-i64 six 1
@@ -127,11 +128,9 @@ elements src sl slim sn out ol olim lo on ip op =
         let _ = copy-literal out ol olim op src sl slim s n in
         elements src sl slim sn out ol olim lo on next end
     else
-      let n = (if kind == 1 then wrapping-add-i64 (bit-and-i64 six 7) 4 else wrapping-add-i64 six 1) in
-      let dist = (if kind == 1 then bit-or-i64 (shl (shr six 3) 8) (bit-and-i64 (shr w 8) 255)
-                  else if kind == 2 then bit-and-i64 (shr w 8) 65535
-                  else bit-and-i64 (shr w 8) 4294967295) in
-      let next = wrapping-add-i64 ip (if kind == 1 then 2 else if kind == 2 then 3 else 5) in
+      let n = copy-length kind six in
+      let dist = copy-distance kind six w in
+      let next = wrapping-add-i64 ip (copy-size kind) in
       let end = wrapping-add-i64 op n in
       let s = wrapping-sub-i64 op dist in
       if next <= ip || sn < next then truncated

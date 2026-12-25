@@ -1,0 +1,47 @@
+-- | The check program of snappy:parser/round-trip: building it discharges the proofs below, that
+-- each form of copy the compressor writes, read as the decompressor reads it, gives back the
+-- length, the distance and the size it was made with, whatever bytes follow it. Every length and
+-- distance the form holds is covered. It runs one of each and exits 0 when both come back.
+
+import common/bytes (shl)
+import data/machine (bit-or-i64)
+import snappy/element (
+  copy-distance, copy-length, copy-size, kind-of, long-bits, long-copy, short-bits, short-copy, six-of)
+
+-- | The word an element of `size` bits starts, `more` being whatever comes after it.
+before: I64 -> I64 -> I64 -> I64
+before bits size more = bit-or-i64 bits (shl more size)
+
+-- | The three things read of a copy, by its word alone, as snappy/block's `elements` reads them.
+length-of: I64 -> I64
+length-of w = copy-length (kind-of w) (six-of w)
+
+distance-of: I64 -> I64
+distance-of w = copy-distance (kind-of w) (six-of w) w
+
+size-of: I64 -> I64
+size-of w = copy-size (kind-of w)
+
+proof short-length: (dist: I64) -> (n: I64) -> (more: I64) -> (n-lo: le-i64 4 n == True) -> (n-hi: lt-i64 n 12 == True) -> (d-lo: le-i64 0 dist == True) -> (d-hi: lt-i64 dist 2048 == True) -> length-of (before (short-bits dist n) 16 more) == n
+short-length dist n more n-lo n-hi d-lo d-hi = by bv_decide
+
+proof short-distance: (dist: I64) -> (n: I64) -> (more: I64) -> (n-lo: le-i64 4 n == True) -> (n-hi: lt-i64 n 12 == True) -> (d-lo: le-i64 0 dist == True) -> (d-hi: lt-i64 dist 2048 == True) -> distance-of (before (short-bits dist n) 16 more) == dist
+short-distance dist n more n-lo n-hi d-lo d-hi = by bv_decide
+
+proof short-size: (dist: I64) -> (n: I64) -> (more: I64) -> (n-lo: le-i64 4 n == True) -> (n-hi: lt-i64 n 12 == True) -> (d-lo: le-i64 0 dist == True) -> (d-hi: lt-i64 dist 2048 == True) -> size-of (before (short-bits dist n) 16 more) == 2
+short-size dist n more n-lo n-hi d-lo d-hi = by bv_decide
+
+proof long-length: (dist: I64) -> (n: I64) -> (more: I64) -> (n-lo: le-i64 1 n == True) -> (n-hi: le-i64 n 64 == True) -> (d-lo: le-i64 0 dist == True) -> (d-hi: lt-i64 dist 65536 == True) -> length-of (before (long-bits dist n) 24 more) == n
+long-length dist n more n-lo n-hi d-lo d-hi = by bv_decide
+
+proof long-distance: (dist: I64) -> (n: I64) -> (more: I64) -> (n-lo: le-i64 1 n == True) -> (n-hi: le-i64 n 64 == True) -> (d-lo: le-i64 0 dist == True) -> (d-hi: lt-i64 dist 65536 == True) -> distance-of (before (long-bits dist n) 24 more) == dist
+long-distance dist n more n-lo n-hi d-lo d-hi = by bv_decide
+
+proof long-size: (dist: I64) -> (n: I64) -> (more: I64) -> (n-lo: le-i64 1 n == True) -> (n-hi: le-i64 n 64 == True) -> (d-lo: le-i64 0 dist == True) -> (d-hi: lt-i64 dist 65536 == True) -> size-of (before (long-bits dist n) 24 more) == 3
+long-size dist n more n-lo n-hi d-lo d-hi = by bv_decide
+
+main: [IO] Int
+main =
+  let s = short-copy 2047 11 in
+  let l = long-copy 65535 64 in
+  if length-of s == 11 && distance-of s == 2047 && length-of l == 64 && distance-of l == 65535 then 0 else 1
