@@ -300,8 +300,9 @@ decompression, measured as in the table above (0074 in its first form):
 
 ## Working here
 
-Cinch runs only on the private-runner VMs, through the Cinch Ports kit (cinch-ports, beside this
-checkout) and a runner (`CINCH_PORTS_RUNNER`, private-runner's `infra/portrunner.py`):
+Every step runs through the Cinch Ports kit's `run.py` (cinch-ports, beside this checkout) and a
+runner of your own (`CINCH_PORTS_RUNNER`; the kit's README, "Runners"). The maintainers' tooling
+supplies theirs, and names the machines below:
 
 ```bash
 python3 ../cinch-ports/run.py --list                       # the steps, and what each writes

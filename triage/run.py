@@ -5,7 +5,7 @@ The program times Cinch's standard library, the Rust crate and the Python packag
 codec in its own process, each around one call per case and round (triage.cinch). This runs it,
 drops its first round as warm-up, prints every library's median time per case, Cinch's ratio
 to each other library, and each compressor's output size, and writes the run's record
-(private-runner's portbench/README.md); triage/record.py is a copy of portbench/record.py. Every
+(the kit's portbench/README.md); triage/record.py is a copy of portbench/record.py. Every
 library of a case must give the same answer, or the run fails. Pattern: cinch-parquet's
 bench/compare.py.
 
