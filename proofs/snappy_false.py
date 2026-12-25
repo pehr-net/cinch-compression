@@ -23,7 +23,7 @@ WORDS = """  let b = new 32 in
     let ol = len c - 16 in
 """
 DECODES = ['word-tail', 'tag-word', 'done', 'truncated', 'bad-offset', 'too-long', 'too-short', 'copy-back', 'elements']
-SCANS = ['hash', 't-get', 't-set', 'word-put', 'emit-literal', 'emit-short', 'emit-copy', 'word-at', 'scan']
+SCANS = ['hash', 'word-put', 'emit-literal', 'emit-short', 'emit-copy', 'word-at', 'scan']
 
 # path: (module, functions, the one changed, its text, the text put in, what is wrong, main)
 PROGRAMS = {
@@ -43,8 +43,9 @@ PROGRAMS = {
         BYTES, ['byte-put'], 'byte-put', 'i < len-i64 b', 'i <= len-i64 b',
         'a byte may be written one past the end', '  let _ = byte-put (new 16) 16 1 in 0'),
     'bounds/hash-entry': (
-        COMPRESS, ['t-get'], 't-get', 'from-i64 h <= from-i64 n - 4', 'h < n',
-        'the last three bytes of an entry may fall past the table', '  if t-get (new 16) 14 == 0 then 0 else 1'),
+        BYTES, ['last4', 'load4'], 'load4', 'l + 4 <= len-i64 b', 'l < len-i64 b',
+        'the last three bytes of an entry may fall past the table',
+        '  let t = new 16 in\n  if load4 t (last4 t) 14 == 0 then 0 else 1'),
     'no-fault/claimed-length': (
         BLOCK, ['output-for'], 'output-for', '(0 <= n, n <= limit)', '(n <= limit)',
         'a negative length reaches nat/from-i64', '  if len-i64 (output-for 100 9) == 9 then 0 else 1'),
@@ -52,8 +53,8 @@ PROGRAMS = {
         MATCH, ['copy-run'], 'copy-run', ' && 0 <= n then', ' then',
         'a negative length reaches nat/from-i64', '  let _ = copy-run (new 16) 0 (new 16) 0 8 in 0'),
     'no-fault/table-subtraction': (
-        COMPRESS, ['t-get'], 't-get', '4 <= n && ', '',
-        'on a table under four bytes the Nat subtraction goes below zero', '  if t-get (new 16) 0 == 0 then 0 else 1'),
+        BYTES, ['last4'], 'last4', 'if 4 <= n then', 'if 0 <= n then',
+        'on a table under four bytes the Nat subtraction goes below zero', '  if last4 (new 16) == 12 then 0 else 1'),
     'terminates/elements': (
         BLOCK, DECODES, 'elements', 'if next <= ip || sn < next then truncated\n      else if on < end', 'if sn < next then truncated\n      else if on < end',
         'a literal whose length wraps may step back',
@@ -61,7 +62,7 @@ PROGRAMS = {
     'terminates/scan-step': (
         COMPRESS, SCANS, 'scan', 'if next <= ip then op\n      else\n        let more', 'let more',
         'a step of 0 stays where it is',
-        WORDS + '    let _ = scan b sl (to-i64 sl) 0 32 16 (new 65536) c ol (to-i64 ol) 0 0 0 32 in 0\n  else 1'),
+        WORDS + '    let t = new 65536 in\n    let _ = scan b sl (to-i64 sl) 0 32 16 t (last4 t) c ol (to-i64 ol) 0 0 0 32 in 0\n  else 1'),
     'terminates/widen-gap': (
         MATCH, ['copy-bytes', 'copy-words', 'widen'], 'widen', '0 < n && 1 <= gap', '0 < n',
         'a distance of 0 copies nothing further each time',
@@ -101,7 +102,7 @@ def imports(text, module, used):
     own = names(' '.join(re.findall(r'^export (.*)$', text, re.MULTILINE)))
     offered = [(m, re.findall(NAME, body)) for m, body in re.findall(r'^import ([\w/-]+) \(([^)]*)\)', text, re.MULTILINE)]
     offered.append((module.removesuffix('.cinch'), sorted(own | {'SnappyCorrupt', 'SnappyLimit', 'SnappyTruncated'}) if module == BLOCK else []))
-    offered += [('data/bytes', ['len', 'len-i64', 'new']), ('data/nat', ['to-i64'])]
+    offered += [('data/bytes', ['len', 'len-i64', 'new']), ('data/nat', ['to-i64']), ('common/bytes', ['last4'])]
     taken = {}
     for home, some in offered:
         for name in some:
