@@ -18,14 +18,24 @@
   "competitors",
   "compare.cinch",
   "bench/compare.py",
-  "bench/record.py"
+  "bench/record.py",
+  "cinch-compression.cinch",
+  "package.toml",
+  "docs/package-readme.md",
+  "LICENSE",
+  "NOTICE",
+  "conformance/routes"
  ],
  "sources": {
   "cinch-bindings": {
    "ship": [
-    "project/route"
+    "project"
    ]
   }
+ },
+ "exports": {
+  "module": "cinch-compression.cinch",
+  "cases": "conformance/routes"
  },
  "results": [
   "bench/results/",
