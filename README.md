@@ -14,7 +14,7 @@ is a release.** The table says how far each codec is.
 | Zstandard | passes conformance (31,380 cases) | the standard library's | zstd/ |
 | LZ4, block and frame, both ways | passes conformance (33,105 cases) | passes, the same run | lz4/ |
 | Snappy, block and framed | passes conformance (23,074 cases) | passes, the same run | snappy/ |
-| bzip2 | passes conformance (10,299 cases) | not started | bzip2/ |
+| bzip2 | passes conformance (10,305 cases) | not started | bzip2/ |
 | Brotli | passes conformance (12,224 cases) | not started | brotli/ |
 
 ### Shared code

@@ -1,13 +1,17 @@
 {
  "suite": "libbzip2 1.0.8, which this port follows",
- "passed": 10299,
- "total": 10299,
+ "passed": 10305,
+ "total": 10305,
  "date": "2026-12-25",
- "port_commit": "70357d5d5",
+ "port_commit": "03989e548",
  "sections": {
   "b1-shipped": {
    "passed": 3,
    "total": 3
+  },
+  "b10-many": {
+   "passed": 6,
+   "total": 6
   },
   "b2-levels": {
    "passed": 184,
