@@ -12,7 +12,7 @@ is a release.** The table says how far each codec is.
 | DEFLATE, zlib, gzip | passes conformance (18,929 cases) | not started | deflate/ |
 | Zstandard | passes conformance (29,442 cases) | the standard library's | zstd/ |
 | LZ4, block and frame, both ways | passes conformance (32,924 cases) | passes, the same run | lz4/ |
-| Snappy, block and framed | passes conformance (22,762 cases) | passes, the same run | snappy/ |
+| Snappy, block and framed | passes conformance (23,074 cases) | passes, the same run | snappy/ |
 | bzip2 | passes conformance (10,299 cases) | not started | bzip2/ |
 
 ### Shared code
