@@ -32,6 +32,9 @@ import data/string hiding (compare, concat, find-byte-from, find-substring-from,
 export InflateError (..)
 export inflate-error-message, inflate-at, inflate-raw, inflate-raw-limit
 export no-limit
+-- For proofs/deflate-symbols.
+export entry, e-code-len, e-kind, e-len, e-val, extra-bits, mask-u64, sym-entry
+export dist-base, dist-extra, len-base, len-extra
 
 -- | Shifts of an I64 by an I64 count (0 to 63); the machine's take a U32 count.
 shl: I64 -> I64 -> I64
@@ -104,11 +107,15 @@ e-len e = bit-and-i64 e 31
 e-code-len: I64 -> I64
 e-code-len e = bit-and-i64 (shr e 5) 15
 
--- | An entry's value plus its extra bits, read from `bb` past its code: libdeflate's
+-- | An entry's extra bits, read from `bb` past its code. A function of its own, since
+-- bv_decide does not open one that adds as well (proofs/deflate-symbols, extra).
+extra-bits: I64 -> U64 -> U64
+extra-bits e bb = wrapping-shr-u64 (bit-and-u64 bb (mask-u64 (e-len e))) (wrapping-i64-to-u32 (e-code-len e))
+
+-- | An entry's value plus its extra bits: libdeflate's
 -- `entry >> 16 + (bitbuf & BITMASK(entry & 31)) >> code length`.
 e-plus-extra: I64 -> U64 -> I64
-e-plus-extra e bb =
-  wrapping-add-i64 (e-val e) (wrapping-u64-to-i64 (wrapping-shr-u64 (bit-and-u64 bb (mask-u64 (e-len e))) (wrapping-i64-to-u32 (e-code-len e))))
+e-plus-extra e bb = wrapping-add-i64 (e-val e) (wrapping-u64-to-i64 (extra-bits e bb))
 
 -- | A length entry's match length: 3 plus a byte, so at least 3 by its type, whatever the
 -- table holds. That is `codes`' progress on a match. The test always passes: it states the

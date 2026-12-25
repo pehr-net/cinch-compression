@@ -1,0 +1,174 @@
+-- | The check program of deflate:parser/validator-matches-spec, partly: what a symbol of a
+-- DEFLATE stream stands for, against RFC 1951 section 3.2.5, whose two tables are written out
+-- here row by row. Building it discharges the proofs below. What joins them is by reading:
+-- `e-plus-extra` adds `e-val` and `extra-bits`, and `match-len` adds the 3 that `len-base` is less.
+import data/machine (bit-and-i64, bit-and-u64)
+import deflate/inflate (dist-base, dist-extra, e-code-len, e-kind, e-len, e-val, entry, extra-bits, len-base, len-extra, mask-u64)
+
+-- | The table of length codes, 257 to 285: the shortest length.
+rfc-length: I64 -> I64
+rfc-length s =
+  if eq-i64 s 257 then 3 else
+  if eq-i64 s 258 then 4 else
+  if eq-i64 s 259 then 5 else
+  if eq-i64 s 260 then 6 else
+  if eq-i64 s 261 then 7 else
+  if eq-i64 s 262 then 8 else
+  if eq-i64 s 263 then 9 else
+  if eq-i64 s 264 then 10 else
+  if eq-i64 s 265 then 11 else
+  if eq-i64 s 266 then 13 else
+  if eq-i64 s 267 then 15 else
+  if eq-i64 s 268 then 17 else
+  if eq-i64 s 269 then 19 else
+  if eq-i64 s 270 then 23 else
+  if eq-i64 s 271 then 27 else
+  if eq-i64 s 272 then 31 else
+  if eq-i64 s 273 then 35 else
+  if eq-i64 s 274 then 43 else
+  if eq-i64 s 275 then 51 else
+  if eq-i64 s 276 then 59 else
+  if eq-i64 s 277 then 67 else
+  if eq-i64 s 278 then 83 else
+  if eq-i64 s 279 then 99 else
+  if eq-i64 s 280 then 115 else
+  if eq-i64 s 281 then 131 else
+  if eq-i64 s 282 then 163 else
+  if eq-i64 s 283 then 195 else
+  if eq-i64 s 284 then 227 else
+  258
+
+-- | Its extra bits.
+rfc-length-extra: I64 -> I64
+rfc-length-extra s =
+  if eq-i64 s 257 then 0 else
+  if eq-i64 s 258 then 0 else
+  if eq-i64 s 259 then 0 else
+  if eq-i64 s 260 then 0 else
+  if eq-i64 s 261 then 0 else
+  if eq-i64 s 262 then 0 else
+  if eq-i64 s 263 then 0 else
+  if eq-i64 s 264 then 0 else
+  if eq-i64 s 265 then 1 else
+  if eq-i64 s 266 then 1 else
+  if eq-i64 s 267 then 1 else
+  if eq-i64 s 268 then 1 else
+  if eq-i64 s 269 then 2 else
+  if eq-i64 s 270 then 2 else
+  if eq-i64 s 271 then 2 else
+  if eq-i64 s 272 then 2 else
+  if eq-i64 s 273 then 3 else
+  if eq-i64 s 274 then 3 else
+  if eq-i64 s 275 then 3 else
+  if eq-i64 s 276 then 3 else
+  if eq-i64 s 277 then 4 else
+  if eq-i64 s 278 then 4 else
+  if eq-i64 s 279 then 4 else
+  if eq-i64 s 280 then 4 else
+  if eq-i64 s 281 then 5 else
+  if eq-i64 s 282 then 5 else
+  if eq-i64 s 283 then 5 else
+  if eq-i64 s 284 then 5 else
+  0
+
+-- | The table of distance codes, 0 to 29: the shortest distance.
+rfc-distance: I64 -> I64
+rfc-distance s =
+  if eq-i64 s 0 then 1 else
+  if eq-i64 s 1 then 2 else
+  if eq-i64 s 2 then 3 else
+  if eq-i64 s 3 then 4 else
+  if eq-i64 s 4 then 5 else
+  if eq-i64 s 5 then 7 else
+  if eq-i64 s 6 then 9 else
+  if eq-i64 s 7 then 13 else
+  if eq-i64 s 8 then 17 else
+  if eq-i64 s 9 then 25 else
+  if eq-i64 s 10 then 33 else
+  if eq-i64 s 11 then 49 else
+  if eq-i64 s 12 then 65 else
+  if eq-i64 s 13 then 97 else
+  if eq-i64 s 14 then 129 else
+  if eq-i64 s 15 then 193 else
+  if eq-i64 s 16 then 257 else
+  if eq-i64 s 17 then 385 else
+  if eq-i64 s 18 then 513 else
+  if eq-i64 s 19 then 769 else
+  if eq-i64 s 20 then 1025 else
+  if eq-i64 s 21 then 1537 else
+  if eq-i64 s 22 then 2049 else
+  if eq-i64 s 23 then 3073 else
+  if eq-i64 s 24 then 4097 else
+  if eq-i64 s 25 then 6145 else
+  if eq-i64 s 26 then 8193 else
+  if eq-i64 s 27 then 12289 else
+  if eq-i64 s 28 then 16385 else
+  24577
+
+-- | Its extra bits.
+rfc-distance-extra: I64 -> I64
+rfc-distance-extra s =
+  if eq-i64 s 0 then 0 else
+  if eq-i64 s 1 then 0 else
+  if eq-i64 s 2 then 0 else
+  if eq-i64 s 3 then 0 else
+  if eq-i64 s 4 then 1 else
+  if eq-i64 s 5 then 1 else
+  if eq-i64 s 6 then 2 else
+  if eq-i64 s 7 then 2 else
+  if eq-i64 s 8 then 3 else
+  if eq-i64 s 9 then 3 else
+  if eq-i64 s 10 then 4 else
+  if eq-i64 s 11 then 4 else
+  if eq-i64 s 12 then 5 else
+  if eq-i64 s 13 then 5 else
+  if eq-i64 s 14 then 6 else
+  if eq-i64 s 15 then 6 else
+  if eq-i64 s 16 then 7 else
+  if eq-i64 s 17 then 7 else
+  if eq-i64 s 18 then 8 else
+  if eq-i64 s 19 then 8 else
+  if eq-i64 s 20 then 9 else
+  if eq-i64 s 21 then 9 else
+  if eq-i64 s 22 then 10 else
+  if eq-i64 s 23 then 10 else
+  if eq-i64 s 24 then 11 else
+  if eq-i64 s 25 then 11 else
+  if eq-i64 s 26 then 12 else
+  if eq-i64 s 27 then 12 else
+  if eq-i64 s 28 then 13 else
+  13
+
+proof length: (s: I64) -> (lo: le-i64 257 s == True) -> (hi: le-i64 s 285 == True) -> len-base s == wrapping-sub-i64 (rfc-length s) 3
+length s lo hi = by bv_decide
+
+proof length-extra: (s: I64) -> (lo: le-i64 257 s == True) -> (hi: le-i64 s 285 == True) -> len-extra s == rfc-length-extra s
+length-extra s lo hi = by bv_decide
+
+proof distance: (s: I64) -> (lo: le-i64 0 s == True) -> (hi: le-i64 s 29 == True) -> dist-base s == rfc-distance s
+distance s lo hi = by bv_decide
+
+proof distance-extra: (s: I64) -> (lo: le-i64 0 s == True) -> (hi: le-i64 s 29 == True) -> dist-extra s == rfc-distance-extra s
+distance-extra s lo hi = by bv_decide
+
+-- An entry gives back what `entry` packed: a kind under 8, a code length and extra-bit count
+-- under 16, a value under 65,536.
+proof kind: (k: I64) -> (n: I64) -> (x: I64) -> (v: I64) -> e-kind (entry (bit-and-i64 k 7) (bit-and-i64 n 15) (bit-and-i64 x 15) (bit-and-i64 v 65535)) == bit-and-i64 k 7
+kind k n x v = by bv_decide
+
+proof code-length: (k: I64) -> (n: I64) -> (x: I64) -> (v: I64) -> e-code-len (entry (bit-and-i64 k 7) (bit-and-i64 n 15) (bit-and-i64 x 15) (bit-and-i64 v 65535)) == bit-and-i64 n 15
+code-length k n x v = by bv_decide
+
+proof value: (k: I64) -> (n: I64) -> (x: I64) -> (v: I64) -> e-val (entry (bit-and-i64 k 7) (bit-and-i64 n 15) (bit-and-i64 x 15) (bit-and-i64 v 65535)) == bit-and-i64 v 65535
+value k n x v = by bv_decide
+
+proof all-bits: (k: I64) -> (n: I64) -> (x: I64) -> (v: I64) -> e-len (entry (bit-and-i64 k 7) (bit-and-i64 n 15) (bit-and-i64 x 15) (bit-and-i64 v 65535)) == wrapping-add-i64 (bit-and-i64 n 15) (bit-and-i64 x 15)
+all-bits k n x v = by bv_decide
+
+-- The extra bits are the `x` bits after the code's `n`, the first of them the lowest, as
+-- section 3.1.1 packs every number but a Huffman code.
+proof extra: (k: I64) -> (n: I64) -> (x: I64) -> (v: I64) -> (bb: U64) -> extra-bits (entry (bit-and-i64 k 7) (bit-and-i64 n 15) (bit-and-i64 x 15) (bit-and-i64 v 65535)) bb == bit-and-u64 (wrapping-shr-u64 bb (wrapping-i64-to-u32 (bit-and-i64 n 15))) (mask-u64 (bit-and-i64 x 15))
+extra k n x v bb = by bv_decide
+
+main: Int
+main = 0

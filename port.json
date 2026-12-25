@@ -208,7 +208,14 @@
    "excluded": "inflate validates as it reads in one pass: there is no separate validator whose verdict a reader relies on"
   },
   "deflate:parser/validator-matches-spec": {
-   "excluded": "no spec of RFC 1951, 1952 or 1950 written apart from the code; acceptance rests on conformance against zlib, 19,938 of 19,938 (conformance/deflate/result.json)"
+   "claim": "what a length or distance symbol stands for: the shortest length or distance and the count of extra bits of each code equal the rows of RFC 1951 section 3.2.5, written out in the check program; a table entry gives back the kind, code length, value and bit count packed into it; and the extra bits read are the bits after the code's, as many as the entry holds",
+   "status": "partial",
+   "tested": "building the Huffman tables, the loop that decodes with them, block headers and the zlib and gzip framings rest on conformance against zlib, 19,938 of 19,938 (conformance/deflate/result.json). By reading: e-plus-extra adds the value and the extra bits, and match-len adds the 3 that a length's value is stored less",
+   "check": "proofs/deflate-symbols.cinch",
+   "proved": [
+    "proofs/deflate-symbols.cinch"
+   ],
+   "false": "proofs/false/deflate-validator-matches-spec"
   },
   "deflate:parser/round-trip": {
    "excluded": "the port has no DEFLATE encoder, and DEFLATE admits many encodings of one output"
