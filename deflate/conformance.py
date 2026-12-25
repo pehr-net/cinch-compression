@@ -31,6 +31,12 @@ the system's zlib), except where a section says otherwise:
   s7. large: whole Silesia files of 10 MB and more (dickens, mozilla, webster) in all three
       framings, which text/zlib cannot inflate (it exhausts the stack past 5 to 10 MB:
       cinch-patch-series friction 50); must inflate to their input.
+  s8. checks: streams made by hand to need one check of the decoder each, which no compressor's
+      output does: every set of optional gzip header fields, whole and cut short; an invalid
+      window size; too many length or distance symbols; code lengths whose own code is empty;
+      a fault after the output has passed the cap, which must be refused as `limit`, before
+      the fault is reached; and Adler-32 sums on each side of 65521. Judged by zlib, but for
+      the cap, which zlib has not got.
 
 Prints each section's count and its failures (the first 20 of each), then a summary line, and
 writes `{suite, passed, total, date}` to PATH for the registry's tally (cinch-ports README, "The
@@ -211,6 +217,88 @@ def large(run, corpus):
             run.add('s7-large', f'{name} ({len(raw)} bytes)', mode, c.compress(raw) + c.flush(), ok(raw))
 
 
+def bits(*fields):
+    """A DEFLATE stream's bytes from (value, width) fields, each sent low bit first."""
+    word = at = 0
+    for value, width in fields:
+        word |= value << at
+        at += width
+    return word.to_bytes((at + 7) // 8, 'little')
+
+
+def gzip_header(flags, extra=b'extra field', name=b'a name', comment=b'a comment'):
+    """A gzip member header with the optional fields `flags` names (RFC 1952 2.3)."""
+    h = bytes([31, 139, 8, flags, 1, 2, 3, 4, 0, 255])
+    if flags & 4:
+        h += len(extra).to_bytes(2, 'little') + extra
+    if flags & 8:
+        h += name + b'\0'
+    if flags & 16:
+        h += comment + b'\0'
+    if flags & 2:
+        h += (zlib.crc32(h) & 65535).to_bytes(2, 'little')
+    return h
+
+
+def adler_edges():
+    """Inputs whose Adler-32 sums, before reduction, land on 65521 or beside it."""
+    for low in range(65519, 65524):
+        full, rest = divmod(low - 1, 255)
+        yield f'low sum {low}', b'\xff' * full + bytes([rest])
+    for k in range(1, 400):  # the high sum after `n` zeros and a byte `v` is n + 1 + v
+        n = 65521 * k - 1 - (k % 256)
+        if k in (1, 2, 16) or k == 399:
+            for v in (k % 256, k % 256 + 1, (k % 256) - 1):
+                yield f'high sum {n + 1 + v}', bytes(n) + bytes([v])
+
+
+def checks(run):
+    """s8: one check of the decoder at a time."""
+    s = 's8-checks'
+    raw = b'the same few words, the same few words'
+    c = zlib.compressobj(6, zlib.DEFLATED, -15)
+    body = c.compress(raw) + c.flush()
+    member = body + zlib.crc32(raw).to_bytes(4, 'little') + len(raw).to_bytes(4, 'little')
+    for flags in range(32):
+        data = gzip_header(flags) + member
+        run.add(s, f'gzip header, flags {flags}', 'gzip', data, ok(raw))
+        for k in range(len(gzip_header(flags)) + 1):
+            run.add(s, f'gzip header, flags {flags}, cut at {k}', 'gzip', data[:k], expected(data[:k], 'gzip'))
+    long = gzip_header(4, extra=bytes(range(256)) * 255) + member
+    run.add(s, 'gzip header, extra field of 65280 bytes', 'gzip', long, ok(raw))
+
+    trailer = zlib.adler32(raw).to_bytes(4, 'big')
+    for window in range(16):
+        cmf = window << 4 | 8
+        data = bytes([cmf, -(cmf << 8) % 31]) + body + trailer
+        run.add(s, f'zlib window field {window}', 'zlib', data, expected(data, 'zlib'))
+
+    for hlit, hdist in ((29, 29), (30, 0), (31, 0), (0, 29), (0, 30), (0, 31)):
+        data = bits((1, 1), (2, 2), (hlit, 5), (hdist, 5), (15, 4), (0, 400))
+        run.add(s, f'{hlit + 257} length and {hdist + 1} distance symbols, no code lengths', 'raw', data, expected(data, 'raw'))
+    for k in range(len(empty := bits((1, 1), (2, 2), (0, 5), (0, 5), (15, 4), (0, 400)))):
+        run.add(s, f'no code lengths, cut at {k}', 'raw', empty[:k], expected(empty[:k], 'raw'))
+
+    # lengths 1 and 1 for symbols 256 and 257, none for distances; the length code 257 ends byte 12
+    lone = bits((1, 1), (2, 2), (1, 5), (0, 5), (14, 4), (0, 6), (1, 3), (2, 3), *[(0, 3)] * 13, (2, 3),
+                (0, 1), (127, 7), (0, 1), (106, 7), (1, 2), (3, 2), (3, 2), (1, 2), (1, 1), (0, 24))
+    for k in range(len(lone) + 1):
+        run.add(s, f'a match with no distance code, cut at {k}', 'raw', lone[:k], expected(lone[:k], 'raw'))
+
+    # `CAP` bytes and one more, then a block type no stream has
+    fault = bytes([7])
+    half = bytes([0]) + (CAP // 2 + 1).to_bytes(2, 'little') + (65535 - CAP // 2 - 1).to_bytes(2, 'little') + bytes(CAP // 2 + 1)
+    run.add(s, 'stored past the cap, then a fault', 'raw-cap', half + half + fault, ('limit',))
+    run.add(s, 'stored past the cap, then a fault, no cap', 'raw', half + half + fault, expected(half + half + fault, 'raw'))
+    # the fixed code, its codes sent high bit first: a zero byte, matches of 258 at distance 1, symbol 286
+    bomb = bits((1, 1), (1, 2), (0b00001100, 8), *[(0b10100011, 8), (0, 5)] * (CAP // 128), (0b01100011, 8), (0, 64))
+    run.add(s, 'Huffman past the cap, then a fault', 'raw-cap', bomb, ('limit',))
+    run.add(s, 'Huffman past the cap, then a fault, no cap', 'raw', bomb, expected(bomb, 'raw'))
+
+    for name, data in adler_edges():
+        run.add(s, f'Adler-32, {name}', 'zlib', zlib.compress(data), ok(data))
+
+
 def main():
     cli, cover, corpus, work = sys.argv[1:5]
     result = sys.argv[sys.argv.index('--result') + 1] if '--result' in sys.argv else None
@@ -236,6 +324,7 @@ def main():
     limit(run)
     dictionary(run, corpus)
     large(run, corpus)
+    checks(run)
 
     run.finish('deflate', result)
 

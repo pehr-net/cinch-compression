@@ -93,8 +93,10 @@ entry: I64 -> I64 -> I64 -> I64 -> I64
 entry kind len extra val =
   bit-or-i64 (bit-or-i64 (wrapping-add-i64 len extra) (shl len 5)) (bit-or-i64 (shl kind 9) (shl val 16))
 
+-- | The entry of bits no code has: one bit long, as zlib's, so an input that ends before that
+-- bit is truncated rather than refused.
 bad-entry: I64
-bad-entry = entry k-bad 0 0 0
+bad-entry = entry k-bad 1 0 0
 
 e-len: I64 -> I64
 e-len e = bit-and-i64 e 31
@@ -580,7 +582,9 @@ read-cl src br order k cl =
           let _ = byte-put cl sym v in
           read-cl src br2 rest (wrapping-sub-i64 k 1) cl
 
--- | Decode `total` code lengths into `lens` with the code-length table `ct`.
+-- | Decode `total` code lengths into `lens` with the code-length table `ct`. A code `build`
+-- accepts for code lengths is complete or empty; an empty one's entries read as length 0, as in
+-- zlib, so its block is refused for having no end-of-block code.
 #[decreases(total - i)]
 read-lens: (total <= 320) => (src: Bytes) -> (br: Br) -> (ct: Bytes) -> (lens: Bytes) -> (i: I64) -> (total: I64) -> Result InflateError Br
 read-lens src br ct lens i total =
@@ -589,24 +593,22 @@ read-lens src br ct lens i total =
     let b = need src br 14 in
     let e = tab-get ct (low-bits b.bb 7) in
     let b2 = drop-bits b (e-len e) in
-    if ne-i64 (e-kind e) k-lit then corrupt src b2 "invalid code lengths set"
+    let sym = e-val e in
+    if lt-i64 sym 16 then
+      let _ = byte-put lens i sym in
+      read-lens src b2 ct lens (wrapping-add-i64 i 1) total
     else
-      let sym = e-val e in
-      if lt-i64 sym 16 then
-        let _ = byte-put lens i sym in
-        read-lens src b2 ct lens (wrapping-add-i64 i 1) total
+      let rep-bits = if eq-i64 sym 16 then 2 else if eq-i64 sym 17 then 3 else 7 in
+      let rep-base = if eq-i64 sym 16 then 3 else if eq-i64 sym 17 then 3 else 11 in
+      let rep = wrapping-add-i64 rep-base (low-bits b2.bb rep-bits) in
+      let b3 = drop-bits b2 rep-bits in
+      if eq-i64 sym 16 && eq-i64 i 0 then corrupt src b2 "invalid bit length repeat"
+      else if rep < 3 || 138 < rep then corrupt src b3 "invalid bit length repeat"
+      else if gt-i64 (wrapping-add-i64 i rep) total then corrupt src b3 "invalid bit length repeat"
       else
-        let rep-bits = if eq-i64 sym 16 then 2 else if eq-i64 sym 17 then 3 else 7 in
-        let rep-base = if eq-i64 sym 16 then 3 else if eq-i64 sym 17 then 3 else 11 in
-        let rep = wrapping-add-i64 rep-base (low-bits b2.bb rep-bits) in
-        let b3 = drop-bits b2 rep-bits in
-        if eq-i64 sym 16 && eq-i64 i 0 then corrupt src b2 "invalid bit length repeat"
-        else if rep < 3 || 138 < rep then corrupt src b3 "invalid bit length repeat"
-        else if gt-i64 (wrapping-add-i64 i rep) total then corrupt src b3 "invalid bit length repeat"
-        else
-          let v = if eq-i64 sym 16 then byte-at lens (wrapping-sub-i64 i 1) else 0 in
-          let _ = fill-bytes lens i (wrapping-add-i64 i rep) v in
-          read-lens src b3 ct lens (wrapping-add-i64 i rep) total
+        let v = if eq-i64 sym 16 then byte-at lens (wrapping-sub-i64 i 1) else 0 in
+        let _ = fill-bytes lens i (wrapping-add-i64 i rep) v in
+        read-lens src b3 ct lens (wrapping-add-i64 i rep) total
 
 -- | A dynamic block's header (RFC 1951 3.2.7), building `lt` and `dt`. libdeflate: the
 -- dynamic-Huffman header in decompress_template.h, build_precode_decode_table,
