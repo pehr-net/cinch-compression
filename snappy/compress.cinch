@@ -6,15 +6,20 @@
 -- does not compress is passed over quickly. Where the reference cuts its input into blocks of
 -- 64 KiB and clears the table for each, this keeps one table over the whole input, since a
 -- copy may reach back 65,535 bytes whatever block it starts in: a match is not lost at a cut.
+-- Once a step is longer than one, only a match inside the current 64 KiB counts, as in the
+-- reference: in input that does not compress, the wider reach finds chance matches of a few
+-- bytes, and each would start the search over at every position.
 -- The bytes differ from the reference's; what they decompress to does not.
 
-import common/bytes (byte-put, shl, shr)
+import common/bytes (byte-put, last4, load4, shl, shr, store4)
 import common/find (match-end)
 import common/match (copy-literal, roomy)
-import data/bytes (copy-range, len, len-i64, load-le32-at, new, store-le32-at)
+import data/bytes (
+  copy-range, len, len-i64, load-le32-at, load-le64-at, load-u128-at, new, set-u8-at, store-le32-at,
+  store-u128-at)
 import data/machine (
-  bit-and-i64, bit-or-i64, u32-to-i64, wrapping-add-i64, wrapping-i64-to-u32, wrapping-mul-i64,
-  wrapping-sub-i64)
+  bit-and-i64, bit-or-i64, bit-xor-u64, ne-u64, trailing-zeros-u64, u32-to-i64, wrapping-add-i64,
+  wrapping-i64-to-u32, wrapping-i64-to-u8, wrapping-mul-i64, wrapping-sub-i64)
 import data/nat (div, from-i64, to-i64)
 import data/result (Err, Ok, Result)
 import snappy/block (SnappyError, SnappyTooBig)
@@ -33,16 +38,6 @@ new-table _ = new 65536
 
 hash: I64 -> I64
 hash v = bit-and-i64 (shr (bit-and-i64 (wrapping-mul-i64 v 506832829) 4294967295) 16) 65532
-
-t-get: Bytes -> I64 -> I64
-t-get t h =
-  let n = len-i64 t in
-  if 0 <= h && 4 <= n && from-i64 h <= from-i64 n - 4 then u32-to-i64 (load-le32-at t h) else 0
-
-t-set: Bytes -> I64 -> I64 -> Unit
-t-set t h v =
-  let n = len-i64 t in
-  if 0 <= h && 4 <= n && from-i64 h <= from-i64 n - 4 then store-le32-at t h (wrapping-i64-to-u32 v) else ()
 
 -- | The four bytes of `v` at `i`.
 word-put: (ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (i: I64) -> (v: I64) -> Unit
@@ -91,34 +86,57 @@ word-at src sl slim i = if 0 <= i && i <= slim then u32-to-i64 (load-le32-at src
 
 -- | Compress `src[lo .. stop)`: bytes before `ip` are looked at, those before `emit` written to
 -- `out` up to `op`, and `skip` over 32 is the step to the next position, back to one at each
--- 64 KiB as the reference's is at each fragment. The position after the last byte written.
+-- 64 KiB as the reference's is at each fragment. `tlim` is the last position a 4-byte access of
+-- `t` may start at. A literal of up to 16 bytes, a match's first 8 and a copy of up to 64 are
+-- done here: a call would hand over the buffers and count them. The position after the last
+-- byte written.
 -- Reference: the loop of CompressFragment.
 #[decreases(stop - ip)]
-scan: (sl + 16 <= len src, ol + 16 <= len out) => (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (lo: I64) -> (stop: I64) -> (last: I64) -> (t: Bytes) -> (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (ip: I64) -> (emit: I64) -> (op: I64) -> (skip: I64) -> I64
-scan src sl slim lo stop last t out ol olim ip emit op skip =
+scan: (sl + 16 <= len src, ol + 16 <= len out) => (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (lo: I64) -> (stop: I64) -> (last: I64) -> (t: Bytes) -> (tlim: { l: I64 | l + 4 <= len-i64 t }) -> (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (ip: I64) -> (emit: I64) -> (op: I64) -> (skip: I64) -> I64
+scan src sl slim lo stop last t tlim out ol olim ip emit op skip =
   if last < ip || stop <= ip then emit-literal src sl slim emit (wrapping-sub-i64 stop emit) out ol olim op
   else
     let v = word-at src sl slim ip in
     let h = hash v in
-    let cand = wrapping-add-i64 lo (t-get t h) in
-    let _ = t-set t h (wrapping-sub-i64 ip lo) in
+    let cand = wrapping-add-i64 lo (u32-to-i64 (load4 t tlim h)) in
+    let _ = store4 t tlim h (wrapping-i64-to-u32 (wrapping-sub-i64 ip lo)) in
     let dist = wrapping-sub-i64 ip cand in
-    if lo <= cand && 0 < dist && dist < 65536 && word-at src sl slim cand == v then
-      let op1 = emit-literal src sl slim emit (wrapping-sub-i64 ip emit) out ol olim op in
-      let end = match-end src sl slim (wrapping-add-i64 cand 4) (wrapping-add-i64 ip 4) stop in
+    if lo <= cand && 0 < dist && dist < 65536 && (skip < 64 || shr cand 16 == shr ip 16) && word-at src sl slim cand == v then
+      let lits = wrapping-sub-i64 ip emit in
+      let at = wrapping-add-i64 op 1 in
+      let op1 = (if lits < 1 then op
+                 else if lits <= 16 && 0 <= emit && emit <= slim && 0 <= op && op <= olim && 0 <= at && at <= olim then
+                   let _ = set-u8-at out op (wrapping-i64-to-u8 (shl (wrapping-sub-i64 lits 1) 2)) in
+                   let _ = store-u128-at out at (load-u128-at src emit) in
+                   wrapping-add-i64 at lits
+                 else emit-literal src sl slim emit lits out ol olim op) in
+      let a = wrapping-add-i64 cand 4 in
+      let b = wrapping-add-i64 ip 4 in
+      let diff = (if 0 <= a && a <= slim && 0 <= b && b <= slim then bit-xor-u64 (load-le64-at src a) (load-le64-at src b) else 0) in
+      let met = wrapping-add-i64 b (shr (u32-to-i64 (trailing-zeros-u64 diff)) 3) in
+      let end = (if ne-u64 diff 0 && met <= stop then met else match-end src sl slim a b stop) in
       if end <= ip then op1
       else
-        let op2 = emit-copy out ol olim op1 dist (wrapping-sub-i64 end ip) in
+        let n = wrapping-sub-i64 end ip in
+        let op2 = (if n < 12 && dist < 2048 && 0 <= op1 && op1 <= olim then
+                     let v = bit-or-i64 (bit-or-i64 1 (shl (wrapping-sub-i64 n 4) 2)) (bit-or-i64 (shl (shr dist 8) 5) (shl (bit-and-i64 dist 255) 8)) in
+                     let _ = store-le32-at out op1 (wrapping-i64-to-u32 v) in
+                     wrapping-add-i64 op1 2
+                   else if n <= 64 && 0 <= op1 && op1 <= olim then
+                     let v = bit-or-i64 (bit-or-i64 2 (shl (wrapping-sub-i64 n 1) 2)) (shl dist 8) in
+                     let _ = store-le32-at out op1 (wrapping-i64-to-u32 v) in
+                     wrapping-add-i64 op1 3
+                   else emit-copy out ol olim op1 dist n) in
         let back = wrapping-sub-i64 end 1 in
-        let _ = (if end <= last then t-set t (hash (word-at src sl slim back)) (wrapping-sub-i64 back lo) else ()) in
-        scan src sl slim lo stop last t out ol olim end end op2 32
+        let _ = (if end <= last then store4 t tlim (hash (word-at src sl slim back)) (wrapping-i64-to-u32 (wrapping-sub-i64 back lo)) else ()) in
+        scan src sl slim lo stop last t tlim out ol olim end end op2 32
     else
       let step = shr skip 5 in
       let next = wrapping-add-i64 ip step in
       if next <= ip then op
       else
         let more = (if shr next 16 == shr ip 16 then wrapping-add-i64 skip step else 32) in
-        scan src sl slim lo stop last t out ol olim next emit op more
+        scan src sl slim lo stop last t tlim out ol olim next emit op more
 
 -- | The length `n` as a varint at `op`; the position after it.
 #[decreases(n)]
@@ -145,7 +163,7 @@ compress-into src lo stop t out op =
   if 16 <= rn && 16 <= bn then
     let sl = rn - 16 in
     let ol = bn - 16 in
-    scan src sl (to-i64 sl) lo stop (wrapping-sub-i64 stop 16) t out ol (to-i64 ol) lo lo body 32
+    scan src sl (to-i64 sl) lo stop (wrapping-sub-i64 stop 16) t (last4 t) out ol (to-i64 ol) lo lo body 32
   else body
 
 -- | `src` compressed, unless it is longer than a block can state.

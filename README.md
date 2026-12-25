@@ -174,8 +174,8 @@ verdicts are the description's, and python-snappy's stream reader reads what we 
 python-snappy 0.5's CRC-32C crashes on Python 3.14; the driver lends it its own.
 
 The `snappy-guards` step asks what those cases would miss: it takes each check out of the codec
-in turn and runs them again. Of 168 such versions, 127 fail a case, 8 compress to correct output
-of another size, and 33 pass everything. By reading, most of the 33 change only which error is
+in turn and runs them again. Of 168 such versions, made before the compressor's present form, 127
+fail a case, 8 compress to correct output of another size, and 33 pass everything. By reading, most of the 33 change only which error is
 reported, repeat another check or choose between two right routes. Three are worth knowing: no
 case covers the refusal to compress 4 GiB or more, which takes more memory than the runs have;
 none tells an output past the caller's limit from one inside it, which the bounded-output claim
@@ -198,7 +198,7 @@ bzip2 have not been counted beside a crate.
 | Codec | Against | Decompress | Compress |
 | --- | --- | --- | --- |
 | LZ4, one block | lz4_flex | 4.2 to 6.7 times as many | 7.1 to 7.5 |
-| Snappy, one block | snap | 1.8 to 9.4 | 13 to 68 |
+| Snappy, one block | snap | 1.8 to 9.4 | 3.9 to 11.7 |
 | Zstandard, a level 3 frame | ruzstd | 2.5 to 2.8 | no compressor here |
 | DEFLATE, bzip2 | | not counted | no compressor here |
 
@@ -215,14 +215,14 @@ Snappy, instructions a byte of the uncompressed file (`run.py snappy-count`):
 
 | File | Compress: ours | snap | libsnappy | Decompress: ours | snap | libsnappy |
 | --- | --- | --- | --- | --- | --- | --- |
-| dickens | 201.9 | 13.3 | 13.6 | 72.2 | 8.0 | 19.8 |
-| xml | 77.7 | 5.8 | 7.6 | 28.8 | 3.4 | 8.8 |
-| x-ray | 129.3 | 1.9 | 3.4 | 2.0 | 1.1 | 2.2 |
-| ooffice | 239.5 | 14.0 | 15.3 | 57.1 | 6.1 | 16.5 |
+| dickens | 135.3 | 13.3 | 13.6 | 72.2 | 8.0 | 19.8 |
+| xml | 56.3 | 5.8 | 7.6 | 28.8 | 3.4 | 8.8 |
+| x-ray | 7.3 | 1.9 | 3.4 | 2.0 | 1.1 | 2.2 |
+| ooffice | 164.0 | 14.0 | 15.3 | 57.1 | 6.1 | 16.5 |
 
 Every library decompresses libsnappy's block. Snappy's proof that a match stays in its own
 block's output costs 1.7 to 4.0% of its decompression. Compressed as blocks, the twelve Silesia
-files come to 98,229,512 bytes, against 101,352,257 from libsnappy. LZ4's figures, file by file,
+files come to 98,759,466 bytes, against 101,352,257 from libsnappy. LZ4's figures, file by file,
 are what `run.py lz4-count` prints.
 
 Much of the gap is Cinch's own: a program's modules call the library's arithmetic out of line
