@@ -1,11 +1,11 @@
 -- | cinch-compression called from Rust and Python (cinch-ports' docs/callable.md): DEFLATE
--- (RFC 1951), zlib (RFC 1950) and gzip (RFC 1952) decompression, each a byte string in and a
--- byte string out, through cinch-bindings' rust and python routes. Each export is a thin
--- wrapper over deflate/inflate, deflate/zlib and deflate/gzip.
+-- (RFC 1951), zlib (RFC 1950), gzip (RFC 1952) and bzip2 decompression, and LZ4 both ways,
+-- blocks and frames, each a byte string in and a byte string out, through cinch-bindings' rust
+-- and python routes. Each export is a thin wrapper over its codec's own module.
 --
 -- The input is a byte string the caller lends (`input`, `len`). The output goes into a
 -- buffer the caller lends (`out`, `cap`, route/lent), at most `max-out` bytes of it, or no
--- limit when `max-out` is negative. Each export returns `n`:
+-- limit when `max-out` is negative; a compressor takes no `max-out`. Each export returns `n`:
 --
 -- - `0 <= n <= cap`: the output is the `n` bytes written at `out`;
 -- - `n > cap`: nothing written, and the output is `n` bytes, so the caller calls again with
@@ -17,13 +17,19 @@
 -- when it is too small, and return the bytes, or raise (Python) or return Err (Rust) with
 -- the code.
 
+import bzip2/decompress (Bzip2Corrupt, Bzip2Error, Bzip2Limit, Bzip2Magic, Bzip2Truncated, decompress-limit)
 import data/bytes
 import data/core
 import data/result
 import deflate/gzip (gzip-decompress-limit)
 import deflate/inflate (InflateError, InflateCorrupt, InflateTruncated, InflateLimit, InflateNeedDictionary, inflate-raw-limit, no-limit)
 import deflate/zlib (zlib-decompress-limit)
-import route/lent (lent-bytes, lent-out)
+import lz4/block (
+  Lz4BlockError, Lz4ExpectedAnotherByte, Lz4LiteralOutOfBounds, Lz4OffsetOutOfBounds, Lz4OffsetZero,
+  Lz4OutputTooSmall, lz4-block-decompress)
+import lz4/compress (lz4-block-compress, lz4-frame-compress)
+import lz4/frame (Lz4FrameError, Lz4FrameLimit, Lz4FrameTruncated, lz4-frame-decompress-limit)
+import route/lent (lent-at, lent-bytes, lent-out)
 
 -- | The code an export returns, negated, for each refusal.
 code: InflateError -> I64
@@ -39,7 +45,7 @@ bound max-out = if max-out < 0 then no-limit else max-out
 
 answer: Result InflateError Bytes -> RawPtr U8 -> I64 -> [IO] I64
 answer r out cap = case r of
-  Ok b -> lent-out b out cap
+  Ok b -> lent-out b (lent-at out) cap
   Err e -> wrapping-sub-i64 0 (code e)
 
 -- The three decoders under a limit, their outputs as plain `Bytes` whatever bound each carries.
@@ -70,6 +76,74 @@ zlib-decompress input len max-out out cap = answer (zlib-within (bound max-out) 
 gzip-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
 gzip-decompress input len max-out out cap = answer (gzip-within (bound max-out) (lent-bytes input len)) out cap
 
+-- LZ4 and bzip2 give the codes above: what each refusal of theirs comes to.
+lz4-block-code: Lz4BlockError -> I64
+lz4-block-code e = case e of
+  Lz4OffsetZero -> 1
+  Lz4OffsetOutOfBounds -> 1
+  Lz4ExpectedAnotherByte -> 2
+  Lz4LiteralOutOfBounds -> 2
+  Lz4OutputTooSmall _ _ -> 3
+
+lz4-frame-code: Lz4FrameError -> I64
+lz4-frame-code e = case e of
+  Lz4FrameTruncated -> 2
+  Lz4FrameLimit -> 3
+  _ -> 1
+
+bzip2-code: Bzip2Error -> I64
+bzip2-code e = case e of
+  Bzip2Magic -> 1
+  Bzip2Corrupt _ -> 1
+  Bzip2Truncated -> 2
+  Bzip2Limit -> 3
+
+-- Each decoder's bytes, or its refusal's code.
+lz4-block-within: I64 -> Bytes -> Result I64 Bytes
+lz4-block-within limit src = case lz4-block-decompress limit src of
+  Err e -> Err (lz4-block-code e)
+  Ok b -> Ok b
+
+lz4-frame-within: I64 -> Bytes -> Result I64 Bytes
+lz4-frame-within limit src = case lz4-frame-decompress-limit limit src of
+  Err e -> Err (lz4-frame-code e)
+  Ok b -> Ok b
+
+bzip2-within: I64 -> Bytes -> Result I64 Bytes
+bzip2-within limit src = case decompress-limit limit src of
+  Err e -> Err (bzip2-code e)
+  Ok b -> Ok b
+
+give: Result I64 Bytes -> RawPtr U8 -> I64 -> [IO] I64
+give r out cap = case r of
+  Ok b -> lent-out b (lent-at out) cap
+  Err c -> wrapping-sub-i64 0 c
+
+-- | An LZ4 frame, or several one after another.
+lz4-frame-unpack: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+lz4-frame-unpack input len max-out out cap = give (lz4-frame-within (bound max-out) (lent-bytes input len)) out cap
+
+-- | A raw LZ4 block, which carries neither its size nor a checksum.
+lz4-block-unpack: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+lz4-block-unpack input len max-out out cap = give (lz4-block-within (bound max-out) (lent-bytes input len)) out cap
+
+-- | The input as one LZ4 frame, with lz4_flex's defaults.
+lz4-frame-pack: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+lz4-frame-pack input len out cap = lent-out (lz4-frame-compress (lent-bytes input len)) (lent-at out) cap
+
+-- | The input as one raw LZ4 block.
+lz4-block-pack: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+lz4-block-pack input len out cap = lent-out (lz4-block-compress (lent-bytes input len)) (lent-at out) cap
+
+-- | A bzip2 file of one stream or more.
+bzip2-unpack: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+bzip2-unpack input len max-out out cap = give (bzip2-within (bound max-out) (lent-bytes input len)) out cap
+
 foreign export ccall "cc_inflate" inflate: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
 foreign export ccall "cc_zlib_decompress" zlib-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
 foreign export ccall "cc_gzip_decompress" gzip-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+foreign export ccall "cc_lz4_frame_decompress" lz4-frame-unpack: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+foreign export ccall "cc_lz4_block_decompress" lz4-block-unpack: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+foreign export ccall "cc_lz4_frame_compress" lz4-frame-pack: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+foreign export ccall "cc_lz4_block_compress" lz4-block-pack: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+foreign export ccall "cc_bzip2_decompress" bzip2-unpack: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64

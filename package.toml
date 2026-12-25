@@ -6,8 +6,9 @@
 schema = 2
 name = "pehr-net/cinch-compression"
 version = "0.1.0"
-description = "DEFLATE, zlib and gzip decompression with a limit on the output, written in Cinch"
-license = "Apache-2.0"
+description = "DEFLATE, zlib, gzip and bzip2 decompression with a limit on the output, and LZ4 both ways, written in Cinch"
+# bzip2/ follows bzip2's source, under bzip2/LICENSE.bzip2.
+license = "Apache-2.0 AND bzip2-1.0.6"
 license-file = "LICENSE"
 modules = []
 
@@ -15,10 +16,10 @@ modules = []
 # project/README.md, "Publishing to PyPI and crates.io"). Cinch's tools ignore this table.
 [publish]
 readme = "docs/package-readme.md"
-notices = ["NOTICE"]
+notices = ["NOTICE", "bzip2/LICENSE.bzip2"]
 authors = ["Pehr Anderson"]
 # crates.io takes at most five keywords; PyPI takes them all.
-keywords = ["deflate", "zlib", "gzip", "decompression", "cinch"]
+keywords = ["deflate", "gzip", "lz4", "bzip2", "decompression", "zlib", "compression", "cinch"]
 categories = ["compression"]
 # PyPI's trove classifiers, licence ones excepted: the licence is an SPDX expression.
 classifiers = [
