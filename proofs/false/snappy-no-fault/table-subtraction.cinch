@@ -1,15 +1,17 @@
--- | False no-fault: snappy/compress.cinch's `t-get` with one fault:
+-- | False no-fault: common/bytes.cinch's `last4` with one fault:
 -- on a table under four bytes the Nat subtraction goes below zero.
 -- Written by proofs/snappy_false.py.
-import data/bytes (len-i64, load-le32-at, new)
-import data/machine (u32-to-i64)
-import data/nat (from-i64)
+import data/bytes (len-i64, new)
+import data/nat (from-i64, to-i64)
 
-t-get: Bytes -> I64 -> I64
-t-get t h =
-  let n = len-i64 t in
-  if 0 <= h && from-i64 h <= from-i64 n - 4 then u32-to-i64 (load-le32-at t h) else 0
+last4: (b: Bytes) -> { lim: I64 | lim + 4 <= len-i64 b }
+last4 b =
+  let n = len-i64 b in
+  if 0 <= n then
+      let lim-n = from-i64 n - 4 in
+      to-i64 lim-n
+    else -4
 
 main: [IO] Int
 main =
-  if t-get (new 16) 0 == 0 then 0 else 1
+  if last4 (new 16) == 12 then 0 else 1

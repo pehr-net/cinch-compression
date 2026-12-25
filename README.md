@@ -128,7 +128,8 @@ was refused.
   instructions, which Snappy's framing calls.
 
 Snappy's false programs are written by `python3 proofs/snappy_false.py` from the modules' own
-functions, one fault each, and `--check` says when one no longer matches its module.
+functions, one fault each. The `test` step runs it with `--check`, which fails when one no longer matches
+its module. `--twins DIR` writes each without its fault, and those must build.
 
 ## Conformance
 
