@@ -30,7 +30,7 @@ known bytes must give them back. For any other:
   s6. joined: several frames, skippable frames, and bytes after the last.
   s7. dictionaries: blocks and frames read with the right one, another and none.
   s8. limit: 65536 and 65537 bytes of output, and 64 MiB, read with the 65536-byte cap; and
-      content sizes that lie.
+      content sizes, and a raw block's, that lie; and blocks of their frame's most and one byte more.
   s9. large: every Silesia file whole, at the fast level and HC level 9.
   s10. compressed: blocks and frames compressed by lz4/compress, byte for byte lz4_flex's: the
       inputs of s2 and s3, every length to 300, and Silesia files whole.
@@ -342,6 +342,11 @@ def limits(run, j, corpus):
     for how in ({}, {'sized': 1}, {'block_size': 7}, {'block_size': 7, 'independent': 1, 'sized': 1}):
         for name, raw in (('at', text[:CAP]), ('past', text[:CAP + 1]), ('bomb', bytes(64 << 20)), ('stored', random.Random(3).randbytes(CAP + 1))):
             run.add('s8-limit', f'{name} {how}', 'cap', j.lz4.frame(raw, **how), ok(raw) if len(raw) <= CAP else ('limit',))
+    # Blocks that hold their frame's most, 65536 bytes, and one more.
+    j.frames('s8-limit', [(f'block of {n}', j.lz4.frame(b'')[:7] + struct.pack('<I', len(b)) + b + bytes(4))
+                          for n in (CAP, CAP + 1) for b in (j.lz4.block(bytes(n)), j.lz4.block(text[:n]))])
+    # A raw block said to hold a tebibyte: the input is too short for it, so no such buffer is made.
+    run.add('s8-limit', 'block size 1 << 40', 'block', sized(1 << 40, j.lz4.block(text[:9000])), ok(text[:9000]))
     # A content size changed, the header checksum made right again by search.
     whole = j.lz4.frame(text[:100000], sized=1, content_sum=1)
     for size in (1, 99999, 100001, 1 << 40, (1 << 64) - 1, 0):
