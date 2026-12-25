@@ -30,6 +30,8 @@ a block that runs past the largest a frame may have.
   s8. limit: 65536 and 65537 bytes of output, and 64 MiB, read with the 65536-byte cap.
   s9. large: every Silesia file whole at level 3, xml at level 19, and mozilla with long-distance
       matching in a 128 MiB window.
+  s10. offsets: one match written by hand, its offset fresh or a repeat, reaching exactly the
+      first byte of the output and one byte before it.
 """
 
 import ctypes
@@ -242,6 +244,50 @@ def limit(run, z):
     run.add('s8-limit', 'two frames within the cap each', 'cap', z.compress(bytes(40000)) * 2, ('limit',))
 
 
+def matched(before, literals, value, length):
+    """A frame: `before` raw, then a block of `literals`, 17 at most, and one match of `length`, 3
+    to 34, its Offset_Value `value` (RFC 8878 3.1.1.3.2.1.1)."""
+    extra_bits = value.bit_length() - 1
+    raw = b''.join((len(c) << 3).to_bytes(3, 'little') + c for c in (before[i:i + 65536] for i in range(0, len(before), 65536)))
+    # Raw literals; one sequence; each code's table one symbol, so a state takes no bits.
+    body = bytes([len(literals) << 3]) + literals + bytes([1, 0x54, min(len(literals), 16), extra_bits, length - 3])
+    # Read from the end back: a 1 that marks it, which is `value`'s highest bit, then the offset's
+    # extra bits, then the one that tells 17 literals from 16.
+    bits, n = (value << 1 | len(literals) - 16, extra_bits + 1) if len(literals) > 15 else (value, extra_bits)
+    body += bits.to_bytes(n // 8 + 1, 'little')
+    return b'\x28\xb5\x2f\xfd\0' + bytes([17 - 10 << 3]) + raw + (len(body) << 3 | 5).to_bytes(3, 'little') + body
+
+
+def offsets(run, z):
+    """s10."""
+    held = random.Random(10).randbytes(65600)
+    seen = set()
+
+    def one(name, before, literals, value, length):
+        data = matched(before, literals, value, length)
+        want = z.verdict(data)
+        seen.add(want[0])
+        run.add('s10-offsets', name, 'plain', data, want)
+        return want[0]
+
+    for reach in (*range(1, 34), 63, 64, 65, 127, 128, 255, 256, 257, 1023, 1024, 1025, 65535, 65536, 65537):
+        for lits in (0, 1, 16, 17):
+            if lits > reach:
+                continue
+            for length in (3, 8, 16, 17, 32, 34):
+                for past in (0, 1):
+                    got = one(f'{length} bytes from {reach + past} back, after {reach}, {lits} of them literals',
+                              held[:reach - lits], held[reach - lits:reach], reach + past + 3, length)
+                    if got != ('refused' if past else 'ok'):
+                        sys.exit(f'a hand-written match, {reach + past} back after {reach}: libzstd says {got}')
+    for reach in range(1, 10):
+        for lits in (0, 1):
+            for value in (1, 2, 3):
+                one(f'repeat offset {value} after {reach}, {lits} of them literals', held[:reach - lits], held[reach - lits:reach], value, 3)
+    if seen != {'ok', 'refused'}:
+        sys.exit(f'the hand-written matches are not what they should be: {seen}')
+
+
 def large(run, z, corpus):
     """s9: whole files."""
     for f in sorted(corpus.iterdir()):
@@ -267,6 +313,7 @@ def main():
     several(run, z, corpus)
     dictionaries(run, z, tests, corpus)
     limit(run, z)
+    offsets(run, z)
     large(run, z, corpus)
     run.finish('zstd', result)
 

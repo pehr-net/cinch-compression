@@ -1,18 +1,20 @@
 -- | False bounds: deflate/inflate.cinch's `splat` (a match of distance 1, one byte repeated
--- a word at a time) with its bound one byte too loose (`d <= on - 7`).
+-- a word at a time) with its comparison to the carried limit one byte too loose (`d <= ol + 1`).
 import data/bytes
 import data/core
-import data/nat
+import data/int
 
-splat: Bytes -> I64 -> U64 -> I64 -> Unit
-splat out d w n =
+last-eight: (b: Bytes) -> { l: I64 | l + 8 <= len-i64 b }
+last-eight b = let n = len-i64 b in if 8 <= n then to-i64 (from-i64 n - 8) else -8
+
+splat: (out: Bytes) -> (ol: { l: I64 | l + 8 <= len-i64 out }) -> (d: I64) -> (w: U64) -> (n: I64) -> Unit
+splat out ol d w n =
   if gt-i64 n 0 then
-    let on = len-i64 out in
-    if 0 <= d && 7 <= on && from-i64 d <= from-i64 on - 7 then
+    if 0 <= d && from-i64 d <= from-i64 ol + 1 then
       let _ = store-le64-at out d w in
-      splat out (wrapping-add-i64 d 8) w (wrapping-sub-i64 n 8)
+      splat out ol (wrapping-add-i64 d 8) w (wrapping-sub-i64 n 8)
     else ()
   else ()
 
 main: [IO] Int
-main = let _ = splat (new 64) 8 0 16 in 0
+main = let b = new 64 in let _ = splat b (last-eight b) 8 0 16 in 0

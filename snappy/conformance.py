@@ -391,13 +391,20 @@ def bound(n):
 
 def edges(rng):
     """Inputs that meet the compressor's own edges: matches that end just past a chunk's 65,536
-    bytes, which a frame must cut there, and a literal whose length takes four bytes."""
+    bytes, which a frame must cut there; matches of the lengths where the form of a copy changes,
+    from exactly the distances where it changes; and a literal whose length takes four bytes."""
     held = rng.randbytes(100)
     for before in range(17, 25):
         for past in range(9):
             same = held[:before + past]
             yield f'match to {past} past a chunk, from {before} before', (
                 held + b'a' * (CAP - len(held) - before) + same + bytes([held[len(same)] ^ 1]) + rng.randbytes(40))
+    held = rng.randbytes(81)
+    for dist in (2047, 2048, 2049, CAP - 1, CAP, CAP + 1):
+        for n in (4, 5, 11, 12, 13, *range(60, 81)):
+            # The run between is one match, so the search is at every position again after it.
+            yield f'match of {n}, {dist} back', (
+                held + b'a' * (dist - len(held)) + held[:n] + bytes([held[n] ^ 1]) + rng.randbytes(40))
     yield 'random, past 16 MiB', rng.randbytes((1 << 24) + 5)
 
 

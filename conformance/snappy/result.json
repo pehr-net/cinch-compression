@@ -1,7 +1,7 @@
 {
  "suite": "snappy",
- "passed": 22762,
- "total": 22762,
+ "passed": 23074,
+ "total": 23074,
  "date": "2026-12-25",
  "sections": {
   "b1-testdata": {
@@ -45,11 +45,11 @@
    "failed": 0
   },
   "c1-blocks": {
-   "cases": 655,
+   "cases": 811,
    "failed": 0
   },
   "c2-frames": {
-   "cases": 655,
+   "cases": 811,
    "failed": 0
   },
   "f1-made": {

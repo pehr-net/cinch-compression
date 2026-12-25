@@ -33,7 +33,8 @@ known bytes must give them back. For any other:
       content sizes, and a raw block's, that lie; and blocks of their frame's most and one byte more.
   s9. large: every Silesia file whole, at the fast level and HC level 9.
   s10. compressed: blocks and frames compressed by lz4/compress, byte for byte lz4_flex's: the
-      inputs of s2 and s3, every length to 300, and Silesia files whole.
+      inputs of s2 and s3, every length to 300, matches of the lengths and literals where a
+      token's form changes, from the greatest distance and one past it, and Silesia files whole.
   s11. packed: frames compressed by lz4/compress with every option, whose header must say so,
       read back by liblz4 and then by lz4/frame.
   s12. offsets: matches written by hand whose distance is 0, or ends exactly at, or one past, the
@@ -370,6 +371,12 @@ def compressed(run, j, raws, corpus):
     rng = random.Random(1806)
     mix = bytes(rng.choices(b'abcd', k=100)) + bytes(100) + rng.randbytes(100)
     items = [*raws.items(), *((f'length {n}', mix[-n:] if n % 2 else mix[:n]) for n in range(301))]
+    # The run between is one match, so the search is at every position again after it.
+    for dist in (65534, 65535, 65536, 65537):
+        for lits, same in ((0, (4, 5, 18, 19, 20, 272, 273, 274, 275, 528, 529)), (14, (19,)), (15, (19,)), (16, (19,)), (269, (19,)), (270, (19,)), (271, (19,))):
+            held = rng.randbytes(530)
+            items += [(f'match of {n} from {dist} after {lits} literals',
+                       held + bytes(dist - len(held) - lits) + rng.randbytes(lits) + held[:n] + bytes([held[n] ^ 1]) + rng.randbytes(40)) for n in same]
     # Around the change of hash and of block size, and a block that ends just past a cut.
     text = (corpus / 'xml').read_bytes()
     items += [(f'xml {n}', text[:n]) for n in (65534, 65535, 65536, 65537, 65548, 65549, 262144, 262145, 4194304, 4194305, 4194317)]

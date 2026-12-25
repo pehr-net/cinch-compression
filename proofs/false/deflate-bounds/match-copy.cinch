@@ -1,19 +1,22 @@
 -- | False bounds: deflate/inflate.cinch's `copy-words` (a match of distance 8 or more, copied
--- a word at a time) with the source's bound one byte too loose (`s <= on - 7`).
+-- a word at a time) with the source's comparison to the carried limit one byte too loose
+-- (`s <= ol + 1`).
 import data/bytes
 import data/core
-import data/nat
+import data/int
 
-copy-words: Bytes -> I64 -> I64 -> I64 -> Unit
-copy-words out d s n =
+last-eight: (b: Bytes) -> { l: I64 | l + 8 <= len-i64 b }
+last-eight b = let n = len-i64 b in if 8 <= n then to-i64 (from-i64 n - 8) else -8
+
+copy-words: (out: Bytes) -> (ol: { l: I64 | l + 8 <= len-i64 out }) -> (d: I64) -> (s: I64) -> (n: I64) -> Unit
+copy-words out ol d s n =
   if gt-i64 n 0 then
-    let on = len-i64 out in
-    if 0 <= s && 0 <= d && 8 <= on && from-i64 s <= from-i64 on - 7 && from-i64 d <= from-i64 on - 8 then
+    if 0 <= s && 0 <= d && from-i64 s <= from-i64 ol + 1 && d <= ol then
       let w = load-le64-at out s in
       let _ = store-le64-at out d w in
-      copy-words out (wrapping-add-i64 d 8) (wrapping-add-i64 s 8) (wrapping-sub-i64 n 8)
+      copy-words out ol (wrapping-add-i64 d 8) (wrapping-add-i64 s 8) (wrapping-sub-i64 n 8)
     else ()
   else ()
 
 main: [IO] Int
-main = let _ = copy-words (new 64) 16 0 16 in 0
+main = let b = new 64 in let _ = copy-words b (last-eight b) 16 0 16 in 0

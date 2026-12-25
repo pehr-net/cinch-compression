@@ -1,0 +1,14 @@
+-- | False bounds: deflate/inflate.cinch's `last-eight` one byte too high (`n - 7`), so every load
+-- and store tested against the limit it finds could pass the buffer's end by one byte.
+import data/bytes
+import data/core
+import data/int
+
+last-eight: (b: Bytes) -> { l: I64 | l + 8 <= len-i64 b }
+last-eight b = let n = len-i64 b in if 8 <= n then to-i64 (from-i64 n - 7) else -8
+
+word-at: (src: Bytes) -> (sl: { l: I64 | l + 8 <= len-i64 src }) -> (ip: I64) -> U64
+word-at src sl ip = if 0 <= ip && ip <= sl then load-le64-at src ip else 0
+
+main: [IO] Int
+main = let b = new 64 in if word-at b (last-eight b) 8 == 0 then 0 else 1
