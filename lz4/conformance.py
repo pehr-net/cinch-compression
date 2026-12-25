@@ -342,9 +342,11 @@ def limits(run, j, corpus):
     for how in ({}, {'sized': 1}, {'block_size': 7}, {'block_size': 7, 'independent': 1, 'sized': 1}):
         for name, raw in (('at', text[:CAP]), ('past', text[:CAP + 1]), ('bomb', bytes(64 << 20)), ('stored', random.Random(3).randbytes(CAP + 1))):
             run.add('s8-limit', f'{name} {how}', 'cap', j.lz4.frame(raw, **how), ok(raw) if len(raw) <= CAP else ('limit',))
-    # Blocks that hold their frame's most, 65536 bytes, and one more.
-    j.frames('s8-limit', [(f'block of {n}', j.lz4.frame(b'')[:7] + struct.pack('<I', len(b)) + b + bytes(4))
-                          for n in (CAP, CAP + 1) for b in (j.lz4.block(bytes(n)), j.lz4.block(text[:n]))])
+    # Blocks that hold their frame's most, 65536 bytes, and one more: alone, and before a block
+    # whose bytes leave the output room for it.
+    j.frames('s8-limit', [(f'block of {n}, {len(after)} after', j.lz4.frame(b'')[:7] + struct.pack('<I', len(b)) + b + after + bytes(4))
+                          for n in (CAP, CAP + 1) for b in (j.lz4.block(bytes(n)), j.lz4.block(text[:n]))
+                          for after in (b'', struct.pack('<I', 100 | 1 << 31) + bytes(100))])
     # A raw block said to hold a tebibyte: the input is too short for it, so no such buffer is made.
     run.add('s8-limit', 'block size 1 << 40', 'block', sized(1 << 40, j.lz4.block(text[:9000])), ok(text[:9000]))
     # A content size changed, the header checksum made right again by search.
