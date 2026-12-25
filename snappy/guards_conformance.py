@@ -87,12 +87,13 @@ def writes(inputs, cli, work, fails, broke):
         for i, (_, raw) in enumerate(inputs):
             paths.append(folder / f'{i:06d}')
             paths[-1].write_bytes(raw)
-        try:
-            r = call([cli, mode], paths)
-            if r.returncode != 0:
-                broke.add(f'crashed, {mode}: exit {r.returncode}')
-        except subprocess.TimeoutExpired:
-            broke.add(f'stopped, {mode}')
+        for batch in batches(list(enumerate(paths))):
+            try:
+                r = call([cli, mode], [p for _, p in batch])
+                if r.returncode != 0:
+                    broke.add(f'crashed, {mode}: exit {r.returncode}')
+            except subprocess.TimeoutExpired:
+                broke.add(f'stopped, {mode}')
         for (name, raw), path in zip(inputs, paths, strict=True):
             made = Path(f'{path}.sz')
             z = made.read_bytes() if made.exists() else b''
@@ -143,7 +144,7 @@ def main():
     run = Run(None, work / 'cases', c.agrees)
     c.block_cases(run, sys.argv[2], small, random.Random(1))
     c.frame_cases(run, small, random.Random(2))
-    inputs = [*c.samples(random.Random(3), small), *((p.name, p.read_bytes()) for p in sorted(small.iterdir()))]
+    inputs = [*c.samples(random.Random(3), small), *c.edges(random.Random(4)), *((p.name, p.read_bytes()) for p in sorted(small.iterdir()))]
     print(f'{len(run.cases)} cases to read, {2 * len(inputs)} to write; {len(edits)} removals', flush=True)
     whole = one((run, inputs, None), work, None)
     print('unedited:', json.dumps(whole), flush=True)

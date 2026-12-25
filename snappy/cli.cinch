@@ -4,7 +4,8 @@
 --   cli MODE FILE [FILE ...]
 --
 -- MODE is `block` or `frame`, the format read; `block-cap` or `frame-cap`, which refuse output
--- past 65536 bytes; or `to-block` or `to-frame`, which compress each FILE into FILE.sz.
+-- past 65536 bytes; `length`, whose output is the length a block states, in decimal; or
+-- `to-block` or `to-frame`, which compress each FILE into FILE.sz.
 --
 -- One line per file: `ok LENGTH CRC32` (the output's length and CRC-32, in decimal), `limit`,
 -- `truncated`, `refused MESSAGE`, `unreadable` or `unwritable`.
@@ -22,7 +23,7 @@ import effect/fs (read, write)
 import effect/process (args)
 import snappy/block (
   SnappyCorrupt, SnappyError, SnappyLimit, SnappyTooBig, SnappyTruncated, decompress,
-  decompress-limit)
+  decompress-limit, uncompressed-length)
 import snappy/compress (compress)
 import snappy/frame (frame-compress, frame-decompress, frame-decompress-limit)
 
@@ -83,6 +84,12 @@ make crc f paths worst = case paths of
           Ok _ -> said crc made)
         make crc f rest worst
 
+-- | The length a block states, as text.
+stated: Bytes -> Result SnappyError Bytes
+stated b = case uncompressed-length b of
+  Ok n -> Ok (to-bytes (from-i64 n))
+  Err e -> Err e
+
 main: [IO] Int
 main = do
   words <- args
@@ -94,6 +101,7 @@ main = do
         else if mode == "block-cap" then each crc (\s -> decompress-limit cap s) paths 0
         else if mode == "frame" then each crc (\s -> frame-decompress s) paths 0
         else if mode == "frame-cap" then each crc (\s -> frame-decompress-limit cap s) paths 0
+        else if mode == "length" then each crc stated paths 0
         else if mode == "to-block" then make crc (\s -> compress s) paths 0
         else if mode == "to-frame" then make crc (\s -> Ok (frame-compress s)) paths 0
         else 64

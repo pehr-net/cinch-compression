@@ -20,8 +20,9 @@ given, except where the section names one. The sections, for the block format:
   b4. truncated: every prefix of small streams; judged by libsnappy.
   b5. changed: each byte of small streams set to several values; judged by libsnappy.
   b6. random: random element streams, good and bad; judged by libsnappy.
-  b7. headers: lengths of every varint size, overlong and past 32 bits, and claims the input
-      cannot meet; judged by libsnappy. A claim of up to 4 GiB must be refused, and quickly.
+  b7. headers: lengths of every varint size, overlong, unended and past 32 bits, and claims the
+      input cannot meet; judged by libsnappy, and each length read alone by the format's rule. A
+      claim of up to 4 GiB must be refused, and quickly.
   b8. limit: blocks of 65536 and 65537 bytes read with a 65536-byte cap.
   b9. large: whole Silesia files.
   b10. distances: matches at distance zero, one past the block's start and further, first or after
@@ -33,7 +34,8 @@ description's (framing_format.txt); good streams are made by python-snappy as we
 
   f1. made: python-snappy's streams, and this file's, must decompress to their input.
   f2. chunks: padding, skippable and unskippable chunk types, repeated identifiers, the size
-      limits, chunks too short, a missing identifier, a wrong checksum.
+      limits, chunks too short, lengths that do not end, a missing identifier, a wrong
+      checksum.
   f3. truncated and changed: every prefix and every byte changed of a small stream: a prefix
       that ends at a chunk is a whole stream; a changed stream never decompresses to other bytes.
   f4. limit: 65536 and 65537 bytes read with a 65536-byte cap.
@@ -42,8 +44,8 @@ description's (framing_format.txt); good streams are made by python-snappy as we
 
 Compression, judged by what libsnappy and python-snappy make of our output:
 
-  c1. blocks: every input of b2 and whole Silesia files, compressed by us, must decompress to
-      the input in libsnappy, and be no longer than the format's bound.
+  c1. blocks: every input of b2, matches that end around a chunk's end, a literal past 16 MiB and
+      whole Silesia files, compressed by us, must decompress to the input in libsnappy, and be no longer than the format's bound.
   c2. frames: the same through python-snappy's stream reader, whole files to their first 4 MiB.
 
 python-snappy 0.5's own CRC-32C crashes on Python 3.14, so its stream reader and writer are given
@@ -87,6 +89,16 @@ def verdict(data):
         return ok(snappy.uncompress(data))
     except REFUSALS:
         return REFUSED
+
+
+def stated(z):
+    """The length block `z` states, as text, by the format's rule: at most five bytes and 32 bits."""
+    n = 0
+    for i, b in enumerate(z[:5]):
+        n |= (b & 127) << 7 * i
+        if b < 128:
+            return ok(str(n).encode()) if n < 1 << 32 else REFUSED
+    return REFUSED
 
 
 def varint(n):
@@ -250,11 +262,13 @@ def block_cases(run, folder, corpus, rng):
     for name, z in [('empty input', b''), ('zero', b'\0'), ('zero and an element', b'\0\0a'), ('overlong zero', b'\x80\0'),
                     ('five bytes of zero', b'\x80\x80\x80\x80\0'), ('six bytes', b'\x80\x80\x80\x80\x80\0'),
                     ('fifth byte 15', b'\xff\xff\xff\xff\x0f'), ('fifth byte 16', b'\xff\xff\xff\xff\x10'),
-                    ('unended', b'\xff\xff'), ('4 GiB claimed', varint(2 ** 32 - 1) + literal(b'a')),
+                    ('unended', b'\xff\xff'),
+                    *((f'unended after {k}', b'\x80' * k) for k in range(1, 5)), ('4 GiB claimed', varint(2 ** 32 - 1) + literal(b'a')),
                     ('1 GiB claimed', varint(2 ** 30) + literal(b'a') + copy(1, 64, 2) * 1000),
                     ('overlong length', b'\x81\x80\0' + literal(b'a')),
                     *((f'most from {k} copies', Stream().lit(b'a').block(1 + 64 * k) + copy(1, 64, 2) * k) for k in (1, 2, 50, 5000))]:
         run.add('b7-headers', name, 'block', z, verdict(z))
+        run.add('b7-headers', f'{name}, the length alone', 'length', z, stated(z))
     for n, want in ((CAP, None), (CAP + 1, ('limit',))):
         raw = b'z' * n
         run.add('b8-limit', f'{n} bytes', 'block-cap', snappy.compress(raw), want or ok(raw))
@@ -324,6 +338,7 @@ def frame_cases(run, corpus, rng):
     good = IDENT + data_chunk(a, True) + data_chunk(b, False)
     s = 'f2-chunks'
     big = b'q' * 65536
+    empty = masked_crc32c(b'').to_bytes(4, 'little')
     for name, z, want in [
             ('identifier alone', IDENT, ok(b'')), ('two chunks', good, ok(a + b)),
             ('joined streams', good + good, ok(a + b + a + b)),
@@ -332,6 +347,9 @@ def frame_cases(run, corpus, rng):
             ('empty padding', good + chunk(0xfe, b''), ok(a + b)),
             *((f'skippable {k:#x}', good[:10] + chunk(k, b'later') + good[10:], ok(a + b)) for k in range(0x80, 0xfe)),
             *((f'unskippable {k:#x}', good + chunk(k, b'later'), REFUSED) for k in range(2, 0x80)),
+            *((f'unskippable {k:#x} around a whole empty block', good + chunk(k, empty + b'\0'), REFUSED) for k in (2, 0x7f)),
+            *((f'length unended after {k}, and a chunk behind it', IDENT + chunk(0, empty + b'\x80' * k) + chunk(0, empty + b'\0'), REFUSED) for k in range(1, 5)),
+            ('length unended, and the stream', IDENT + chunk(0, empty + b'\x80'), REFUSED),
             ('empty input', b'', REFUSED), ('no identifier', good[10:], REFUSED),
             ('padding before the identifier', chunk(0xfe, b'') + good, REFUSED),
             ('identifier of other bytes', b'\xff\x06\x00\x00sNaPpy' + good[10:], REFUSED),
@@ -371,9 +389,21 @@ def bound(n):
     return 32 + n + n // 6
 
 
+def edges(rng):
+    """Inputs that meet the compressor's own edges: matches that end just past a chunk's 65,536
+    bytes, which a frame must cut there, and a literal whose length takes four bytes."""
+    held = rng.randbytes(100)
+    for before in range(17, 25):
+        for past in range(9):
+            same = held[:before + past]
+            yield f'match to {past} past a chunk, from {before} before', (
+                held + b'a' * (CAP - len(held) - before) + same + bytes([held[len(same)] ^ 1]) + rng.randbytes(40))
+    yield 'random, past 16 MiB', rng.randbytes((1 << 24) + 5)
+
+
 def made_by_us(cli, work, corpus, rng):
     """Compress with CLI, read with libsnappy; per section, the count and the failures."""
-    inputs = [*samples(rng, corpus), *((p.name, p.read_bytes()) for p in sorted(corpus.iterdir()) if p.is_file())]
+    inputs = [*samples(rng, corpus), *edges(rng), *((p.name, p.read_bytes()) for p in sorted(corpus.iterdir()) if p.is_file())]
     sections = {}
     for section, mode, read in (('c1-blocks', 'to-block', snappy.uncompress), ('c2-frames', 'to-frame', unframe)):
         folder = work / section
@@ -399,7 +429,7 @@ def made_by_us(cli, work, corpus, rng):
                     fails.append(f'{name}: other bytes')
                 elif mode == 'to-block' and len(z) > bound(len(raw)):
                     fails.append(f'{name}: {len(z)} bytes for {len(raw)}')
-                if len(raw) > 1 << 20:
+                if len(raw) > 1 << 20 and not name.startswith('random'):
                     ours, theirs = ours + len(z), theirs + len(snappy.compress(raw))
         sections[section] = [len(items), fails]
         print(f'{section}: whole files to {ours} bytes; libsnappy, as blocks, {theirs}')
