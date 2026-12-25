@@ -11,7 +11,7 @@ kit's `brotli-conformance` step.
 
 Every case is a stream, the mode CLI reads it in, and the verdict expected: `ok` with the output's
 length and CRC-32, `refused` with google/brotli's name for the fault, `truncated`, or `limit`. The
-verdict is google/brotli's. yeast must accept the same streams and give the same bytes, and where
+verdict is google/brotli's. yeast must accept the same streams (but see TWICE) and give the same bytes, and where
 the bytes are known beforehand both must give those. Where google/brotli stops reading at the end
 of the stream, bytes after it are expected to be refused (`TRAILING`).
 
@@ -107,6 +107,11 @@ class Google:
         return out.raw[:size.value]
 
 
+# A simple prefix code that lists a symbol twice: "the stream should be rejected as invalid" (RFC 7932,
+# section 3.4). yeast has no such check, so on this rule google/brotli judges alone.
+TWICE = ('refused', 'SIMPLE_HUFFMAN_SAME')
+
+
 class Yeast:
     """Mark Adler's decoder through ctypes."""
 
@@ -132,11 +137,14 @@ class Judges:
     def __init__(self, judge):
         self.google, self.yeast = Google(judge), Yeast(judge)
         self.seen, self.differ = collections.Counter(), collections.Counter()
+        self.unseen, self.split = 0, []  # streams yeast took in spite of TWICE; other disagreements
 
     def verdict(self, name, data, raw=None):
         (g, a), (y, b) = self.google.decode(data), self.yeast.decode(data)
-        if (g[0] == 'ok', g == TRAILING, a) != (y[0] == 'ok', y == TRAILING, b):
-            sys.exit(f'{name}: google/brotli says {g}, yeast {y}: {data[:64].hex()}')
+        if g == TWICE and (y[0] == 'ok' or y == TRAILING):
+            self.unseen += 1
+        elif (g[0] == 'ok', g == TRAILING, a) != (y[0] == 'ok', y == TRAILING, b):
+            self.split.append(f'{name}: google/brotli says {g}, yeast {y}: {data[:64].hex()}')
         if raw is not None and g != ok(raw):
             sys.exit(f'{name}: written to give {ok(raw)}, and the judges say {g}: {data[:64].hex()}')
         if g[0] != y[0]:
@@ -664,18 +672,19 @@ def damaged(run, j, small, kept):
     rng = random.Random(5)
     for name, data in {**small, **{f'written {i}': d for i, d in enumerate(sorted(kept, key=len)[:40])}}.items():
         for n in range(len(data)):
-            run.add('c5-truncated', f'{name}, {n} bytes', 'plain', data[:n], j.verdict(name, data[:n]))
+            run.add('c5-truncated', f'{name}, {n} bytes', 'plain', data[:n], j.verdict(f'{name}, its first {n} bytes', data[:n]))
         for i in range(len(data)):
             for x in (1, 128, rng.randint(1, 255)):
                 bad = bytearray(data)
                 bad[i] ^= x
-                run.add('c6-changed', f'{name}, byte {i} by {x}', 'plain', bytes(bad), j.verdict(name, bytes(bad)))
+                title = f'{name}, byte {i} by {x}'
+                run.add('c6-changed', title, 'plain', bytes(bad), j.verdict(title, bytes(bad)))
     for i, data in enumerate(kept * 6):
         bad = bytearray(data)
         for _ in range(rng.choice([1, 1, 2, 5])):
             bit = rng.randrange(min(8 * len(bad), rng.choice([60, 400, 1 << 30])))
             bad[bit >> 3] ^= 1 << (bit & 7)
-        run.add('c6-changed', f'written {i}, bits flipped', 'plain', bytes(bad), j.verdict(f'written {i}', bytes(bad)))
+        run.add('c6-changed', f'written {i}, bits flipped', 'plain', bytes(bad), j.verdict(f'written {i}, bits flipped', bytes(bad)))
 
 
 def trailing(run, j, small, corpus):
@@ -721,6 +730,9 @@ def main():
     limit(run, j, words, text)
     print('expected:', dict(j.seen.most_common()))
     print('where yeast gives another reason to refuse:', {f'{g[-1]} / {y}': n for (g, y), n in j.differ.items()})
+    print(f'streams with a symbol listed twice that yeast took: {j.unseen}')
+    if j.split:
+        sys.exit(f'the judges disagree on {len(j.split)} streams:\n' + '\n'.join(j.split[:40]))
     missing = [n for n in NAMES if not j.seen[n]]
     if missing:
         sys.exit(f'no stream was refused as {", ".join(missing)}')
