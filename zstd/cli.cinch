@@ -20,7 +20,8 @@ import data/string (concat, from-i64, to-bytes)
 import deflate/check (crc32-tables, crc32-update)
 import effect/fs (read)
 import effect/process (args)
-import zstd/decompress
+import zstd/decompress (
+  ZstdError, ZstdLimit, zstd-decompress, zstd-decompress-dict, zstd-decompress-limit, zstd-error-message)
 
 -- | A line on standard output.
 line: String -> [IO] Unit

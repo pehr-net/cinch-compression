@@ -9,42 +9,19 @@
 -- start are other bytes of the input; a reader that takes any ends below its start, which its
 -- end check refuses.
 
-import data/bytes (get-u8-at, len-i64, load-le32-at, load-le64-at, new, set-u8-at, store-le32-at, store-le64-at)
+import common/bytes (byte-at, byte-put, le16, le32, shl, shr, to-nat)
+import data/bytes (len-i64, load-le32-at, load-le64-at, new, store-le32-at, store-le64-at)
 import data/machine (bit-and-i64, bit-or-i64)
 import data/nat (from-i64)
 
-export shl, shr, to-nat, byte-at, byte-put, le16, le24, le32, w-get, w-set, highbit
+export le24, w-get, w-set, highbit
 export top-word, top-bits, skip-bits, stream-start
 export Counts (..), read-counts, build-fse, fse-log-bits
 export Huff (..), read-huffman, huf-stream, huf-four-streams
 
--- | Shifts of an I64 by an I64 count (0 to 63); the machine's take a U32 count.
-shl: I64 -> I64 -> I64
-shl x n = wrapping-shl-i64 x (wrapping-i64-to-u32 n)
-
-shr: I64 -> I64 -> I64
-shr x n = wrapping-shr-i64 x (wrapping-i64-to-u32 n)
-
--- | `x` as a Nat, 0 when negative: a size computed in I64.
-to-nat: I64 -> Nat
-to-nat x = if 0 <= x then from-i64 x else 0
-
--- | Byte `i` of `b` as an I64, 0 past its end.
-byte-at: Bytes -> I64 -> I64
-byte-at b i = if 0 <= i && i < len-i64 b then u8-to-i64 (get-u8-at b i) else 0
-
-byte-put: Bytes -> I64 -> I64 -> Unit
-byte-put b i v = if 0 <= i && i < len-i64 b then set-u8-at b i (wrapping-i64-to-u8 v) else ()
-
--- | Two, three and four bytes from `i`, least significant first; bytes past the end read 0.
-le16: Bytes -> I64 -> I64
-le16 b i = bit-or-i64 (byte-at b i) (shl (byte-at b (wrapping-add-i64 i 1)) 8)
-
+-- | Three bytes from `i`, least significant first; bytes past the end read 0.
 le24: Bytes -> I64 -> I64
 le24 b i = bit-or-i64 (le16 b i) (shl (byte-at b (wrapping-add-i64 i 2)) 16)
-
-le32: Bytes -> I64 -> I64
-le32 b i = bit-or-i64 (le16 b i) (shl (le16 b (wrapping-add-i64 i 2)) 16)
 
 -- | Word `i` of an array of I64 words, 0 past its end.
 w-get: Bytes -> I64 -> I64
