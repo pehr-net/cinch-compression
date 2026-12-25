@@ -121,7 +121,7 @@
  },
  "proofs": {
   "deflate:parser/bounds": {
-   "claim": "every byte read, write and copy in deflate/inflate, gzip, zlib and check is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site. This is memory safety, as parser/terminates is termination: neither says the output is right, or which error a bad stream gets. A decoder that accepted a match reaching back before the output's start would still satisfy both; the conformance tests check the output and the refusals",
+   "claim": "every byte read, write and copy in deflate/inflate, gzip, zlib and check is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site. This is memory safety, as parser/terminates is termination: neither says the output is right, or which error a bad stream gets, which the conformance tests check. No match copies from before the output's start (the dictionary's, where there is one), nor from the next byte to write or past it: copy-match states it as a precondition, so a stream cannot have the decoder return bytes of the buffer that it has not reached",
    "check": "proofs/deflate-check.cinch",
    "proved": [
     "deflate/inflate.cinch",

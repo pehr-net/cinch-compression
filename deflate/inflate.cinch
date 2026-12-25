@@ -437,11 +437,12 @@ splat out ol d w n =
     else ()
   else ()
 
--- | A match of `len` bytes at distance `dist` copied to `op`. libdeflate: the match copy in
--- decompress_fastloop_body.
-copy-match: (out: Bytes) -> (ol: { l: I64 | l + 8 <= len-i64 out }) -> (op: I64) -> (dist: I64) -> (len: I64) -> Unit
-copy-match out ol op dist len =
-  let s = wrapping-sub-i64 op dist in
+-- | A match of `len` bytes from `s` copied to `op`. By its precondition a match starts in the
+-- output so far, a dictionary included: never before `out`, nor at or past the next byte to write.
+-- libdeflate: the match copy in decompress_fastloop_body.
+copy-match: (0 <= s, s < op) => (out: Bytes) -> (ol: { l: I64 | l + 8 <= len-i64 out }) -> (op: I64) -> (s: I64) -> (len: I64) -> Unit
+copy-match out ol op s len =
+  let dist = wrapping-sub-i64 op s in
   if ge-i64 dist 8 then copy-words out ol op s len
   else if eq-i64 dist 1 then splat out ol op (wrapping-mul-u64 (wrapping-i64-to-u64 (byte-at out s)) 72340172838076673) len
   else copy-bytes out op s len
@@ -499,10 +500,11 @@ codes src sl ip0 bb0 bc0 out ol op lt ltl dt dtl =
       else
         let dist = e-plus-extra d bb2 in
         let dused = e-len d in
-        if gt-i64 dist op then fault src ip bc (wrapping-add-i64 used dused) "invalid distance too far back"
-        else
-          let _ = copy-match out ol op dist len in
+        let from = wrapping-sub-i64 op dist in
+        if 0 <= from && from < op then
+          let _ = copy-match out ol op from len in
           codes src sl ip (wrapping-shr-u64 bb2 (wrapping-i64-to-u32 dused)) (wrapping-sub-i64 bc (wrapping-add-i64 used dused)) out ol (wrapping-add-i64 op len) lt ltl dt dtl
+        else fault src ip bc (wrapping-add-i64 used dused) "invalid distance too far back"
     else if eq-i64 kind k-eob then
       StepDone ip (wrapping-shr-u64 bb (wrapping-i64-to-u32 l)) (wrapping-sub-i64 bc l) op
     else fault src ip bc l "invalid literal/length code"
