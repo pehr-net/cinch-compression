@@ -5,6 +5,10 @@ packages a program would otherwise call: DEFLATE (with the zlib and gzip framing
 LZ4, Snappy, Zstandard and bzip2, a directory each. None has been timed yet (Speed, below). **Status: in development; nothing here
 is a release.** The table says how far each codec is.
 
+**Known fault: the Rust and Python packages do not build at this commit.** `cinch-compression.cinch`,
+the module of functions they call, does not compile against Zstandard's current result type. The
+codecs themselves are not affected.
+
 ## What works
 
 | Codec | Decompress | Compress | Directory |
