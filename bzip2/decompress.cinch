@@ -588,7 +588,12 @@ blocks crcs src room max limit bits p crc chunks total =
       Ok b ->
         let next = b.after in
         if next <= p || bits < next then Err Bzip2Truncated
-        else blocks crcs src room max limit bits next (combine crc b.crc) (Cons b.out chunks) (wrapping-add-i64 total (len-i64 b.out))
+        else
+          -- Named before the call, which is then a jump: a stream may hold any number of blocks.
+          let crc2 = combine crc b.crc in
+          let chunks2 = Cons b.out chunks in
+          let total2 = wrapping-add-i64 total (len-i64 b.out) in
+          blocks crcs src room max limit bits next crc2 chunks2 total2
   else Err (fault f-block-header)
 
 -- | The streams from the byte `at` bits in. After the first, bytes that do not begin a stream

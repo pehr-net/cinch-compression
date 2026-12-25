@@ -27,6 +27,8 @@ itself.
       verdict.
   b8. limit: 65536 and 65537 bytes of output, and 64 MiB, read with the 65536-byte cap.
   b9. large: every Silesia file whole at level 9, and xml at level 1.
+  b10. many: streams of up to 100,000 blocks, and files of as many streams, read with a stack of
+      2 MiB, which a step that kept a frame would run out of.
 """
 
 import ctypes
@@ -504,6 +506,30 @@ def large(run, z, corpus):
     run.add('b9-large', 'xml level 1', 'plain', z.compress(raw, 1), ok(raw))
 
 
+def many(run, z):
+    """b10."""
+    run.stacks['plain:stack'] = '2M'
+    one = z.compress(b'a', 1)
+    bits = f'{int.from_bytes(one, "big"):0{8 * len(one)}b}'
+    mark = f'{0x177245385090:048b}'
+    block = bits[32:bits.rindex(mark)]
+    check = int(block[48:80], 2)
+    for n in (1000, 10000, 100000):
+        total = 0
+        for _ in range(n):
+            total = ((total << 1 | total >> 31) & 0xffffffff) ^ check
+        # Eight blocks end on a byte.
+        w = Bits()
+        w.put(int(mark, 2), 48)
+        w.put(total, 32)
+        data = one[:4] + int(block * 8, 2).to_bytes(len(block), 'big') * (n // 8) + w.bytes()
+        want = ok(b'a' * n)
+        if z.verdict(data) != want:
+            sys.exit(f'{n} blocks: libbzip2 says {z.verdict(data)}, not {want}')
+        run.add('b10-many', f'{n} blocks in a stream', 'plain:stack', data, want)
+        run.add('b10-many', f'{n} streams', 'plain:stack', one * n, want)
+
+
 def main():
     cli, judge, source, corpus, work = sys.argv[1:6]
     result = sys.argv[sys.argv.index('--result') + 1] if '--result' in sys.argv else None
@@ -522,6 +548,7 @@ def main():
     broken(run, z)
     limit(run, z)
     large(run, z, corpus)
+    many(run, z)
     run.finish(f'libbzip2 {z.lib.BZ2_bzlibVersion().decode().split(",")[0]}, which this port follows', result)
 
 

@@ -52,7 +52,8 @@ class Run:
     A case is a section, a name, the mode CLI reads it in, the stream and the verdict expected.
     A mode `NAME:KEY` is CLI's mode NAME with the dictionary file `dicts` holds for it, given
     first; where `memory` holds a number of bytes for it, CLI reads its files one at a time with
-    no more address space than that, and a run that fails is that case's verdict. `agrees`
+    no more address space than that, and a run that fails is that case's verdict. `stacks` does the
+    same with a stack size, as Cinch's runtime reads it (CINCH_STACK_SIZE, such as `2M`). `agrees`
     compares CLI's verdict with the expected one.
     """
 
@@ -66,6 +67,7 @@ class Run:
         self.cases = []  # (section, name, mode, path, expected)
         self.dicts = {}
         self.memory = {}
+        self.stacks = {}
 
     def add(self, section, name, mode, data, want):
         path = self.work / section / f'{len(self.cases):06d}.bin'
@@ -92,14 +94,16 @@ class Run:
         args = [self.cli, mode.split(':')[0]]
         if mode in self.dicts:
             args.append(str(self.dicts[mode]))
-        held = self.memory.get(mode)
+        held, stack = self.memory.get(mode), self.stacks.get(mode)
         if held:
             args = ['prlimit', f'--as={held}', *args]
-        for batch in ([item] for item in items) if held else batches(items):
-            r = subprocess.run([*args, *(str(p) for _, p in batch)], capture_output=True, text=True, check=False, timeout=300)  # noqa: S603 -- our own program
+        env = {**os.environ, 'CINCH_STACK_SIZE': stack} if stack else None
+        bounds = [*([f'{held} bytes of address space'] if held else []), *([f'a stack of {stack}'] if stack else [])]
+        for batch in ([item] for item in items) if bounds else batches(items):
+            r = subprocess.run([*args, *(str(p) for _, p in batch)], capture_output=True, text=True, check=False, timeout=300, env=env)  # noqa: S603 -- our own program
             lines = r.stdout.splitlines()
-            if held and r.returncode:
-                yield batch[0][0], (f'exited {r.returncode} with {held} bytes of address space',)
+            if bounds and r.returncode:
+                yield batch[0][0], (f'exited {r.returncode} with {" and ".join(bounds)}',)
                 continue
             if r.returncode != 0 or len(lines) != len(batch):
                 sys.exit(f'{mode}: cli exited {r.returncode} with {len(lines)} lines for {len(batch)} files\n{r.stderr[-2000:]}')
