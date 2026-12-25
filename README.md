@@ -12,7 +12,7 @@ is a release.** The table says how far each codec is.
 | --- | --- | --- | --- |
 | DEFLATE, zlib, gzip | passes conformance (21,282 cases) | not started | deflate/ |
 | Zstandard | passes conformance (31,380 cases) | the standard library's | zstd/ |
-| LZ4, block and frame, both ways | passes conformance (33,060 cases) | passes, the same run | lz4/ |
+| LZ4, block and frame, both ways | passes conformance (33,105 cases) | passes, the same run | lz4/ |
 | Snappy, block and framed | passes conformance (23,074 cases) | passes, the same run | snappy/ |
 | bzip2 | passes conformance (10,299 cases) | not started | bzip2/ |
 | Brotli | passes conformance (12,224 cases) | not started | brotli/ |
@@ -159,9 +159,10 @@ carry libzstd's own message. The judge is built without libzstd's fast literal l
 with bits left over; its portable loop refuses one, as RFC 8878 requires and as we do.
 
 The `lz4-conformance` step judges lz4/cli by liblz4 and lz4_flex, both built at their pins, in
-twelve sections (lz4/conformance.py says each in full): vectors and golden files; blocks and frames
+thirteen sections (lz4/conformance.py says each in full): vectors and golden files; blocks and frames
 at fast and HC levels; prefixes; changed bytes; joined and skippable frames; dictionaries; the
-output cap and content sizes that lie; whole Silesia files. A frame's refusal must carry
+output cap and content sizes that lie; short frames that claim large blocks, read in a small address
+space; whole Silesia files. A frame's refusal must carry
 liblz4's error name, and a raw block's lz4_flex's message. Where the two differ on a block, we
 read as lz4_flex does: one that breaks only the format's end conditions is read, and a match at
 distance 0, which liblz4 reads as zeros, is refused. What lz4/compress writes for a block, or for a
