@@ -1,40 +1,41 @@
 {
- "suite": "brotli",
+ "suite": "google/brotli 1.2.1 and Mark Adler's yeast, which share no code; the port follows RFC 7932",
  "passed": 12224,
  "total": 12224,
  "date": "2026-12-25",
+ "port_commit": "5c2a05895",
  "sections": {
   "c1-shipped": {
-   "cases": 88,
-   "failed": 0
+   "passed": 88,
+   "total": 88
   },
   "c2-encoded": {
-   "cases": 216,
-   "failed": 0
+   "passed": 216,
+   "total": 216
   },
   "c3-written": {
-   "cases": 1500,
-   "failed": 0
+   "passed": 1500,
+   "total": 1500
   },
   "c4-words": {
-   "cases": 42,
-   "failed": 0
+   "passed": 42,
+   "total": 42
   },
   "c5-truncated": {
-   "cases": 1006,
-   "failed": 0
+   "passed": 1006,
+   "total": 1006
   },
   "c6-changed": {
-   "cases": 8640,
-   "failed": 0
+   "passed": 8640,
+   "total": 8640
   },
   "c7-trailing": {
-   "cases": 248,
-   "failed": 0
+   "passed": 248,
+   "total": 248
   },
   "c8-limit": {
-   "cases": 484,
-   "failed": 0
+   "passed": 484,
+   "total": 484
   }
  }
 }
