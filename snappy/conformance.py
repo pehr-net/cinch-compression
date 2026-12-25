@@ -56,6 +56,7 @@ import argparse
 import random
 import subprocess
 import sys
+from importlib.metadata import version
 from pathlib import Path
 
 import snappy
@@ -456,7 +457,7 @@ def main():
     block_cases(run, a.testdata, a.corpus, random.Random(1))
     frame_cases(run, a.corpus, random.Random(2))
     run.more = made_by_us(a.cli, run.work, a.corpus, random.Random(3))
-    run.finish('snappy', a.result)
+    run.finish(f'libsnappy, which this port follows, through python-snappy {version("python-snappy")}', a.result)
 
 
 if __name__ == '__main__':

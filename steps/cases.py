@@ -98,21 +98,22 @@ class Run:
 
     def finish(self, suite, result=None):
         """Judge, print each section's count and first failures, write the counts to `result`
-        for the registry (cinch-ports README, "The registry"), with the commit the kit shipped
-        ($PORT_COMMIT, `-dirty` where the tree differed from it), and exit 1 on any failure."""
+        for the registry (cinch-ports README, "The registry") under `suite`, which says who judged
+        the codec, with the commit the kit shipped ($PORT_COMMIT, `-dirty` where the tree differed
+        from it), and exit 1 on any failure."""
         sections = self.judge()
         failed = 0
         summary = {}
         for s in sorted(sections):
             count, fails = sections[s]
             failed += len(fails)
-            summary[s] = {'cases': count, 'failed': len(fails)}
+            summary[s] = {'passed': count - len(fails), 'total': count}
             print(f'{s}: {count} cases, {len(fails)} failed', flush=True)
             for f in fails[:20]:
                 print(f'  {f}')
         print('summary ' + json.dumps(summary))
         if result:
-            total = sum(v['cases'] for v in summary.values())
+            total = sum(v['total'] for v in summary.values())
             commit = os.environ.get('PORT_COMMIT')
             Path(result).write_text(json.dumps({'suite': suite, 'passed': total - failed, 'total': total,
                                                 'date': dt.datetime.now(dt.UTC).strftime('%Y-%m-%d'),

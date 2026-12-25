@@ -138,6 +138,10 @@ included; preset dictionaries; whole files of 10 to 41 MB, past the standard lib
 ceiling. A refusal must carry zlib's own message for the same fault. The newest run's counts are
 in conformance/deflate/result.json.
 
+Zstandard, Snappy and bzip2 are each judged by the library the port follows (upstream.json,
+`ported-from`), so no judge of theirs is independent of it: a fault taken over from that library
+would pass. DEFLATE follows libdeflate and is judged by zlib.
+
 The `zstd-conformance` step does the same for zstd/cli, judged by libzstd built at its pin, in
 nine sections (zstd/conformance.py says each in full): libzstd's own golden files; levels -7 to
 22; frames its generator draws at random; prefixes; changed bytes; several frames and skippable

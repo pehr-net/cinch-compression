@@ -326,7 +326,7 @@ def main():
     large(run, corpus)
     checks(run)
 
-    run.finish('deflate', result)
+    run.finish(f"zlib {zlib.ZLIB_RUNTIME_VERSION}, through Python's zlib module", result)
 
 
 if __name__ == '__main__':

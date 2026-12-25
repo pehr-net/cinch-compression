@@ -268,7 +268,7 @@ def main():
     dictionaries(run, z, tests, corpus)
     limit(run, z)
     large(run, z, corpus)
-    run.finish('zstd', result)
+    run.finish(f'libzstd {z.z.ZSTD_versionString().decode()}, which this port follows', result)
 
 
 if __name__ == '__main__':
