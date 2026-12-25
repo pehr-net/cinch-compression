@@ -1,0 +1,14 @@
+-- | False terminates: bzip2/decompress.cinch's `streams`, cut down, going on from the whole byte
+-- after a stream without the test that this is past where it began.
+import common/bytes (byte-at, shl, shr)
+import data/bytes (new)
+
+#[decreases(bits - at)]
+next-stream: (ends: Bytes) -> (bits: I64) -> (at: I64) -> I64
+next-stream ends bits at =
+  let next = shl (shr (wrapping-add-i64 (wrapping-add-i64 at (byte-at ends at)) 7) 3) 3 in
+  if bits <= next then at else next-stream ends bits next
+
+main: [IO] Int
+main =
+  if next-stream (new 4) 8 8 == 8 then 0 else 1

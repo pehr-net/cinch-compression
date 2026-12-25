@@ -1,13 +1,11 @@
--- | False bounds: bzip2/decompress.cinch's `link` writing to the row a byte's count names
--- after testing only that it is not negative.
-import data/bytes (len, load-le32-at, new, store-le32-at)
+-- | False bounds: bzip2/decompress.cinch's `link`, one step of it, writing to the row a byte's
+-- count names after testing only that it is not negative.
+import common/bytes (shl)
+import data/bytes (len, new, store-le32-at)
 import data/nat (to-i64)
 
-shl: I64 -> I64 -> I64
-shl x n = wrapping-shl-i64 x (wrapping-i64-to-u32 n)
-
-link: (tl + 4 <= len tt) => (tt: Bytes) -> (tl: Nat) -> (tlim: { r: I64 | r == tl }) -> (row: I64) -> (i: I64) -> Unit
-link tt tl tlim row i =
+row-write: (tl + 4 <= len tt) => (tt: Bytes) -> (tl: Nat) -> (tlim: { r: I64 | r == tl }) -> (row: I64) -> (i: I64) -> Unit
+row-write tt tl tlim row i =
   let k = shl row 2 in
   if 0 <= k then store-le32-at tt k (wrapping-i64-to-u32 (shl i 8)) else ()
 
@@ -17,6 +15,6 @@ main =
   let tn = len tt in
   if 4 <= tn then
     let tl = tn - 4 in
-    let _ = link tt tl (to-i64 tl) 1 2 in
+    let _ = row-write tt tl (to-i64 tl) 1 2 in
     0
   else 1

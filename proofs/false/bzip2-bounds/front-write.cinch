@@ -1,0 +1,13 @@
+-- | False bounds: bzip2/decompress.cinch's `store8`, which writes the move-to-front list, with
+-- its last place taken one byte too far.
+import data/bytes (len-i64, new, store-le64-at)
+import data/nat (from-i64)
+
+front-write: Bytes -> I64 -> I64 -> Unit
+front-write b i v =
+  let n = len-i64 b in
+  if 0 <= i && 8 <= n && from-i64 i <= from-i64 n - 7 then store-le64-at b i (wrapping-i64-to-u64 v) else ()
+
+main: [IO] Int
+main =
+  let _ = front-write (new 16) 0 1 in 0

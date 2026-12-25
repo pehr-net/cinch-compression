@@ -1,20 +1,18 @@
--- | False bounds: bzip2/decompress.cinch's `walk` following a row of the inverse transform
--- without comparing it with the buffer's last word.
+-- | False bounds: bzip2/decompress.cinch's `walk`, cut down, following a row of the inverse
+-- transform without comparing it with the buffer's last word.
+import common/bytes (shl, shr)
 import data/bytes (len, load-le32-at, new, set-u8-at)
 import data/nat (to-i64)
 
-shl: I64 -> I64 -> I64
-shl x n = wrapping-shl-i64 x (wrapping-i64-to-u32 n)
-
 #[decreases(n - i)]
-walk: (tl + 4 <= len tt, ol + 1 <= len out) => (tt: Bytes) -> (tl: Nat) -> (tlim: { r: I64 | r == tl }) -> (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (n: I64) -> (i: I64) -> (row: I64) -> Unit
-walk tt tl tlim out ol olim n i row =
+row-read: (tl + 4 <= len tt, ol + 1 <= len out) => (tt: Bytes) -> (tl: Nat) -> (tlim: { r: I64 | r == tl }) -> (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (n: I64) -> (i: I64) -> (row: I64) -> Unit
+row-read tt tl tlim out ol olim n i row =
   if i < n then
     let j = shl row 2 in
     if 0 <= j && 0 <= i && i <= olim then
       let t = u32-to-i64 (load-le32-at tt j) in
       let _ = set-u8-at out i (wrapping-i64-to-u8 t) in
-      walk tt tl tlim out ol olim n (wrapping-add-i64 i 1) (wrapping-shr-i64 t 8)
+      row-read tt tl tlim out ol olim n (wrapping-add-i64 i 1) (shr t 8)
     else ()
   else ()
 
@@ -27,6 +25,6 @@ main =
   if 4 <= tn && 1 <= on then
     let tl = tn - 4 in
     let ol = on - 1 in
-    let _ = walk tt tl (to-i64 tl) out ol (to-i64 ol) 4 0 0 in
+    let _ = row-read tt tl (to-i64 tl) out ol (to-i64 ol) 4 0 0 in
     0
   else 1
