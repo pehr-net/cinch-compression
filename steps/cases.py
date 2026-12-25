@@ -113,8 +113,9 @@ class Run:
         print('summary ' + json.dumps(summary))
         if result:
             total = sum(v['cases'] for v in summary.values())
+            commit = os.environ.get('PORT_COMMIT')
             Path(result).write_text(json.dumps({'suite': suite, 'passed': total - failed, 'total': total,
                                                 'date': dt.datetime.now(dt.UTC).strftime('%Y-%m-%d'),
-                                                'port_commit': os.environ.get('PORT_COMMIT'),
+                                                **({'port_commit': commit} if commit else {}),
                                                 'sections': summary}, indent=1) + '\n')
         sys.exit(1 if failed else 0)
