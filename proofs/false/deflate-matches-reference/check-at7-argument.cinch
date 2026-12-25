@@ -1,0 +1,20 @@
+-- | False matches-reference: at7 with 7 for 16383 in the last argument it reads. The same law is proved as the port has it.
+
+import data/machine (bit-and-i64)
+
+shr: I64 -> I64 -> I64
+shr x n = wrapping-shr-i64 x (wrapping-i64-to-u32 n)
+
+low: I64 -> I64
+low x = bit-and-i64 x 255
+
+mix: I64 -> I64 -> I64
+mix x y = wrapping-add-i64 x y
+
+proof regroup: (e: I64) -> (f: I64) -> (g: I64) -> (h: I64) -> (wrapping-add-i64 (wrapping-add-i64 (bit-and-i64 e 16383) (bit-and-i64 f 16383)) (wrapping-add-i64 (bit-and-i64 g 16383) (bit-and-i64 h 16383))) == mix (wrapping-add-i64 (bit-and-i64 e 16383) (bit-and-i64 g 16383)) (wrapping-add-i64 (bit-and-i64 f 16383) (bit-and-i64 h 16383))
+regroup e f g h = by bv_decide
+proof at7: (w: I64) -> (wrapping-add-i64 (wrapping-add-i64 (bit-and-i64 (wrapping-add-i64 (wrapping-mul-i64 (low (shr w 0)) 8) (wrapping-mul-i64 (low (shr w 16)) 6)) 16383) (bit-and-i64 (wrapping-add-i64 (wrapping-mul-i64 (low (shr w 32)) 4) (wrapping-mul-i64 (low (shr w 48)) 2)) 16383)) (wrapping-add-i64 (bit-and-i64 (wrapping-add-i64 (wrapping-mul-i64 (low (shr w 8)) 7) (wrapping-mul-i64 (low (shr w 24)) 5)) 16383) (bit-and-i64 (wrapping-add-i64 (wrapping-mul-i64 (low (shr w 40)) 3) (low (shr w 56))) 16383))) == mix (wrapping-add-i64 (bit-and-i64 (wrapping-add-i64 (wrapping-mul-i64 (low (shr w 0)) 8) (wrapping-mul-i64 (low (shr w 16)) 6)) 16383) (bit-and-i64 (wrapping-add-i64 (wrapping-mul-i64 (low (shr w 8)) 7) (wrapping-mul-i64 (low (shr w 24)) 5)) 16383)) (wrapping-add-i64 (bit-and-i64 (wrapping-add-i64 (wrapping-mul-i64 (low (shr w 32)) 4) (wrapping-mul-i64 (low (shr w 48)) 2)) 16383) (bit-and-i64 (wrapping-add-i64 (wrapping-mul-i64 (low (shr w 40)) 3) (low (shr w 56))) 7))
+at7 w = by simp [regroup]
+
+main: Unit -> Int
+main _ = 0

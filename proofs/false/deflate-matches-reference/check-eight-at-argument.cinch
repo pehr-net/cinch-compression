@@ -1,0 +1,12 @@
+-- | False matches-reference: eight-at with s for a in the last argument it reads. The same law is proved as the port has it.
+
+import data/machine (bit-and-i64)
+
+
+proof assoc: (x: I64) -> (y: I64) -> (z: I64) -> wrapping-add-i64 x (wrapping-add-i64 y z) == wrapping-add-i64 (wrapping-add-i64 x y) z
+assoc x y z = by bv_decide
+proof eight-at: (s: I64) -> (a: I64) -> (wrapping-add-i64 s (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 a a) a) a) a) a) a) a)) == (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 s a) a) a) a) a) a) a) s)
+eight-at s a = by simp [assoc]
+
+main: Unit -> Int
+main _ = 0

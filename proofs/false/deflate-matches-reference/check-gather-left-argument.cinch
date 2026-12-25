@@ -1,0 +1,52 @@
+-- | False matches-reference: gather-left with 0 for 56 in the last argument it reads. The same law is proved as the port has it.
+
+import data/machine (bit-and-i64)
+
+shr: I64 -> I64 -> I64
+shr x n = wrapping-shr-i64 x (wrapping-i64-to-u32 n)
+
+low: I64 -> I64
+low x = bit-and-i64 x 255
+
+pair: I64 -> I64 -> I64
+pair x y = wrapping-add-i64 x y
+
+add-a: I64 -> I64 -> I64
+add-a x y = wrapping-add-i64 x y
+
+add-c: I64 -> I64 -> I64
+add-c x y = wrapping-add-i64 x y
+
+proof assoc: (x: I64) -> (y: I64) -> (z: I64) -> wrapping-add-i64 x (wrapping-add-i64 y z) == wrapping-add-i64 (wrapping-add-i64 x y) z
+assoc x y z = by bv_decide
+proof pair-open: (x: I64) -> (y: I64) -> pair x y == (wrapping-add-i64 x y)
+pair-open x y = by bv_decide
+proof add-a-open: (x: I64) -> (y: I64) -> add-a x y == (wrapping-add-i64 x y)
+add-a-open x y = by bv_decide
+proof add-c-open: (x: I64) -> (y: I64) -> add-c x y == (wrapping-add-i64 x y)
+add-c-open x y = by bv_decide
+proof zero-right: (x: I64) -> (wrapping-add-i64 x 0) == x
+zero-right x = by bv_decide
+proof row0: (p: I64) -> (a: I64) -> (w: I64) -> (add-c (add-a p a) (low (shr w 0))) == (wrapping-add-i64 p (wrapping-add-i64 a (low (shr w 0))))
+row0 p a w = by simp [add-c-open, add-a-open, assoc]
+proof row1: (p: I64) -> (a: I64) -> (w: I64) -> (add-c (add-a p a) (wrapping-add-i64 (low (shr w 0)) (low (shr w 8)))) == (wrapping-add-i64 p (wrapping-add-i64 (wrapping-add-i64 a (low (shr w 0))) (low (shr w 8))))
+row1 p a w = by simp [add-c-open, add-a-open, assoc]
+proof row2: (p: I64) -> (a: I64) -> (w: I64) -> (add-c (add-a p a) (wrapping-add-i64 (wrapping-add-i64 (low (shr w 0)) (low (shr w 8))) (low (shr w 16)))) == (wrapping-add-i64 p (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 a (low (shr w 0))) (low (shr w 8))) (low (shr w 16))))
+row2 p a w = by simp [add-c-open, add-a-open, assoc]
+proof row3: (p: I64) -> (a: I64) -> (w: I64) -> (add-c (add-a p a) (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (low (shr w 0)) (low (shr w 8))) (low (shr w 16))) (low (shr w 24)))) == (wrapping-add-i64 p (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 a (low (shr w 0))) (low (shr w 8))) (low (shr w 16))) (low (shr w 24))))
+row3 p a w = by simp [add-c-open, add-a-open, assoc]
+proof row4: (p: I64) -> (a: I64) -> (w: I64) -> (add-c (add-a p a) (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (low (shr w 0)) (low (shr w 8))) (low (shr w 16))) (low (shr w 24))) (low (shr w 32)))) == (wrapping-add-i64 p (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 a (low (shr w 0))) (low (shr w 8))) (low (shr w 16))) (low (shr w 24))) (low (shr w 32))))
+row4 p a w = by simp [add-c-open, add-a-open, assoc]
+proof row5: (p: I64) -> (a: I64) -> (w: I64) -> (add-c (add-a p a) (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (low (shr w 0)) (low (shr w 8))) (low (shr w 16))) (low (shr w 24))) (low (shr w 32))) (low (shr w 40)))) == (wrapping-add-i64 p (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 a (low (shr w 0))) (low (shr w 8))) (low (shr w 16))) (low (shr w 24))) (low (shr w 32))) (low (shr w 40))))
+row5 p a w = by simp [add-c-open, add-a-open, assoc]
+proof row6: (p: I64) -> (a: I64) -> (w: I64) -> (add-c (add-a p a) (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (low (shr w 0)) (low (shr w 8))) (low (shr w 16))) (low (shr w 24))) (low (shr w 32))) (low (shr w 40))) (low (shr w 48)))) == (wrapping-add-i64 p (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 a (low (shr w 0))) (low (shr w 8))) (low (shr w 16))) (low (shr w 24))) (low (shr w 32))) (low (shr w 40))) (low (shr w 48))))
+row6 p a w = by simp [add-c-open, add-a-open, assoc]
+proof row7: (p: I64) -> (a: I64) -> (w: I64) -> (add-c (add-a p a) (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (low (shr w 0)) (low (shr w 8))) (low (shr w 16))) (low (shr w 24))) (low (shr w 32))) (low (shr w 40))) (low (shr w 48))) (low (shr w 56)))) == (wrapping-add-i64 p (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 a (low (shr w 0))) (low (shr w 8))) (low (shr w 16))) (low (shr w 24))) (low (shr w 32))) (low (shr w 40))) (low (shr w 48))) (low (shr w 56))))
+row7 p a w = by simp [add-c-open, add-a-open, assoc]
+proof pair-zero: (s: I64) -> pair s 0 == s
+pair-zero s = by simp [pair-open, zero-right]
+proof gather-left: (s: I64) -> (a: I64) -> (w: I64) -> (add-c (add-a (add-c (add-a (add-c (add-a (add-c (add-a (add-c (add-a (add-c (add-a (add-c (add-a (add-c (add-a (pair s 0) a) (low (shr w 0))) a) (wrapping-add-i64 (low (shr w 0)) (low (shr w 8)))) a) (wrapping-add-i64 (wrapping-add-i64 (low (shr w 0)) (low (shr w 8))) (low (shr w 16)))) a) (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (low (shr w 0)) (low (shr w 8))) (low (shr w 16))) (low (shr w 24)))) a) (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (low (shr w 0)) (low (shr w 8))) (low (shr w 16))) (low (shr w 24))) (low (shr w 32)))) a) (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (low (shr w 0)) (low (shr w 8))) (low (shr w 16))) (low (shr w 24))) (low (shr w 32))) (low (shr w 40)))) a) (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (low (shr w 0)) (low (shr w 8))) (low (shr w 16))) (low (shr w 24))) (low (shr w 32))) (low (shr w 40))) (low (shr w 48)))) a) (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (low (shr w 0)) (low (shr w 8))) (low (shr w 16))) (low (shr w 24))) (low (shr w 32))) (low (shr w 40))) (low (shr w 48))) (low (shr w 56)))) == (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 s (wrapping-add-i64 a (low (shr w 0)))) (wrapping-add-i64 (wrapping-add-i64 a (low (shr w 0))) (low (shr w 8)))) (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 a (low (shr w 0))) (low (shr w 8))) (low (shr w 16)))) (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 a (low (shr w 0))) (low (shr w 8))) (low (shr w 16))) (low (shr w 24)))) (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 a (low (shr w 0))) (low (shr w 8))) (low (shr w 16))) (low (shr w 24))) (low (shr w 32)))) (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 a (low (shr w 0))) (low (shr w 8))) (low (shr w 16))) (low (shr w 24))) (low (shr w 32))) (low (shr w 40)))) (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 a (low (shr w 0))) (low (shr w 8))) (low (shr w 16))) (low (shr w 24))) (low (shr w 32))) (low (shr w 40))) (low (shr w 48)))) (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 a (low (shr w 0))) (low (shr w 8))) (low (shr w 16))) (low (shr w 24))) (low (shr w 32))) (low (shr w 40))) (low (shr w 48))) (low (shr w 0))))
+gather-left s a w = by simp [row0, row1, row2, row3, row4, row5, row6, row7, pair-zero]
+
+main: Unit -> Int
+main _ = 0

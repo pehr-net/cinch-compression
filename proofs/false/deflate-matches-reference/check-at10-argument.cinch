@@ -1,0 +1,17 @@
+-- | False matches-reference: at10 with 0 for 56 in the last argument it reads. The same law is proved as the port has it.
+
+import data/machine (bit-and-i64)
+
+shr: I64 -> I64 -> I64
+shr x n = wrapping-shr-i64 x (wrapping-i64-to-u32 n)
+
+low: I64 -> I64
+low x = bit-and-i64 x 255
+
+proof second: (x4: I64) -> (x5: I64) -> (x6: I64) -> (x7: I64) -> (wrapping-add-i64 (bit-and-i64 (wrapping-add-i64 (wrapping-mul-i64 (low x4) 4) (wrapping-mul-i64 (low x6) 2)) 16383) (bit-and-i64 (wrapping-add-i64 (wrapping-mul-i64 (low x5) 3) (low x7)) 16383)) == (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (low x4) (wrapping-add-i64 (low x4) (low x5))) (wrapping-add-i64 (wrapping-add-i64 (low x4) (low x5)) (low x6))) (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (low x4) (low x5)) (low x6)) (low x7)))
+second x4 x5 x6 x7 = by bv_decide
+proof at10: (w: I64) -> (wrapping-add-i64 (bit-and-i64 (wrapping-add-i64 (wrapping-mul-i64 (low (shr w 32)) 4) (wrapping-mul-i64 (low (shr w 48)) 2)) 16383) (bit-and-i64 (wrapping-add-i64 (wrapping-mul-i64 (low (shr w 40)) 3) (low (shr w 56))) 16383)) == (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (low (shr w 32)) (wrapping-add-i64 (low (shr w 32)) (low (shr w 40)))) (wrapping-add-i64 (wrapping-add-i64 (low (shr w 32)) (low (shr w 40))) (low (shr w 48)))) (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (low (shr w 32)) (low (shr w 40))) (low (shr w 48))) (low (shr w 0))))
+at10 w = by simp [second]
+
+main: Unit -> Int
+main _ = 0

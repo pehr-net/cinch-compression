@@ -1,0 +1,16 @@
+-- | False matches-reference: pair-zero with 1 for s in the last argument it reads. The same law is proved as the port has it.
+
+import data/machine (bit-and-i64)
+
+pair: I64 -> I64 -> I64
+pair x y = wrapping-add-i64 x y
+
+proof pair-open: (x: I64) -> (y: I64) -> pair x y == (wrapping-add-i64 x y)
+pair-open x y = by bv_decide
+proof zero-right: (x: I64) -> (wrapping-add-i64 x 0) == x
+zero-right x = by bv_decide
+proof pair-zero: (s: I64) -> pair s 0 == 1
+pair-zero s = by simp [pair-open, zero-right]
+
+main: Unit -> Int
+main _ = 0
