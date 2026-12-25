@@ -44,7 +44,7 @@ import snappy/frame (frame-compress, frame-decompress-limit)
 import zstd/decompress (
   ZstdChecksum, ZstdCorrupt, ZstdDictionaryCorrupted, ZstdDictionaryWrong, ZstdError, ZstdLimit,
   ZstdLiteralsHeader, ZstdSourceSize, ZstdUnknownFrame, ZstdUnsupported, ZstdWindowTooLarge,
-  zstd-decompress-dict, zstd-decompress-limit)
+  zstd-decompress-dict)
 
 -- | The code an export returns, negated, for each refusal.
 code: InflateError -> I64
@@ -144,19 +144,21 @@ zstd-code e = case e of
   ZstdDictionaryCorrupted -> 1
   ZstdLimit -> 3
 
-zstd-result: Result ZstdError Bytes -> Result I64 Bytes
-zstd-result r = case r of
+-- | Every frame of `src` under a limit, with a dictionary (empty for none), the output as plain
+-- `Bytes` whatever bound it carries, a refusal as its code.
+zstd-within: Bytes -> I64 -> Bytes -> Result I64 Bytes
+zstd-within dict limit src = case zstd-decompress-dict dict limit src of
   Err e -> Err (zstd-code e)
   Ok b -> Ok b
 
 -- | Every Zstandard frame in the input, one after another.
 zstd-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
-zstd-decompress input len max-out out cap = given (zstd-result (zstd-decompress-limit (bound max-out) (lent-bytes input len))) out cap
+zstd-decompress input len max-out out cap = given (zstd-within (new 0) (bound max-out) (lent-bytes input len)) out cap
 
 -- | The same, read with a dictionary: one that `zstd --train` made, or any bytes as content.
 zstd-decompress-with-dictionary: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
 zstd-decompress-with-dictionary input len dictionary dictionary-len max-out out cap =
-  given (zstd-result (zstd-decompress-dict (lent-bytes dictionary dictionary-len) (bound max-out) (lent-bytes input len))) out cap
+  given (zstd-within (lent-bytes dictionary dictionary-len) (bound max-out) (lent-bytes input len)) out cap
 
 -- LZ4 --------------------------------------------------------------------------------
 
