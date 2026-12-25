@@ -130,6 +130,12 @@ distance 0, which liblz4 reads as zeros, is refused. What lz4/compress writes fo
 frame with the default options, must be lz4_flex's own bytes; a frame with any other options must
 carry them in its header and be read back by liblz4 and by us.
 
+For LZ4's six modules, and not the library's xxHash-32, it is proved that every access is in
+bounds, that no trap is reachable short of running out of memory, and that every loop ends. Where
+the caller gives a size or limit, the decompressed output is within it. That compression
+round-trips is tested, not proved. port.json's `proofs` has each claim in full, and what LZ4
+leaves out.
+
 Known limit: when inflate grows its output buffer part way through a call, the buffer it
 replaces is not freed: on Silesia xml, twenty calls with three growths each peak at 237 MB,
 against 14 MB when the output size is known. The fault is in Stage 3's ownership lowering, the
