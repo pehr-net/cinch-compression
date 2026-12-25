@@ -15,14 +15,24 @@
   "triage",
   "routes/crates/Cargo.toml",
   "routes/crates/Cargo.lock",
-  "competitors"
+  "competitors",
+  "cinch-compression.cinch",
+  "package.toml",
+  "docs/package-readme.md",
+  "LICENSE",
+  "NOTICE",
+  "conformance/routes"
  ],
  "sources": {
   "cinch-bindings": {
    "ship": [
-    "project/route"
+    "project"
    ]
   }
+ },
+ "exports": {
+  "module": "cinch-compression.cinch",
+  "cases": "conformance/routes"
  },
  "results": [
   "triage/results/",
