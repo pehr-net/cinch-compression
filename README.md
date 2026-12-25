@@ -11,9 +11,9 @@ is a release.** The table says how far each codec is.
 | --- | --- | --- | --- |
 | DEFLATE, zlib, gzip | passes conformance (18,929 cases); keeps memory when its output grows (below) | not started | deflate/ |
 | Zstandard | passes conformance (29,442 cases); not yet timed | the standard library's | zstd/ |
-| LZ4, block and frame, both ways | passes conformance (32,920 cases); on upstream's compiler takes 4.2 to 6.7 times lz4_flex's instructions to decompress and 7.1 to 7.5 to compress (`lz4-count`); not yet timed | passes, the same run; not yet timed | lz4/ |
+| LZ4, block and frame, both ways | passes conformance (32,924 cases); on upstream's compiler takes 4.2 to 6.7 times lz4_flex's instructions to decompress and 7.1 to 7.5 to compress (`lz4-count`); not yet timed | passes, the same run; not yet timed | lz4/ |
 | Snappy, block and framed | the standard library's, measured in the triage | the same | snappy/, planned |
-| bzip2 | the standard library's, measured in the triage | the same | bzip2/, planned |
+| bzip2 | passes conformance (10,299 cases); not yet timed | not started | bzip2/ |
 
 ### Shared code
 
@@ -136,6 +136,13 @@ the caller gives a size or limit, the decompressed output is within it. That com
 round-trips is tested, not proved. port.json's `proofs` has each claim in full, and what LZ4
 leaves out.
 
+The `bzip2-conformance` step does the same for bzip2/cli, judged by libbzip2 and bzip2(1) built at
+their pin, in nine sections (bzip2/conformance.py says each in full): bzip2's sample files; levels
+1 to 9; streams bzip2 1.0.8 reads and no longer writes, randomised blocks and odd Huffman codes
+among them; prefixes; changed bytes; several streams and trailing bytes; streams with one field
+wrong and the checksums right; the output cap; whole Silesia files. A refusal must carry
+libbzip2's own name for the fault.
+
 Known limit: when inflate grows its output buffer part way through a call, the buffer it
 replaces is not freed: on Silesia xml, twenty calls with three growths each peak at 237 MB,
 against 14 MB when the output size is known. The fault is in Stage 3's ownership lowering, the
@@ -156,6 +163,7 @@ python3 ../cinch-ports/run.py fetch                        # corpus, the upstrea
 python3 ../cinch-ports/run.py conformance                  # deflate judged by zlib
 python3 ../cinch-ports/run.py zstd-conformance             # zstd judged by libzstd
 python3 ../cinch-ports/run.py lz4-conformance              # lz4 judged by liblz4 and lz4_flex
+python3 ../cinch-ports/run.py bzip2-conformance            # bzip2 judged by libbzip2
 python3 ../cinch-ports/run.py entry -- deflate/probe.cinch FILE
 python3 ../cinch-ports/run.py triage --target girdwood     # timing: chatg, in a window
 ```
@@ -167,6 +175,7 @@ on chatg inside a window the hub opens; everything else runs on either VM.
 ## Layout
 
 - `zstd/`: Zstandard frames, blocks and sequences; the FSE and Huffman tables; the conformance driver.
+- `bzip2/`: the bzip2 decoder, its Huffman tables and checksum; the conformance driver.
 - `deflate/`: inflate, the zlib and gzip framings, CRC-32 and Adler-32, the conformance driver.
 - `lz4/`: LZ4 blocks and frames; the conformance driver, and in `judge/` lz4_flex's side of it.
 - `common/`: what two codecs share (Shared code, above).

@@ -245,6 +245,55 @@
      "decided": "2026-12-24"
     }
    ]
+  },
+  "bzip2": {
+   "since": "6a8690fc8d26c815e798c588f796eabe9d684cf0",
+   "commits": [],
+   "at_pin": [
+    {
+     "id": "bzip2-small-decoder",
+     "what": "The small decoder: a block undone in about 2.5 bytes of memory per byte of it instead of 5, at about half the speed (smallDecompress, unRLE_obuf_to_output_SMALL, BZ2_indexIntoF).",
+     "paths": [
+      "decompress.c",
+      "bzlib.c"
+     ],
+     "ours": [],
+     "class": "feature",
+     "disposition": "not-applicable",
+     "why": "One buffer set serves a whole file, 4.75 MB at level 9; no caller here is short of that.",
+     "recorded": "2026-12-24",
+     "decided": "2026-12-24"
+    },
+    {
+     "id": "bzip2-streaming",
+     "what": "Decoding a stream in pieces, input and output as they come (BZ2_bzDecompress's saved state).",
+     "paths": [
+      "bzlib.c",
+      "decompress.c"
+     ],
+     "ours": [
+      "bzip2/decompress.cinch"
+     ],
+     "class": "feature",
+     "disposition": "pending",
+     "why": "The whole-buffer API comes first; a file's output is held block by block, so a caller that takes blocks one at a time is a small step.",
+     "recorded": "2026-12-24"
+    },
+    {
+     "id": "bzip2-compress",
+     "what": "Compression: the block sort and its fallback, the choice of tables, and the bit writer (blocksort.c, compress.c, BZ2_hbMakeCodeLengths).",
+     "paths": [
+      "blocksort.c",
+      "compress.c",
+      "huffman.c"
+     ],
+     "ours": [],
+     "class": "feature",
+     "disposition": "pending",
+     "why": "Decompression first, by the plan; the standard library has no bzip2 compressor to fall back on.",
+     "recorded": "2026-12-24"
+    }
+   ]
   }
  }
 }
