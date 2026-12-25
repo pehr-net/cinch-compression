@@ -112,10 +112,11 @@ read-counts src at stop most max-log =
 -- | Counts from symbol `s` of `n` on, `remaining` being one more than the probability still to
 -- share out, reading at most `fuel` counts. The bit position past the last count, or -1 when
 -- the counts do not add up.
+#[decreases(fuel)]
 counts-from: Bytes -> I64 -> Bytes -> I64 -> I64 -> I64 -> I64 -> I64
 counts-from src p norm s n remaining fuel =
   if le-i64 remaining 1 then (if eq-i64 remaining 1 then p else -1)
-  else if le-i64 fuel 0 || ge-i64 s n then -1
+  else if fuel <= 0 || n <= s then -1
   else
     let bits = wrapping-add-i64 (highbit remaining) 1 in
     let threshold = shl 1 (wrapping-sub-i64 bits 1) in
@@ -138,11 +139,12 @@ counts-from src p norm s n remaining fuel =
 -- | The run of further zero counts after a zero count, in two-bit pieces, 3 meaning another
 -- piece follows: the count in the low 16 bits, the bits read above them. A run past `most`
 -- symbols is cut there, which its caller refuses.
+#[decreases(most - i)]
 zero-run: Bytes -> I64 -> I64 -> I64 -> I64
 zero-run src p i most =
   let more = bit-and-i64 (low-word src (wrapping-add-i64 p (shl i 1))) 3 in
   let run = wrapping-add-i64 (wrapping-mul-i64 i 3) more in
-  if ge-i64 i most then bit-or-i64 run (shl (shl i 1) 16)
+  if most <= i then bit-or-i64 run (shl (shl i 1) 16)
   else if ne-i64 more 3 then bit-or-i64 run (shl (wrapping-add-i64 (shl i 1) 2) 16)
   else zero-run src p (wrapping-add-i64 i 1) most
 
@@ -169,9 +171,10 @@ build-fse norm n log base =
 
 -- | Symbols of probability below one take a state each from the table's end; every symbol's
 -- first state number goes into `next`. The last cell left for the others.
+#[decreases(n - s)]
 low-counts: Bytes -> I64 -> I64 -> Bytes -> Bytes -> I64 -> I64
 low-counts norm s n table next high =
-  if ge-i64 s n then high
+  if n <= s then high
   else
     let c = w-get norm s in
     let low = lt-i64 c 0 in
@@ -180,9 +183,10 @@ low-counts norm s n table next high =
     low-counts norm (wrapping-add-i64 s 1) n table next (if low then wrapping-sub-i64 high 1 else high)
 
 -- | Each symbol as many times as its count, in symbol order.
+#[decreases(n - s)]
 lay: Bytes -> I64 -> I64 -> Bytes -> I64 -> Unit
 lay norm s n order at =
-  if ge-i64 s n then ()
+  if n <= s then ()
   else
     let c = w-get norm s in
     let stop = if gt-i64 c 0 then wrapping-add-i64 at c else at in
@@ -190,27 +194,30 @@ lay norm s n order at =
     let _ = w-fill order ol at stop s in
     lay norm (wrapping-add-i64 s 1) n order stop
 
+#[decreases(stop - i)]
 w-fill: (t: Bytes) -> (tl: { l: I64 | l + 8 <= len-i64 t }) -> I64 -> I64 -> I64 -> Unit
 w-fill t tl i stop v =
-  if ge-i64 i stop then ()
+  if stop <= i then ()
   else
     let _ = w-put t tl i v in
     w-fill t tl (wrapping-add-i64 i 1) stop v
 
 -- | The laid-out symbols spread over the cells up to `high`, `step` apart: every cell is
 -- visited once, since the step is odd and the size a power of two.
+#[decreases(size - i)]
 spread: (table: Bytes) -> (tl: { l: I64 | l + 8 <= len-i64 table }) -> (order: Bytes) -> (ol: { l: I64 | l + 8 <= len-i64 order }) -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> Unit
 spread table tl order ol i size pos step high j =
-  if ge-i64 i size then ()
+  if size <= i then ()
   else
     let to = bit-and-i64 (wrapping-add-i64 pos step) (wrapping-sub-i64 size 1) in
     let here = le-i64 pos high in
     let _ = (if here then w-put table tl pos (w-at order ol j) else ()) in
     spread table tl order ol (wrapping-add-i64 i 1) size to step high (if here then wrapping-add-i64 j 1 else j)
 
+#[decreases(size - i)]
 cells: (table: Bytes) -> (tl: { l: I64 | l + 8 <= len-i64 table }) -> (next: Bytes) -> (nl: { l: I64 | l + 8 <= len-i64 next }) -> (base: Bytes) -> (bl: { l: I64 | l + 8 <= len-i64 base }) -> I64 -> I64 -> I64 -> Unit
 cells table tl next nl base bl i size log =
-  if ge-i64 i size then ()
+  if size <= i then ()
   else
     let s = w-at table tl i in
     let x = w-at next nl s in
@@ -259,18 +266,20 @@ read-huffman src at stop =
         let n = read-weights src body past weights in
         if lt-i64 n 0 then HuffBad else huff-from weights n past
 
+#[decreases(n - i)]
 nibbles: Bytes -> I64 -> Bytes -> I64 -> I64 -> Unit
 nibbles src body weights i n =
-  if ge-i64 i n then ()
+  if n <= i then ()
   else
     let b = byte-at src (wrapping-add-i64 body (shr i 1)) in
     let _ = w-set weights i (if eq-i64 (bit-and-i64 i 1) 0 then shr b 4 else bit-and-i64 b 15) in
     nibbles src body weights (wrapping-add-i64 i 1) n
 
 -- | The base words of an FSE table whose symbols are plain numbers: symbol `s` at bit 32.
+#[decreases(n - s)]
 number-bases: Bytes -> I64 -> I64 -> Unit
 number-bases b s n =
-  if ge-i64 s n then ()
+  if n <= s then ()
   else
     let _ = w-set b s (shl s 32) in
     number-bases b (wrapping-add-i64 s 1) n
@@ -297,9 +306,10 @@ read-weights src at stop weights =
 
 -- | Two interleaved states giving a weight each in turn, until one needs bits below `floor`:
 -- then the other's last weight ends the list. libzstd: FSE_decompress_usingDTable_generic.
+#[decreases(254 - i)]
 two-states: (src: Bytes) -> (sl: { l: I64 | l + 8 <= len-i64 src }) -> I64 -> I64 -> (table: Bytes) -> (tl: { l: I64 | l + 8 <= len-i64 table }) -> I64 -> I64 -> Bytes -> I64 -> I64
 two-states src sl p floor table tl s other weights i =
-  if ge-i64 i 254 then -1
+  if 254 <= i then -1
   else
     let e = w-at table tl s in
     let _ = w-set weights i (shr e 32) in
@@ -314,9 +324,10 @@ two-states src sl p floor table tl s other weights i =
 
 -- | How many of the `n` weights there are of each, into `ranks`; the sum of 2^(weight - 1),
 -- or -1 for a weight past the longest code.
+#[decreases(n - i)]
 tally: Bytes -> I64 -> I64 -> Bytes -> I64 -> I64
 tally weights i n ranks total =
-  if ge-i64 i n then total
+  if n <= i then total
   else
     let w = w-get weights i in
     if gt-i64 w huf-max-log then -1
@@ -349,17 +360,19 @@ huff-from weights n past =
       Huff table log past
 
 -- | Where the codes of each weight below `stop` start in the table: the lighter weights' first.
+#[decreases(stop - w)]
 rank-starts: Bytes -> Bytes -> I64 -> I64 -> I64 -> Unit
 rank-starts ranks starts w stop at =
-  if ge-i64 w stop then ()
+  if stop <= w then ()
   else
     let _ = w-set starts w at in
     let here = shl (w-get ranks w) (wrapping-sub-i64 w 1) in
     rank-starts ranks starts (wrapping-add-i64 w 1) stop (wrapping-add-i64 at here)
 
+#[decreases(n - s)]
 place-codes: (weights: Bytes) -> (wl: { l: I64 | l + 8 <= len-i64 weights }) -> I64 -> I64 -> Bytes -> (table: Bytes) -> (tl: { l: I64 | l + 4 <= len-i64 table }) -> I64 -> Unit
 place-codes weights wl s n starts table tl log =
-  if ge-i64 s n then ()
+  if n <= s then ()
   else
     let w = w-at weights wl s in
     if eq-i64 w 0 then place-codes weights wl (wrapping-add-i64 s 1) n starts table tl log
@@ -371,9 +384,10 @@ place-codes weights wl s n starts table tl log =
       let _ = tab-fill table tl at stop (wrapping-i64-to-u32 (bit-or-i64 s (wrapping-shl-i64 bits 8))) in
       place-codes weights wl (wrapping-add-i64 s 1) n starts table tl log
 
+#[decreases(stop - i)]
 tab-fill: (t: Bytes) -> (tl: { l: I64 | l + 4 <= len-i64 t }) -> I64 -> I64 -> U32 -> Unit
 tab-fill t tl i stop v =
-  if ge-i64 i stop then ()
+  if stop <= i then ()
   else
     let _ = store4 t tl (wrapping-shl-i64 i 2) v in
     tab-fill t tl (wrapping-add-i64 i 1) stop v
@@ -417,9 +431,10 @@ four-symbols src sl p table tl down out ol o =
   wrapping-sub-i64 p (u32-to-i64 (wrapping-add-u32 (wrapping-add-u32 n0 n1) (wrapping-add-u32 n2 n3)))
 
 -- | `k` times four symbols, and the position after them.
+#[decreases(k)]
 huf-fours: (src: Bytes) -> (sl: { l: I64 | l + 8 <= len-i64 src }) -> I64 -> (table: Bytes) -> (tl: { l: I64 | l + 4 <= len-i64 table }) -> U32 -> (out: Bytes) -> (ol: { l: I64 | l + 4 <= len-i64 out }) -> I64 -> I64 -> I64
 huf-fours src sl p table tl down out ol o k =
-  if le-i64 k 0 then p
+  if k <= 0 then p
   else
     let p2 = four-symbols src sl p table tl down out ol o in
     huf-fours src sl p2 table tl down out ol (wrapping-add-i64 o 4) (wrapping-sub-i64 k 1)
@@ -428,12 +443,13 @@ huf-fours src sl p table tl down out ol o k =
 -- each from its own position, decoded in turn, so their table lookups overlap; the last stream
 -- runs to `n` symbols in all. True when each stream ends exactly at its own floor. libzstd:
 -- HUF_decompress4X1_usingDTable_internal_body.
+#[decreases(k)]
 huf-four-streams: (src: Bytes) -> (sl: { l: I64 | l + 8 <= len-i64 src }) -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> (table: Bytes) -> (tl: { l: I64 | l + 4 <= len-i64 table }) -> U32 -> (out: Bytes) -> (ol: { l: I64 | l + 4 <= len-i64 out }) -> I64 -> I64 -> I64 -> I64 -> Bool
 huf-four-streams src sl p1 f1 p2 f2 p3 f3 p4 f4 table tl down out ol part n o k =
   let o2 = wrapping-add-i64 o part in
   let o3 = wrapping-add-i64 o2 part in
   let o4 = wrapping-add-i64 o3 part in
-  if le-i64 k 0 then
+  if k <= 0 then
     let q1 = huf-stream src sl p1 table tl down out ol o part in
     let q2 = huf-stream src sl p2 table tl down out ol o2 (shl part 1) in
     let q3 = huf-stream src sl p3 table tl down out ol o3 (wrapping-add-i64 (shl part 1) part) in
@@ -446,9 +462,10 @@ huf-four-streams src sl p1 f1 p2 f2 p3 f3 p4 f4 table tl down out ol part n o k 
     let q4 = four-symbols src sl p4 table tl down out ol o4 in
     huf-four-streams src sl q1 f1 q2 f2 q3 f3 q4 f4 table tl down out ol part n (wrapping-add-i64 o 4) (wrapping-sub-i64 k 1)
 
+#[decreases(stop - o)]
 huf-ones: (src: Bytes) -> (sl: { l: I64 | l + 8 <= len-i64 src }) -> I64 -> (table: Bytes) -> (tl: { l: I64 | l + 4 <= len-i64 table }) -> U32 -> Bytes -> I64 -> I64 -> I64
 huf-ones src sl p table tl down out o stop =
-  if ge-i64 o stop then p
+  if stop <= o then p
   else
     let e = u32-to-i64 (huf-at table tl down (top-word src sl p)) in
     let _ = byte-put out o e in

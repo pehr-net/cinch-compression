@@ -141,9 +141,10 @@ ml-bases _ =
   let _ = base-list t 32 ml-values ml-extra in
   t
 
+#[decreases(n - i)]
 ml-plain: Bytes -> I64 -> I64 -> Unit
 ml-plain t i n =
-  if ge-i64 i n then ()
+  if n <= i then ()
   else
     let _ = w-set t i (base-word (wrapping-add-i64 i 3) 0) in
     ml-plain t (wrapping-add-i64 i 1) n
@@ -156,9 +157,10 @@ of-bases _ =
   let _ = of-fill t 0 32 in
   t
 
+#[decreases(n - c)]
 of-fill: Bytes -> I64 -> I64 -> Unit
 of-fill t c n =
-  if ge-i64 c n then ()
+  if n <= c then ()
   else
     let _ = w-set t c (base-word (if lt-i64 c 2 then c else wrapping-sub-i64 (shl 1 c) 3) c) in
     of-fill t (wrapping-add-i64 c 1) n
@@ -231,31 +233,35 @@ data Dictionary = {
 -- | Copy `n` bytes 16 at a time, up to 15 past the end: `dst` and `src` have that room, and
 -- where they are one buffer `d - s` is at least 16. `dl` and `sl` are their `last16`. libzstd:
 -- ZSTD_wildcopy.
+#[decreases(n)]
 copy-wide: (dst: Bytes) -> (dl: { l: I64 | l + 16 <= len-i64 dst }) -> I64 -> (src: Bytes) -> (sl: { l: I64 | l + 16 <= len-i64 src }) -> I64 -> I64 -> Unit
 copy-wide dst dl d src sl s n =
-  if le-i64 n 0 then ()
+  if n <= 0 then ()
   else
     let _ = (if 0 <= s && s <= sl && 0 <= d && d <= dl then store-u128-at dst d (load-u128-at src s) else ()) in
     copy-wide dst dl (wrapping-add-i64 d 16) src sl (wrapping-add-i64 s 16) (wrapping-sub-i64 n 16)
 
 -- | The same 8 at a time, in one buffer, `d - s` at least 8.
+#[decreases(n)]
 copy-words: (out: Bytes) -> (ol: { l: I64 | l + 16 <= len-i64 out }) -> I64 -> I64 -> I64 -> Unit
 copy-words out ol d s n =
-  if le-i64 n 0 then ()
+  if n <= 0 then ()
   else
     let _ = (if 0 <= s && s <= ol && 0 <= d && d <= ol then store-le64-at out d (load-le64-at out s) else ()) in
     copy-words out ol (wrapping-add-i64 d 8) (wrapping-add-i64 s 8) (wrapping-sub-i64 n 8)
 
+#[decreases(n)]
 copy-bytes: Bytes -> I64 -> I64 -> I64 -> Unit
 copy-bytes out d s n =
-  if le-i64 n 0 then ()
+  if n <= 0 then ()
   else
     let _ = byte-put out d (byte-at out s) in
     copy-bytes out (wrapping-add-i64 d 1) (wrapping-add-i64 s 1) (wrapping-sub-i64 n 1)
 
+#[decreases(n)]
 splat: (out: Bytes) -> (ol: { l: I64 | l + 16 <= len-i64 out }) -> I64 -> U64 -> I64 -> Unit
 splat out ol d w n =
-  if le-i64 n 0 then ()
+  if n <= 0 then ()
   else
     let _ = (if 0 <= d && d <= ol then store-le64-at out d w else ()) in
     splat out ol (wrapping-add-i64 d 8) w (wrapping-sub-i64 n 8)
@@ -429,9 +435,10 @@ cell-next c = bit-and-i64 c 65535
 -- `srcl`, `lll`, `offl` and `mll` are the `last8` of the buffers they follow, `lbl` and `ol`
 -- the `last16`. The loads and the first 16 bytes of each copy are made here rather than by a
 -- function: a buffer handed to one is counted up and down, even where the call is inlined.
+#[decreases(n)]
 sequences: (src: Bytes) -> (srcl: { l: I64 | l + 8 <= len-i64 src }) -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> (ll: Bytes) -> (lll: { l: I64 | l + 8 <= len-i64 ll }) -> (off: Bytes) -> (offl: { l: I64 | l + 8 <= len-i64 off }) -> (ml: Bytes) -> (mll: { l: I64 | l + 8 <= len-i64 ml }) -> (lb: Bytes) -> (lbl: { l: I64 | l + 16 <= len-i64 lb }) -> I64 -> I64 -> (out: Bytes) -> (ol: { l: I64 | l + 16 <= len-i64 out }) -> I64 -> I64 -> I64 -> I64 -> I64 -> Run
 sequences src srcl p p-end sl so sm n ll lll off offl ml mll lb lbl lp l-end out ol op top r0 r1 r2 =
-  if le-i64 n 0 then (if eq-i64 p p-end then Run op lp r0 r1 r2 else RunBad)
+  if n <= 0 then (if eq-i64 p p-end then Run op lp r0 r1 r2 else RunBad)
   else
     let il = wrapping-shl-i64 sl 3 in
     let io = wrapping-shl-i64 so 3 in
@@ -742,17 +749,22 @@ dictionary cs b =
 
 -- | Every frame in the input, joined.
 zstd-decompress: Bytes -> Result ZstdError Bytes
-zstd-decompress src = zstd-decompress-dict (new 0) no-limit src
+zstd-decompress src = case zstd-decompress-dict (new 0) no-limit src of
+  Ok b -> Ok b
+  Err e -> Err e
 
 -- | Every frame in the input, refused past `limit` bytes of output.
-zstd-decompress-limit: I64 -> Bytes -> Result ZstdError Bytes
+zstd-decompress-limit: (limit: I64) -> (src: Bytes) -> Result ZstdError { b: Bytes | len-i64 b <= limit }
 zstd-decompress-limit limit src = zstd-decompress-dict (new 0) limit src
 
 -- | Every frame in the input, read with the dictionary `dict` (empty for none), refused past
 -- `limit` bytes of output. libzstd: ZSTD_decompress_usingDict.
-zstd-decompress-dict: Bytes -> I64 -> Bytes -> Result ZstdError Bytes
+zstd-decompress-dict: (dict: Bytes) -> (limit: I64) -> (src: Bytes) -> Result ZstdError { b: Bytes | len-i64 b <= limit }
 zstd-decompress-dict dict limit src =
   let cs = codes () in
   case dictionary cs dict of
     Err e -> Err e
-    Ok d -> frames cs d limit src 0 False Nil 0 (len-i64 src)
+    Ok d -> case frames cs d limit src 0 False Nil 0 (len-i64 src) of
+      Err e -> Err e
+      -- The blocks hold to the limit as they are read; this test is what the type rests on.
+      Ok b -> if len-i64 b <= limit then Ok b else Err ZstdLimit

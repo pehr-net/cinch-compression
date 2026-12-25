@@ -1,4 +1,4 @@
--- | The test suite, on both compilers and with no file or library beside it: each codec reads
+-- | The test suite, with no file or library beside it: each codec reads
 -- short streams its reference library wrote, refuses a damaged one, and holds to an output
 -- limit; LZ4 and Snappy also read back what they write. It says in seconds that all five
 -- codecs build and work. What the port accepts and refuses is judged by the conformance steps.
@@ -28,7 +28,8 @@ import snappy/frame as snappy-frame
 import zstd/decompress (zstd-decompress, zstd-decompress-limit)
 
 -- | A test's name and whether it passed.
-type Test = Test String Bool
+data Test
+  | Test: String -> Bool -> Test
 
 -- Inputs and streams ------------------------------------------------------------------------
 
@@ -84,7 +85,7 @@ pairs from out i n =
     let hi = digit (byte-at from at) in
     let lo = digit (byte-at from (wrapping-add-i64 at 1)) in
     let _ = byte-put out i (wrapping-add-i64 (shl hi 4) lo) in
-    pairs from out (i + 1) n
+    pairs from out (wrapping-add-i64 i 1) n
   else ()
 
 digit: I64 -> I64
@@ -104,7 +105,7 @@ copy: Bytes -> Bytes -> I64 -> I64 -> Unit
 copy from out i n =
   if i < n then
     let _ = byte-put out i (byte-at from i) in
-    copy from out (i + 1) n
+    copy from out (wrapping-add-i64 i 1) n
   else ()
 
 -- Codecs, each as Bytes to an output or a refusal -------------------------------------------
@@ -155,7 +156,7 @@ snap-frame b = case snappy-frame/frame-decompress b of
 same-from: Bytes -> Bytes -> I64 -> I64 -> Bool
 same-from a b i n =
   if i < n then
-    if eq-i64 (byte-at a i) (byte-at b i) then same-from a b (i + 1) n else False
+    if eq-i64 (byte-at a i) (byte-at b i) then same-from a b (wrapping-add-i64 i 1) n else False
   else True
 
 reads: String -> Bytes -> Option Bytes -> Test

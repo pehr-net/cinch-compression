@@ -35,9 +35,9 @@
    "script": "steps/fetch.sh"
   },
   "test": {
-   "help": "reads only: the test suite (main.cinch) on the seed compiler, cinch run; arguments added",
+   "help": "reads only: the test suite (main.cinch) built by Stage 3 and run, the same as stage3: the seed compiler refuses the shared modules' measures (README, Friction met); argument: the optimisation level (2)",
    "sandbox": "build",
-   "script": "steps/test.sh"
+   "script": "steps/suite.sh"
   },
   "stage3": {
    "help": "reads only: the test suite (main.cinch) built by Stage 3 and run; argument: the optimisation level (2)",
@@ -331,7 +331,7 @@
    "excluded": "the input is a Bytes this process owns, never shared during a call"
   },
   "snappy:effects/pure-core": {
-   "claim": "no export of common/bytes, find, match and snappy/block, compress and frame has an effect in its type, and none of the modules declares a prim or an axiom or calls the raw layer directly but for the one trusted. decode, compress-into, common/bytes' byte-put and common/match's copy-match, copy-run and copy-literal write into buffers their caller passes, which the type does not say (effects/bounded-writes). Trusted: prim/simd-ext, the standard library's CRC-32C instructions, for the frame checksum",
+   "claim": "no export of common/bytes, find, match and snappy/block, compress and frame has an effect in its type, and none of the modules declares a prim or an axiom or calls the raw layer directly but for the one trusted. decode, compress-into, common/bytes' byte-put, put-le32, store4 and store8 and common/match's copy-match, copy-run and copy-literal write into buffers their caller passes, which the type does not say (effects/bounded-writes). Trusted: prim/simd-ext, the standard library's CRC-32C instructions, for the frame checksum",
    "entry": "proofs/snappy-check.cinch",
    "surface": [
     "common/bytes.cinch",
@@ -377,7 +377,7 @@
    "false": "proofs/false/snappy-effects-foreign"
   },
   "snappy:effects/bounded-writes": {
-   "excluded": "the exports meant for callers write into buffers they allocate and return; decode, compress-into, byte-put and common/match's copies write into a buffer their caller hands them, within its bounds (parser/bounds), and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83)"
+   "excluded": "the exports meant for callers write into buffers they allocate and return; decode, compress-into, common/bytes' byte-put, put-le32, store4 and store8 and common/match's copies write into a buffer their caller hands them, within its bounds (parser/bounds), and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83)"
   },
   "snappy:parser/bounded-resources": {
    "excluded": "by reading: every loop's recursion is a tail call, and the output is held to the caller's limit (kernel/bounded-output); decompress and frame-decompress pass none of the caller's, so their output is bounded only by the format's 64 bytes from 3"
@@ -407,7 +407,7 @@
    "excluded": "not proved: the wide copies in common/match and the 8-byte search in common/find are not shown equal to their byte-at-a-time forms; conformance tests both (conformance/lz4/result.json)"
   },
   "lz4:effects/pure-core": {
-   "claim": "no export of lz4/block, lz4/frame, lz4/compress, common/bytes, common/match and common/find has an effect in its type. Six of them write into a Bytes their caller passes, which the type does not say: byte-put and put-le32 in common/bytes, copy-literal, copy-match and copy-run in common/match, and decode in lz4/block; every other export's result depends on its arguments alone and it changes none of them",
+   "claim": "no export of lz4/block, lz4/frame, lz4/compress, common/bytes, common/match and common/find has an effect in its type. Eight of them write into a Bytes their caller passes, which the type does not say: byte-put, put-le32, store4 and store8 in common/bytes, copy-literal, copy-match and copy-run in common/match, and decode in lz4/block; every other export's result depends on its arguments alone and it changes none of them",
    "entry": "proofs/lz4-check.cinch",
    "surface": [
     "lz4/block.cinch",
@@ -447,7 +447,7 @@
    "false": "proofs/false/lz4-effects-foreign"
   },
   "lz4:effects/bounded-writes": {
-   "excluded": "six exports write into a Bytes their caller passes (byte-put and put-le32 in common/bytes, copy-literal, copy-match and copy-run in common/match, and decode in lz4/block), and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83); that every such write is in bounds is parser/bounds. The compressors and decompressors write only into buffers they allocate themselves"
+   "excluded": "eight exports write into a Bytes their caller passes (byte-put, put-le32, store4 and store8 in common/bytes, copy-literal, copy-match and copy-run in common/match, and decode in lz4/block), and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83); that every such write is in bounds is parser/bounds. The compressors and decompressors write only into buffers they allocate themselves"
   },
   "lz4:parser/bounds": {
    "claim": "every byte read, write and copy in lz4/block, lz4/frame, lz4/compress, common/bytes, common/match and common/find is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site. No match lz4/block copies starts before the first output byte its block may read (`low`: the frame's start for linked blocks, else the block's), so none returns bytes an earlier block or frame, or decode's caller, left in the buffer: copy-history, and reach for the matches copied in place, state it as a precondition, taking common/match's copy-match to read upward from op less the distance it is given, which is by reading. The standard library's xxHash-32, which the frame's checksums call on input and output bytes, is outside the claim",
@@ -587,7 +587,7 @@
    "excluded": "the port has no bzip2 encoder"
   },
   "bzip2:effects/pure-core": {
-   "claim": "no export of bzip2/decompress, bzip2/huffman, bzip2/crc, bzip2/randtable, common/bytes, common/match and common/pieces has an effect in its type. Six of them write into a Bytes their caller passes, which the type does not say: build-group in bzip2/huffman, byte-put and put-le32 in common/bytes, and copy-literal, copy-match and copy-run in common/match; every other export's result depends on its arguments alone and it changes none of them",
+   "claim": "no export of bzip2/decompress, bzip2/huffman, bzip2/crc, bzip2/randtable, common/bytes, common/match and common/pieces has an effect in its type. Eight of them write into a Bytes their caller passes, which the type does not say: build-group in bzip2/huffman, byte-put, put-le32, store4 and store8 in common/bytes, and copy-literal, copy-match and copy-run in common/match; every other export's result depends on its arguments alone and it changes none of them",
    "entry": "proofs/bzip2-check.cinch",
    "surface": [
     "bzip2/decompress.cinch",
@@ -630,7 +630,121 @@
    "false": "proofs/false/bzip2-effects-foreign"
   },
   "bzip2:effects/bounded-writes": {
-   "excluded": "six exports write into a Bytes their caller passes (build-group in bzip2/huffman, byte-put and put-le32 in common/bytes, and copy-literal, copy-match and copy-run in common/match), and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83); that every such write is in bounds is parser/bounds. decompress and decompress-limit write only into buffers they allocate themselves"
+   "excluded": "eight exports write into a Bytes their caller passes (build-group in bzip2/huffman, byte-put, put-le32, store4 and store8 in common/bytes, and copy-literal, copy-match and copy-run in common/match), and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83); that every such write is in bounds is parser/bounds. decompress and decompress-limit write only into buffers they allocate themselves"
+  },
+  "zstd:parser/bounds": {
+   "claim": "every byte read, write and copy in zstd/decompress, zstd/entropy, common/bytes, common/match and common/pieces is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site, most against a limit found once and passed in with its bound in its type. It says where memory is touched, not that the output is right: a load past its limit gives 0 and a store past it is dropped; the standard library's xxHash-64, which a frame's checksum calls on the output, is outside the claim",
+   "check": "proofs/zstd-check.cinch",
+   "proved": [
+    "zstd/decompress.cinch",
+    "zstd/entropy.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch",
+    "common/pieces.cinch"
+   ],
+   "false": "proofs/false/zstd-bounds"
+  },
+  "zstd:parser/no-fault": {
+   "claim": "no trap is reachable from any input in zstd/decompress, zstd/entropy, common/bytes, common/match and common/pieces: every nat/from-i64 carries its 0 <= x evidence, every Nat subtraction (a length less 16, 8, 4 or 1, for the last place an access may start) its evidence that the length is no smaller, nothing divides, and every shift is a total wrapping form; running out of memory is outside the claim, and the standard library's xxHash-64, which a frame's checksum calls on the output, is outside the claim",
+   "check": "proofs/zstd-check.cinch",
+   "proved": [
+    "zstd/decompress.cinch",
+    "zstd/entropy.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch",
+    "common/pieces.cinch"
+   ],
+   "false": "proofs/false/zstd-no-fault"
+  },
+  "zstd:parser/terminates": {
+   "claim": "every loop in zstd/decompress, zstd/entropy, common/bytes, common/match and common/pieces terminates on every input, by a measure the checker proves (input left, counts, sequences, symbols or cells left, bytes left to copy); a walk down a list needs no stated measure; the standard library's xxHash-64, which a frame's checksum calls on the output, is outside the claim",
+   "check": "proofs/zstd-check.cinch",
+   "proved": [
+    "zstd/decompress.cinch",
+    "zstd/entropy.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch",
+    "common/pieces.cinch"
+   ],
+   "false": "proofs/false/zstd-terminates"
+  },
+  "zstd:kernel/bounded-output": {
+   "claim": "the buffer zstd-decompress-limit or zstd-decompress-dict returns is never longer than the limit its caller gives, by their types. It is about the buffer returned, not the memory used on the way; zstd-decompress takes no limit and is outside it",
+   "check": "proofs/zstd-check.cinch",
+   "proved": [
+    "zstd/decompress.cinch"
+   ],
+   "false": "proofs/false/zstd-bounded-output"
+  },
+  "zstd:parser/verify-implies-safe-read": {
+   "excluded": "the decoder checks as it reads: there is no separate validator whose verdict a reader relies on"
+  },
+  "zstd:parser/validator-matches-spec": {
+   "excluded": "no spec of RFC 8878 written apart from the code; acceptance rests on conformance against libzstd (conformance/zstd/result.json)"
+  },
+  "zstd:parser/round-trip": {
+   "excluded": "the port has no Zstandard encoder"
+  },
+  "zstd:parser/non-malleable": {
+   "excluded": "Zstandard claims no deterministic encoding: many frames decompress to one output"
+  },
+  "zstd:parser/single-fetch": {
+   "excluded": "the input is a Bytes this process owns, never shared during a call; wide loads read overlapping bytes again, so a shared buffer would need this key"
+  },
+  "zstd:parser/bounded-resources": {
+   "excluded": "covered by kernel/bounded-output for what is returned. By reading, not proof: every recursion is a tail call; a frame's working output is sized by its content size, held to what its input can expand to, or doubles as it fills; and zstd-decompress passes no limit"
+  },
+  "zstd:kernel/matches-reference": {
+   "excluded": "not proved: that the word-wide copies and the table lookups equal their bytewise and bitwise definitions is tested by conformance against libzstd alone"
+  },
+  "zstd:effects/pure-core": {
+   "claim": "no export of zstd/decompress, zstd/entropy, common/bytes, common/match and common/pieces has an effect in its type. Ten of them write into a Bytes their caller passes, which the type does not say: w-set, huf-stream and huf-four-streams in zstd/entropy, byte-put, put-le32, store4 and store8 in common/bytes, and copy-literal, copy-match and copy-run in common/match; every other export's result depends on its arguments alone and it changes none of them",
+   "entry": "proofs/zstd-check.cinch",
+   "surface": [
+    "zstd/decompress.cinch",
+    "zstd/entropy.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch",
+    "common/pieces.cinch"
+   ],
+   "false": "proofs/false/zstd-effects-ambient"
+  },
+  "zstd:effects/capability-only": {
+   "claim": "no export of zstd/decompress, zstd/entropy, common/bytes, common/match and common/pieces does input or output, so none needs a capability or takes authority without one",
+   "entry": "proofs/zstd-check.cinch",
+   "surface": [
+    "zstd/decompress.cinch",
+    "zstd/entropy.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch",
+    "common/pieces.cinch"
+   ],
+   "false": "proofs/false/zstd-effects-ambient"
+  },
+  "zstd:effects/foreign-listed": {
+   "claim": "zstd/decompress, zstd/entropy, common/bytes, common/match and common/pieces call no C symbol of their own; what the standard library calls is the compiler's",
+   "entry": "proofs/zstd-check.cinch",
+   "surface": [
+    "zstd/decompress.cinch",
+    "zstd/entropy.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch",
+    "common/pieces.cinch"
+   ],
+   "foreign": [],
+   "false": "proofs/false/zstd-effects-foreign"
+  },
+  "zstd:effects/bounded-writes": {
+   "excluded": "ten exports write into a Bytes their caller passes (w-set, huf-stream and huf-four-streams in zstd/entropy, byte-put, put-le32, store4 and store8 in common/bytes, and copy-literal, copy-match and copy-run in common/match), and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83); that every such write is in bounds is parser/bounds. The exports meant for callers, zstd/decompress's, write only into buffers they allocate themselves"
+  },
+  "zstd:kernel/bounds": {
+   "excluded": "covered by parser/bounds: an index read from the file (a table state, a Huffman code, a match offset) is compared with its limit at the access"
+  },
+  "zstd:kernel/no-overflow": {
+   "excluded": "covered by parser/no-fault: positions are wrapping sums, each compared with its limit before use"
+  },
+  "zstd:kernel/round-trip": {
+   "excluded": "the port has no Zstandard encoder"
   }
  },
  "environment": {

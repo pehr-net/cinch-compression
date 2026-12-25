@@ -105,7 +105,7 @@ Each entry:
 
 ## What is proved, and what is tested
 
-Cinch's checker proves claims about four of the codecs each time `run.py prove` runs. port.json's
+Cinch's checker proves claims about each codec every time `run.py prove` runs. port.json's
 `proofs` holds every claim in full, with what each codec leaves out and why;
 proofs/result.json holds the newest run, and whether each deliberately false version of a claim
 was refused.
@@ -116,14 +116,13 @@ was refused.
 | LZ4 | proved, except in the standard library's xxHash-32 | proved | no match reads before the output its block may read |
 | Snappy | proved | proved | every match stays in its own block's output |
 | bzip2 | proved | proved | every index read from the file is in bounds |
-| Zstandard | **nothing proved yet** | tested | |
+| Zstandard | proved, except in the standard library's xxHash-64 | proved | |
 
 - a. **Out of memory is outside every claim.**
 - b. **The claims are about memory, not about the output being correct.** A decoder that wrote the
   wrong bytes, in bounds, would still prove them. What the output holds rests on conformance.
 - c. **That compression round-trips is tested, not proved**, for LZ4 and Snappy.
-- d. **No codec does input or output**: for the four with claims, no exported function has an
-  effect in its type. That check trusts `prim/simd-ext`, the standard library's CRC-32C
+- d. **No codec does input or output**: no exported function has an effect in its type. That check trusts `prim/simd-ext`, the standard library's CRC-32C
   instructions, which Snappy's framing calls.
 
 Snappy's false programs are written by `python3 proofs/snappy_false.py` from the modules' own
@@ -240,8 +239,7 @@ checkout) and a runner (`CINCH_PORTS_RUNNER`, private-runner's `infra/portrunner
 ```bash
 python3 ../cinch-ports/run.py --list                       # the steps, and what each writes
 python3 ../cinch-ports/run.py fetch                        # corpus, the upstreams at their pins, crates
-python3 ../cinch-ports/run.py stage3                       # the test suite, built by the compiler users install
-python3 ../cinch-ports/run.py test                         # the same on the seed compiler
+python3 ../cinch-ports/run.py test                         # the test suite, built by the compiler users install
 python3 ../cinch-ports/run.py prove                        # every claim, and its false versions
 python3 ../cinch-ports/run.py conformance                  # deflate judged by zlib
 python3 ../cinch-ports/run.py zstd-conformance             # zstd judged by libzstd
@@ -279,9 +277,14 @@ Not filed yet: Stage 3 refuses to export `prim/atomic` when it compiles a module
 snappy/frame takes CRC-32C from `prim/simd-ext` instead of the standard library's
 `engine/simd/crc32c`.
 
+The seed compiler does not build this library, so the suite runs on Stage 3 alone, the compiler
+users install. The seed refuses measures that Stage 3 proves, in modules every codec shares: a step
+of 16 bytes in `copy-wide` (common/match), of 8 in `match-end` (common/find). Meeting it would put
+another test in each hot loop.
+
 ## Layout
 
-- `main.cinch`: the test suite: short streams through every codec, on either compiler.
+- `main.cinch`: the test suite: short streams through every codec.
 - `proofs/`: each codec's check program, its false versions, and the newest result.
 - `zstd/`: Zstandard frames, blocks and sequences; the FSE and Huffman tables; the conformance driver.
 - `snappy/`: Snappy's block and framing formats, read and written; the conformance driver.

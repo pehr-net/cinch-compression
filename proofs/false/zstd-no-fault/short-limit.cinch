@@ -1,0 +1,13 @@
+-- | False no-fault: common/bytes.cinch's `last16`, taking 16 from a buffer's length without
+-- testing that the length is 16 or more.
+import data/bytes (len, new)
+import data/nat (to-i64)
+
+short-limit: Bytes -> I64
+short-limit b =
+  let n = len b in
+  to-i64 (n - 16)
+
+main: [IO] Int
+main =
+  if short-limit (new 16) == 0 then 0 else 1

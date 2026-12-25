@@ -1,0 +1,15 @@
+-- | False terminates: zstd/decompress.cinch's `sequences`, cut down, going on until the bit
+-- position reaches the stream's start and not for the number of sequences the block states: a
+-- sequence can read no bits.
+import common/bytes (byte-at)
+import data/bytes (new)
+
+#[decreases(p - p-end)]
+sequence-step: Bytes -> I64 -> I64 -> I64
+sequence-step table p p-end =
+  if p <= p-end then p
+  else sequence-step table (wrapping-sub-i64 p (byte-at table p)) p-end
+
+main: [IO] Int
+main =
+  if sequence-step (new 4) 0 0 == 0 then 0 else 1
