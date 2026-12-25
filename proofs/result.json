@@ -1,7 +1,7 @@
 {
- "date": "2026-12-24T17:55:44-0600",
- "port_commit": "d2c382dd7-dirty",
- "machine": "cinchb",
+ "date": "2026-12-24T21:05:14-0600",
+ "port_commit": "5a24ae0f2-dirty",
+ "machine": "cincha",
  "opt": 2,
  "compiler": {
   "name": "Cinch Stage 3",
@@ -9,7 +9,7 @@
   "upstream_date": "2026-12-24",
   "patches": [],
   "tree_diff_sha256": null,
-  "stage3_sha256": "34daddd195625ed613a2c95cbb310ffd1e82a20e470bc2080ffb42f0abe835b3",
+  "stage3_sha256": "f8eb992e6eb09eedbdcd7b552e421fa644b514d3fac741a731e42035c51b7a5d",
   "driver_sha256": "61da4b34743fb858257a3e83921a933a2419ac94b1d135a2b6ff67ae19d9862c",
   "driver_key": "97e431ecb4d7b7fa",
   "target": "x86_64-pc-linux-gnu",
@@ -18,12 +18,12 @@
  },
  "claims": {
   "deflate:parser/bounds": {
-   "claim": "every byte read, write and copy in deflate/inflate, gzip, zlib and check is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site",
+   "claim": "every byte read, write and copy in deflate/inflate, gzip, zlib and check is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site. This is memory safety, as parser/terminates is termination: neither says the output is right, or which error a bad stream gets. A decoder that accepted a match reaching back before the output's start would still satisfy both; the conformance tests check the output and the refusals",
    "check": "proofs/deflate-check.cinch",
    "built": true,
    "obligations": null,
    "files": {
-    "deflate/check.cinch": "60d395a51a8cdf80002c32acb0f12a2b0ef80ec8",
+    "deflate/check.cinch": "184bf741d1222528436e2b5e26f4e768e52f3082",
     "deflate/gzip.cinch": "b5ac0c75248e92d72f9bfbf564d196d6f00354ae",
     "deflate/inflate.cinch": "990c0c0f8565dd48d77791c2b75c350a74d1ef1b",
     "deflate/zlib.cinch": "72c738929e69b6c2cc25880c0b85b932d470e507",
@@ -59,7 +59,7 @@
    "built": true,
    "obligations": null,
    "files": {
-    "deflate/check.cinch": "60d395a51a8cdf80002c32acb0f12a2b0ef80ec8",
+    "deflate/check.cinch": "184bf741d1222528436e2b5e26f4e768e52f3082",
     "deflate/gzip.cinch": "b5ac0c75248e92d72f9bfbf564d196d6f00354ae",
     "deflate/inflate.cinch": "990c0c0f8565dd48d77791c2b75c350a74d1ef1b",
     "deflate/zlib.cinch": "72c738929e69b6c2cc25880c0b85b932d470e507",
@@ -81,7 +81,7 @@
    "built": true,
    "obligations": null,
    "files": {
-    "deflate/check.cinch": "60d395a51a8cdf80002c32acb0f12a2b0ef80ec8",
+    "deflate/check.cinch": "184bf741d1222528436e2b5e26f4e768e52f3082",
     "deflate/gzip.cinch": "b5ac0c75248e92d72f9bfbf564d196d6f00354ae",
     "deflate/inflate.cinch": "990c0c0f8565dd48d77791c2b75c350a74d1ef1b",
     "deflate/zlib.cinch": "72c738929e69b6c2cc25880c0b85b932d470e507",
@@ -112,23 +112,24 @@
    "assumed": []
   },
   "deflate:kernel/matches-reference": {
-   "claim": "rests on two assumed lemmas: the CRC-32 step is proved, Adler-32's is not. Each step deflate/check's CRC-32 and Adler-32 take equals the bytewise definition: a table lookup equals eight bit steps of the reflected polynomial 0xEDB88320 (RFC 1952 section 8), proved (crc-table-step); Adler-32's eight-byte step, both sums taken from the loaded word by lane arithmetic, equals eight byte steps (RFC 1950 section 9), assumed as axioms (adler-word-a-matches, adler-word-s-matches), because no tactic proves a three-term identity of wrapping additions or a 64-bit multiply by a lane constant (cinch-patch-series friction 89). The reduction modulo 65521 is a remainder, as the RFC writes it",
+   "claim": "Each step deflate/check's CRC-32 and Adler-32 take equals the bytewise definition, for every input: a table lookup equals eight bit steps of the reflected polynomial 0xEDB88320 (RFC 1952 section 8; crc-table-step); Adler-32's eight-byte step, both sums taken from the loaded word by lane arithmetic, equals eight byte steps (RFC 1950 section 9; word-a, second-sum). word-a is stated of the function the loop calls, second-sum of the expression the loop writes out, since no proof here can open a function holding two multiplies. The reduction modulo 65521 is a remainder, as the RFC writes it",
    "check": "proofs/deflate-checksums.cinch",
    "built": true,
    "obligations": null,
    "files": {
-    "proofs/deflate-checksums.cinch": "196238d4012f8147d24b4c0c3b3f02c2f0476b23",
+    "proofs/deflate-checksums.cinch": "6f07876cce5cc3ad4cfd23a77a45a345543742c5",
+    "proofs/false/deflate-matches-reference/check-adler-lane-dropped.cinch": "57cbc35e782df08d212f8cee33e02f25f105ebda",
+    "proofs/false/deflate-matches-reference/check-adler-weight.cinch": "daa9480b21319f4b06bb924a50d8c4095253dc88",
     "proofs/false/deflate-matches-reference/check-crc-no-byte-mask.cinch": "14259b869842e7b40ae6be5c4c070ae5ec5b1fad",
     "proofs/false/deflate-matches-reference/check-crc-wrong-polynomial.cinch": "b6f57c43c42e6a6687330e25ce52134ee91ed960"
    },
    "false": {
+    "proofs/false/deflate-matches-reference/check-adler-lane-dropped.cinch": "refused",
+    "proofs/false/deflate-matches-reference/check-adler-weight.cinch": "refused",
     "proofs/false/deflate-matches-reference/check-crc-no-byte-mask.cinch": "refused",
     "proofs/false/deflate-matches-reference/check-crc-wrong-polynomial.cinch": "refused"
    },
-   "assumed": [
-    "proofs/deflate-checksums.cinch:adler-word-a-matches",
-    "proofs/deflate-checksums.cinch:adler-word-s-matches"
-   ]
+   "assumed": []
   },
   "deflate:kernel/bounded-output": {
    "claim": "no more output than the caller's limit: inflate-raw-limit, zlib-decompress-limit, zlib-decompress-dict and gzip-decompress-limit return at most `limit` bytes by type; inflate-at promises it, zlib passes the promise on across the module boundary, and gzip tests its joined members once",
@@ -163,7 +164,7 @@
    "outcome": "proved",
    "reasons": [],
    "files": {
-    "deflate/check.cinch": "60d395a51a8cdf80002c32acb0f12a2b0ef80ec8",
+    "deflate/check.cinch": "184bf741d1222528436e2b5e26f4e768e52f3082",
     "deflate/gzip.cinch": "b5ac0c75248e92d72f9bfbf564d196d6f00354ae",
     "deflate/inflate.cinch": "990c0c0f8565dd48d77791c2b75c350a74d1ef1b",
     "deflate/zlib.cinch": "72c738929e69b6c2cc25880c0b85b932d470e507",
@@ -189,7 +190,7 @@
    "outcome": "proved",
    "reasons": [],
    "files": {
-    "deflate/check.cinch": "60d395a51a8cdf80002c32acb0f12a2b0ef80ec8",
+    "deflate/check.cinch": "184bf741d1222528436e2b5e26f4e768e52f3082",
     "deflate/gzip.cinch": "b5ac0c75248e92d72f9bfbf564d196d6f00354ae",
     "deflate/inflate.cinch": "990c0c0f8565dd48d77791c2b75c350a74d1ef1b",
     "deflate/zlib.cinch": "72c738929e69b6c2cc25880c0b85b932d470e507",
@@ -215,7 +216,7 @@
    "outcome": "proved",
    "reasons": [],
    "files": {
-    "deflate/check.cinch": "60d395a51a8cdf80002c32acb0f12a2b0ef80ec8",
+    "deflate/check.cinch": "184bf741d1222528436e2b5e26f4e768e52f3082",
     "deflate/gzip.cinch": "b5ac0c75248e92d72f9bfbf564d196d6f00354ae",
     "deflate/inflate.cinch": "990c0c0f8565dd48d77791c2b75c350a74d1ef1b",
     "deflate/zlib.cinch": "72c738929e69b6c2cc25880c0b85b932d470e507",
