@@ -3,7 +3,7 @@
  "passed": 23074,
  "total": 23074,
  "date": "2026-12-25",
- "port_commit": "df6a0c6f2",
+ "port_commit": "70357d5d5",
  "sections": {
   "b1-testdata": {
    "passed": 14,
