@@ -5,6 +5,9 @@
 //! returns the length written, or -1 when zlib-rs does not answer `Ok`. Everything else
 //! triage/triage.cinch calls in the crates by path, through cinch-bindings' crates route.
 
+// The clocks compare.cinch reads around each call.
+pub mod clocks;
+
 use zlib_rs::{DeflateConfig, InflateConfig, ReturnCode, compress_bound, compress_slice, decompress_slice};
 
 /// Inflates `input` into `output`: zlib framing at `window_bits` 8 to 15, raw DEFLATE at -8 to

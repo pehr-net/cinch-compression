@@ -46,3 +46,7 @@ bzip2 = "0.6"
 # A panic must never unwind into Cinch.
 [profile.release]
 panic = "abort"
+# Cargo's fullest optimisation for a release, so a comparison sets Cinch's ThinLTO build against
+# the best build of the Rust side (cinch-ports portbench/README.md, "Integrity").
+lto = "fat"
+codegen-units = 1

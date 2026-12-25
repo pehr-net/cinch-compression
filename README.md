@@ -5,10 +5,6 @@ packages a program would otherwise call: DEFLATE (with the zlib and gzip framing
 LZ4, Snappy, Zstandard and bzip2, a directory each. None has been timed yet (Speed, below). **Status: in development; nothing here
 is a release.** The table says how far each codec is.
 
-**Known fault: the Rust and Python packages do not build at this commit.** `cinch-compression.cinch`,
-the module of functions they call, does not compile against Zstandard's current result type. The
-codecs themselves are not affected.
-
 ## What works
 
 | Codec | Decompress | Compress | Directory |
@@ -178,8 +174,8 @@ verdicts are the description's, and python-snappy's stream reader reads what we 
 python-snappy 0.5's CRC-32C crashes on Python 3.14; the driver lends it its own.
 
 The `snappy-guards` step asks what those cases would miss: it takes each check out of the codec
-in turn and runs them again. Of 168 such versions, 127 fail a case, 8 compress to correct output
-of another size, and 33 pass everything. By reading, most of the 33 change only which error is
+in turn and runs them again. Of 168 such versions, made before the compressor's present form, 127
+fail a case, 8 compress to correct output of another size, and 33 pass everything. By reading, most of the 33 change only which error is
 reported, repeat another check or choose between two right routes. Three are worth knowing: no
 case covers the refusal to compress 4 GiB or more, which takes more memory than the runs have;
 none tells an output past the caller's limit from one inside it, which the bounded-output claim
@@ -202,7 +198,7 @@ bzip2 have not been counted beside a crate.
 | Codec | Against | Decompress | Compress |
 | --- | --- | --- | --- |
 | LZ4, one block | lz4_flex | 4.2 to 6.7 times as many | 7.1 to 7.5 |
-| Snappy, one block | snap | 1.8 to 9.4 | 13 to 68 |
+| Snappy, one block | snap | 1.8 to 9.4 | 3.9 to 11.7 |
 | Zstandard, a level 3 frame | ruzstd | 2.5 to 2.8 | no compressor here |
 | DEFLATE, bzip2 | | not counted | no compressor here |
 
@@ -219,14 +215,14 @@ Snappy, instructions a byte of the uncompressed file (`run.py snappy-count`):
 
 | File | Compress: ours | snap | libsnappy | Decompress: ours | snap | libsnappy |
 | --- | --- | --- | --- | --- | --- | --- |
-| dickens | 201.9 | 13.3 | 13.6 | 72.2 | 8.0 | 19.8 |
-| xml | 77.7 | 5.8 | 7.6 | 28.8 | 3.4 | 8.8 |
-| x-ray | 129.3 | 1.9 | 3.4 | 2.0 | 1.1 | 2.2 |
-| ooffice | 239.5 | 14.0 | 15.3 | 57.1 | 6.1 | 16.5 |
+| dickens | 135.3 | 13.3 | 13.6 | 72.2 | 8.0 | 19.8 |
+| xml | 56.3 | 5.8 | 7.6 | 28.8 | 3.4 | 8.8 |
+| x-ray | 7.3 | 1.9 | 3.4 | 2.0 | 1.1 | 2.2 |
+| ooffice | 164.0 | 14.0 | 15.3 | 57.1 | 6.1 | 16.5 |
 
 Every library decompresses libsnappy's block. Snappy's proof that a match stays in its own
 block's output costs 1.7 to 4.0% of its decompression. Compressed as blocks, the twelve Silesia
-files come to 98,229,512 bytes, against 101,352,257 from libsnappy. LZ4's figures, file by file,
+files come to 98,759,466 bytes, against 101,352,257 from libsnappy. LZ4's figures, file by file,
 are what `run.py lz4-count` prints.
 
 Much of the gap is Cinch's own: a program's modules call the library's arithmetic out of line
@@ -261,6 +257,7 @@ python3 ../cinch-ports/run.py lz4-conformance              # lz4 judged by liblz
 python3 ../cinch-ports/run.py snappy-conformance           # snappy judged by libsnappy
 python3 ../cinch-ports/run.py bzip2-conformance            # bzip2 judged by libbzip2
 python3 ../cinch-ports/run.py entry -- deflate/probe.cinch FILE
+python3 ../cinch-ports/run.py compare --target girdwood    # timing: chatg, in a window; the five codecs beside their Rust crates and Python packages, about 25 minutes
 python3 ../cinch-ports/run.py triage --target girdwood     # timing: chatg, in a window
 ```
 
@@ -286,10 +283,7 @@ friction log (cinch-patch-series, `friction.md`), and what we do about it here.
 | 83 | an interface does not say which `Bytes` a function writes into | said in port.json, `effects/bounded-writes` |
 | 89 | no tactic proves a sum of three wrapping additions regrouped | Adler-32's step is proved from smaller lemmas instead (proofs/deflate-checksums.cinch) |
 | 94 | a store in a loop checks the buffer's header again each time | none |
-
-Not filed yet: Stage 3 refuses to export `prim/atomic` when it compiles a module by itself, so
-snappy/frame takes CRC-32C from `prim/simd-ext` instead of the standard library's
-`engine/simd/crc32c`.
+| 111 | Stage 3 refuses to export `prim/atomic` when it compiles a module by itself | snappy/frame takes CRC-32C from `prim/simd-ext`, not the standard library's `engine/simd/crc32c` |
 
 The seed compiler does not build this library, so the suite runs on Stage 3 alone, the compiler
 users install. The seed refuses measures that Stage 3 proves, in modules every codec shares: a step
@@ -306,6 +300,7 @@ another test in each hot loop.
 - `deflate/`: inflate, the zlib and gzip framings, CRC-32 and Adler-32, the conformance driver.
 - `lz4/`: LZ4 blocks and frames; the conformance driver, and in `judge/` lz4_flex's side of it.
 - `common/`: what two codecs share (Shared code, above).
+- `compare.cinch`, `bench/`, `steps/compare.sh`: this repository's codecs against the competitors in one process, and the records.
 - `triage/`: the standard library's codecs against the competitors, the zstd reducer, records.
 - `routes/crates/`: the competitor crates the `crates` route calls, pinned in Cargo.lock.
 - `steps/`, `port.json`: the kit's steps for this repository.

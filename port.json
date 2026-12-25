@@ -16,6 +16,9 @@
   "routes/crates/Cargo.toml",
   "routes/crates/Cargo.lock",
   "competitors",
+  "compare.cinch",
+  "bench/compare.py",
+  "bench/record.py",
   "cinch-compression.cinch",
   "package.toml",
   "docs/package-readme.md",
@@ -35,6 +38,7 @@
   "cases": "conformance/routes"
  },
  "results": [
+  "bench/results/",
   "triage/results/",
   "conformance/"
  ],
@@ -166,6 +170,19 @@
      "from": "result.json",
      "to": "conformance/bzip2/result.json",
      "as": "file"
+    }
+   ]
+  },
+  "compare": {
+   "help": "writes bench/results/: the five codecs against their Rust crates and Python packages in one process, on dickens, xml and x-ray; arguments go to bench/compare.py (--launches N, --rounds N)",
+   "sandbox": "build",
+   "script": "steps/compare.sh",
+   "timing": true,
+   "bring_back": [
+    {
+     "from": "record.json",
+     "to": "bench/results/",
+     "as": "record"
     }
    ]
   }
@@ -1041,6 +1058,37 @@
    "input-changed-by-another-process": {
     "open": "a caller can lend a mapped file; a condition the bindings state",
     "not_shown": "the framing reads its chunk headers twice, so a change could give a wrong answer or a refusal; each access is still tested against the length"
+   }
+  }
+ },
+ "benches": {
+  "compare": {
+   "subject": "compress and decompress whole Silesia files",
+   "cases": {
+    "deflate/decompress/dickens": "decompress 10 MB of English text from a zlib stream",
+    "deflate/gzip/dickens": "decompress 10 MB of English text from a gzip file",
+    "lz4/decompress/dickens": "decompress 10 MB of English text from one LZ4 block",
+    "lz4/compress/dickens": "compress 10 MB of English text into one LZ4 block",
+    "snappy/decompress/dickens": "decompress 10 MB of English text from one Snappy block",
+    "snappy/compress/dickens": "compress 10 MB of English text into one Snappy block",
+    "zstd/decompress/dickens": "decompress 10 MB of English text from a Zstandard level 3 frame",
+    "bzip2/decompress/dickens": "decompress 10 MB of English text from a bzip2 file",
+    "deflate/decompress/xml": "decompress 5 MB of XML from a zlib stream",
+    "deflate/gzip/xml": "decompress 5 MB of XML from a gzip file",
+    "lz4/decompress/xml": "decompress 5 MB of XML from one LZ4 block",
+    "lz4/compress/xml": "compress 5 MB of XML into one LZ4 block",
+    "snappy/decompress/xml": "decompress 5 MB of XML from one Snappy block",
+    "snappy/compress/xml": "compress 5 MB of XML into one Snappy block",
+    "zstd/decompress/xml": "decompress 5 MB of XML from a Zstandard level 3 frame",
+    "bzip2/decompress/xml": "decompress 5 MB of XML from a bzip2 file",
+    "deflate/decompress/x-ray": "decompress an 8 MB medical image from a zlib stream",
+    "deflate/gzip/x-ray": "decompress an 8 MB medical image from a gzip file",
+    "lz4/decompress/x-ray": "decompress an 8 MB medical image from one LZ4 block",
+    "lz4/compress/x-ray": "compress an 8 MB medical image into one LZ4 block",
+    "snappy/decompress/x-ray": "decompress an 8 MB medical image from one Snappy block",
+    "snappy/compress/x-ray": "compress an 8 MB medical image into one Snappy block",
+    "zstd/decompress/x-ray": "decompress an 8 MB medical image from a Zstandard level 3 frame",
+    "bzip2/decompress/x-ray": "decompress an 8 MB medical image from a bzip2 file"
    }
   }
  }
