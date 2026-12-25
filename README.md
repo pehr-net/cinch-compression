@@ -519,7 +519,7 @@ Counted by function, against the Rust crate brotli 8.0.4 with its brotli-decompr
 | | of all functions | of the planned ones |
 |---|---|---|
 | Code | 6% (4 of 60) | 7% (4 of 52) |
-| Tests | 1% (1 of 60) | 1% (1 of 52) |
+| Tests | 6% (4 of 60) | 7% (4 of 52) |
 | Proved safe | 5% (3 of 60) | 5% (3 of 52) |
 | Proved right | 0% (0 of 60) | 0% (0 of 52) |
 
