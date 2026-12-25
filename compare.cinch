@@ -1,0 +1,371 @@
+-- | The five codecs against the libraries they compete with, in one process: each codec's Rust
+-- crate and Python package, called as a Rust or Python program calls them, through
+-- cinch-bindings' `crates` and `pypi` routes. Built on Stage 3 and run by `run.py compare`
+-- (steps/compare.sh), whose bench/compare.py launches it 10 times.
+--
+--   compare LABEL BASE [LABEL BASE ...]
+--
+-- BASE is a corpus file; BASE.zlib, .gz, .lz4, .snappy, .zst and .bz2 beside it are that file
+-- compressed by the reference C library (triage/make.py), the input every decompressor reads.
+-- Everything is in memory before the rounds. The cases, per file, one call each:
+--
+--   deflate/decompress/LABEL  the zlib stream; deflate/gzip/LABEL the gzip one.
+--   lz4/decompress/LABEL      one block, the output's size given, as a Parquet page gives it.
+--   snappy/, zstd/, bzip2/    the same, a raw Snappy block, a frame and a file.
+--   lz4/compress/LABEL        the file as one block; snappy/compress/LABEL likewise.
+--
+-- The answer is the bytes out. A compressor's output is decompressed afterwards, untimed, by
+-- the reference library, and the answer is the bytes that gives; a line `size CASE LIBRARY
+-- BYTES` says how small the output was. A call that fails answers `failed-i64`, so the
+-- libraries disagree and the run fails.
+--
+-- Prints one line per case, library and round: case, library, wall ns, thread CPU ns, process
+-- CPU ns, the CPU the call started and ended on, and the answer. The rounds interleave the
+-- libraries, so a disturbance on the machine reaches all of them. They are 11, the first a
+-- warm-up, or PORTBENCH_ROUNDS from the environment.
+--
+-- Exit status: 0 done; 2 a file could not be read; 64 a bad command line.
+
+import bzip2/decompress as bzip2
+import data/bytes (len-i64)
+import data/list (Cons, List, Nil, foldr, reverse)
+import data/option (None, Option, Some)
+import data/result (Err, Ok, Result)
+import data/string (concat, from-i64, to-bytes)
+import deflate/gzip (gzip-decompress)
+import deflate/zlib (zlib-decompress)
+import effect/process (args)
+import lz4/block (lz4-block-decompress)
+import lz4/compress (lz4-block-compress)
+import route/held (Given, Held, failed-i64, give, held-bytes, held-ok, release, with-bytes)
+import route/py (py-bytes, py-len)
+import snappy/block as snappy
+import snappy/compress as snappy-compress
+import triage/load (slurp)
+import zstd/decompress (zstd-decompress)
+
+foreign import ccall "portbench_wall_ns" now-ns: [IO] I64
+foreign import ccall "portbench_thread_cpu_ns" thread-cpu-ns: [IO] I64
+foreign import ccall "portbench_process_cpu_ns" process-cpu-ns: [IO] I64
+foreign import ccall "portbench_cpu" cpu-now: [IO] I64
+foreign import ccall "portbench_rounds" rounds-from: I64 -> [IO] I64
+
+-- flate2 over zlib-rs, through its Read adapters over a cursor holding a copy of the input.
+foreign import ccall "std::io::Cursor::<std::vec::Vec<u8>>::new" cursor-new: Given -> [IO] Held
+foreign import ccall "std::vec::Vec::<u8>::new" vec-new: [IO] Held
+foreign import ccall "std::vec::Vec::<u8>::with_capacity" vec-with-capacity: I64 -> [IO] Held
+foreign import ccall "std::vec::Vec::<u8>::len" vec-len: Held -> [IO] I64
+foreign import ccall "flate2::read::ZlibDecoder::<std::io::Cursor<std::vec::Vec<u8>>>::new" zlib-dec-new: Given -> [IO] Held
+foreign import ccall "<flate2::read::ZlibDecoder<std::io::Cursor<std::vec::Vec<u8>>> as std::io::Read>::read_to_end" zlib-dec-read: Held -> Held -> [IO] I64
+foreign import ccall "flate2::read::GzDecoder::<std::io::Cursor<std::vec::Vec<u8>>>::new" gz-dec-new: Given -> [IO] Held
+foreign import ccall "<flate2::read::GzDecoder<std::io::Cursor<std::vec::Vec<u8>>> as std::io::Read>::read_to_end" gz-dec-read: Held -> Held -> [IO] I64
+
+-- lz4_flex, snap, ruzstd, zstd (a C binding, timed as a variant) and bzip2.
+foreign import ccall "lz4_flex::block::compress" lz4-enc: Held -> [IO] Held
+foreign import ccall "lz4_flex::block::decompress" lz4-dec: Held -> I64 -> [IO] Held
+foreign import ccall "snap::raw::Encoder::new" snap-enc-new: [IO] Held
+foreign import ccall "snap::raw::Encoder::compress_vec" snap-enc: Held -> Held -> [IO] Held
+foreign import ccall "snap::raw::Decoder::new" snap-dec-new: [IO] Held
+foreign import ccall "snap::raw::Decoder::decompress_vec" snap-dec: Held -> Held -> [IO] Held
+foreign import ccall "ruzstd::decoding::FrameDecoder::new" ruzstd-new: [IO] Held
+foreign import ccall "ruzstd::decoding::FrameDecoder::decode_all_to_vec" ruzstd-dec: Held -> Held -> Held -> [IO] Unit
+foreign import ccall "zstd::bulk::decompress" zstd-dec: Held -> I64 -> [IO] Held
+foreign import ccall "bzip2::Decompress::new" bz-new: I64 -> [IO] Held
+foreign import ccall "bzip2::Decompress::decompress_vec" bz-dec: Held -> Held -> Held -> [IO] Held
+
+-- Python's own, and its packages.
+foreign import ccall "py:zlib.decompress" py-zlib-dec: Held -> [IO] Held
+foreign import ccall "py:gzip.decompress" py-gzip-dec: Held -> [IO] Held
+foreign import ccall "py:lz4.block.compress(store_size=)" py-lz4-enc: Held -> I64 -> [IO] Held
+foreign import ccall "py:lz4.block.decompress(uncompressed_size=)" py-lz4-dec: Held -> I64 -> [IO] Held
+foreign import ccall "py:snappy.compress" py-snappy-enc: Held -> [IO] Held
+foreign import ccall "py:snappy.decompress" py-snappy-dec: Held -> [IO] Held
+foreign import ccall "py:compression.zstd.decompress" py-zstd-dec: Held -> [IO] Held
+foreign import ccall "py:bz2.decompress" py-bz2-dec: Held -> [IO] Held
+
+data Inputs = {
+  label: String,
+  raw: Bytes,
+  zlib: Bytes,
+  gz: Bytes,
+  lz4: Bytes,
+  snappy: Bytes,
+  zst: Bytes,
+  bz2: Bytes,
+}
+
+line: List String -> [IO] Unit
+line ws = ioWrite (to-bytes (concat (foldr concat "" ws) "\n"))
+
+-- Measuring -------------------------------------------------------------------------
+
+-- | One timed call of `f`, whose result `answer` turns into the answer afterwards, untimed.
+-- The CPU clocks are read outside the wall clock, so their own cost stays out of the wall time.
+measured: forall a. String -> String -> (Unit -> [IO] a) -> (a -> [IO] I64) -> [IO] Unit
+measured workload lib f answer = do
+  c0 <- cpu-now
+  p0 <- process-cpu-ns
+  h0 <- thread-cpu-ns
+  t0 <- now-ns
+  r <- f ()
+  t1 <- now-ns
+  h1 <- thread-cpu-ns
+  p1 <- process-cpu-ns
+  c1 <- cpu-now
+  a <- answer r
+  line [
+    workload, " ", lib, " ", from-i64 (wrapping-sub-i64 t1 t0), " ",
+    from-i64 (wrapping-sub-i64 h1 h0), " ", from-i64 (wrapping-sub-i64 p1 p0), " ",
+    from-i64 c0, " ", from-i64 c1, " ", from-i64 a]
+
+-- | A decompression, whose answer is found, and whose output is freed, inside the call.
+timed: String -> String -> (Unit -> [IO] I64) -> [IO] Unit
+timed workload lib f = measured workload lib f (\n -> kept n)
+
+kept: I64 -> [IO] I64
+kept n = n
+
+-- | A Python call on `b`, copied into a Python object first, untimed.
+timed-py: String -> String -> Bytes -> (Held -> [IO] I64) -> [IO] Unit
+timed-py workload lib b f = do
+  p <- py-bytes b
+  _ <- timed workload lib (\_ -> f p)
+  release p
+
+-- | A compression into a Rust or Python object, its output judged by `dec`.
+timed-c: String -> String -> (Held -> [IO] Held) -> (Unit -> [IO] Held) -> [IO] Unit
+timed-c workload lib dec f = measured workload lib f (\h -> judged-held workload lib dec h)
+
+-- | What the reference decoder `dec` makes of `h`'s bytes, `h` released.
+judged-held: String -> String -> (Held -> [IO] Held) -> Held -> [IO] I64
+judged-held workload lib dec h = do
+  got <- held-bytes h
+  _ <- release h
+  case got of
+    None -> failed-i64
+    Some b -> judged workload lib dec b
+
+judged: String -> String -> (Held -> [IO] Held) -> Bytes -> [IO] I64
+judged workload lib dec b = do
+  _ <- line ["size ", workload, " ", lib, " ", from-i64 (len-i64 b)]
+  p <- py-bytes b
+  n <- python-len (dec p)
+  _ <- release p
+  n
+
+-- | The length of the `Vec<u8>` a call gives, and it released; `failed-i64` when it failed.
+rust-len: [IO] Held -> [IO] I64
+rust-len call = do
+  h <- call
+  ok <- held-ok h
+  n <- (if ok then vec-len h else failed-i64)
+  _ <- release h
+  n
+
+-- | The same for a Python object.
+python-len: [IO] Held -> [IO] I64
+python-len call = do
+  h <- call
+  ok <- held-ok h
+  n <- (if ok then py-len h else failed-i64)
+  _ <- release h
+  n
+
+ok-len: forall e. Result e Bytes -> I64
+ok-len r = case r of
+  Ok b -> len-i64 b
+  Err _ -> failed-i64
+
+-- The Rust side ----------------------------------------------------------------------
+
+-- | A cursor over a copy of `b`, made untimed, given to `f` by value.
+with-cursor: forall a. Bytes -> (Given -> [IO] a) -> [IO] a
+with-cursor b f = do
+  c <- with-bytes b (\v -> cursor-of v)
+  g <- give c
+  f g
+
+cursor-of: Held -> [IO] Held
+cursor-of v = do
+  g <- give v
+  cursor-new g
+
+-- | flate2's decoder `new`/`read` on a cursor `g`: the bytes out.
+flate2-read: (Given -> [IO] Held) -> (Held -> Held -> [IO] I64) -> Given -> [IO] I64
+flate2-read new read g = do
+  d <- new g
+  out <- vec-new
+  n <- read d out
+  _ <- release d
+  _ <- release out
+  n
+
+snap-c: Held -> [IO] Held
+snap-c v = do
+  e <- snap-enc-new
+  r <- snap-enc e v
+  _ <- release e
+  r
+
+snap-d: Held -> [IO] Held
+snap-d v = do
+  d <- snap-dec-new
+  r <- snap-dec d v
+  _ <- release d
+  r
+
+ruzstd-d: I64 -> Held -> [IO] Held
+ruzstd-d n v = do
+  d <- ruzstd-new
+  out <- vec-with-capacity n
+  _ <- ruzstd-dec d v out
+  _ <- release d
+  out
+
+bz-d: I64 -> Held -> [IO] Held
+bz-d n v = do
+  d <- bz-new 0
+  out <- vec-with-capacity n
+  st <- bz-dec d v out
+  _ <- release st
+  _ <- release d
+  out
+
+-- The cases --------------------------------------------------------------------------
+
+ours: String
+ours = "cinch-compression"
+
+deflate-cases: Inputs -> [IO] Unit
+deflate-cases x = do
+  let z = concat "deflate/decompress/" x.label
+  _ <- timed z ours (\_ -> kept (ok-len (zlib-decompress x.zlib)))
+  _ <- with-cursor x.zlib (\g -> timed z "flate2" (\_ -> flate2-read (\h -> zlib-dec-new h) (\d o -> zlib-dec-read d o) g))
+  _ <- timed-py z "zlib" x.zlib (\p -> python-len (py-zlib-dec p))
+  let g = concat "deflate/gzip/" x.label
+  _ <- timed g ours (\_ -> kept (ok-len (gzip-decompress x.gz)))
+  _ <- with-cursor x.gz (\c -> timed g "flate2" (\_ -> flate2-read (\h -> gz-dec-new h) (\d o -> gz-dec-read d o) c))
+  timed-py g "gzip" x.gz (\p -> python-len (py-gzip-dec p))
+
+lz4-cases: Inputs -> [IO] Unit
+lz4-cases x = do
+  let n = len-i64 x.raw
+  let d = concat "lz4/decompress/" x.label
+  _ <- timed d ours (\_ -> kept (ok-len (lz4-block-decompress n x.lz4)))
+  _ <- with-bytes x.lz4 (\v -> timed d "lz4_flex" (\_ -> rust-len (lz4-dec v n)))
+  _ <- timed-py d "lz4" x.lz4 (\p -> python-len (py-lz4-dec p n))
+  let c = concat "lz4/compress/" x.label
+  _ <- measured c ours (\_ -> made (lz4-block-compress x.raw)) (\b -> judged c ours (\p -> py-lz4-dec p n) b)
+  _ <- with-bytes x.raw (\v -> timed-c c "lz4_flex" (\p -> py-lz4-dec p n) (\_ -> lz4-enc v))
+  p <- py-bytes x.raw
+  _ <- timed-c c "lz4" (\q -> py-lz4-dec q n) (\_ -> py-lz4-enc p 0)
+  release p
+
+made: Bytes -> [IO] Bytes
+made b = b
+
+snappy-made: Bytes -> Bytes
+snappy-made b = case snappy-compress/compress b of
+  Ok out -> out
+  Err _ -> b
+
+snappy-cases: Inputs -> [IO] Unit
+snappy-cases x = do
+  let d = concat "snappy/decompress/" x.label
+  _ <- timed d ours (\_ -> kept (ok-len (snappy/decompress x.snappy)))
+  _ <- with-bytes x.snappy (\v -> timed d "snap" (\_ -> rust-len (snap-d v)))
+  _ <- timed-py d "python-snappy" x.snappy (\p -> python-len (py-snappy-dec p))
+  let c = concat "snappy/compress/" x.label
+  _ <- measured c ours (\_ -> made (snappy-made x.raw)) (\b -> judged c ours (\p -> py-snappy-dec p) b)
+  _ <- with-bytes x.raw (\v -> timed-c c "snap" (\p -> py-snappy-dec p) (\_ -> snap-c v))
+  p <- py-bytes x.raw
+  _ <- timed-c c "python-snappy" (\q -> py-snappy-dec q) (\_ -> py-snappy-enc p)
+  release p
+
+zstd-cases: Inputs -> [IO] Unit
+zstd-cases x = do
+  let n = len-i64 x.raw
+  let d = concat "zstd/decompress/" x.label
+  _ <- timed d ours (\_ -> kept (ok-len (zstd-decompress x.zst)))
+  _ <- with-bytes x.zst (\v -> timed d "ruzstd" (\_ -> rust-len (ruzstd-d n v)))
+  _ <- with-bytes x.zst (\v -> timed d "zstd-c" (\_ -> rust-len (zstd-dec v n)))
+  timed-py d "compression.zstd" x.zst (\p -> python-len (py-zstd-dec p))
+
+bzip2-cases: Inputs -> [IO] Unit
+bzip2-cases x = do
+  let d = concat "bzip2/decompress/" x.label
+  _ <- timed d ours (\_ -> kept (ok-len (bzip2/decompress x.bz2)))
+  _ <- with-bytes x.bz2 (\v -> timed d "bzip2" (\_ -> rust-len (bz-d (len-i64 x.raw) v)))
+  timed-py d "bz2" x.bz2 (\p -> python-len (py-bz2-dec p))
+
+-- Rounds -----------------------------------------------------------------------------
+
+each-file: List Inputs -> [IO] Unit
+each-file xs = case xs of
+  Nil -> ()
+  Cons x rest -> do
+    _ <- deflate-cases x
+    _ <- lz4-cases x
+    _ <- snappy-cases x
+    _ <- zstd-cases x
+    _ <- bzip2-cases x
+    each-file rest
+
+-- | The rounds a launch runs, the first a warm-up: the fewest the reviewed method takes, since
+-- the slowest decoder's calls take seconds.
+rounds-default: I64
+rounds-default = 11
+
+#[decreases(k)]
+rounds: I64 -> List Inputs -> [IO] Int
+rounds k xs =
+  if k <= 0 then 0
+  else do
+    _ <- each-file xs
+    rounds (wrapping-sub-i64 k 1) xs
+
+-- Loading ----------------------------------------------------------------------------
+
+-- | The files at `paths`, in order, or None when one cannot be read.
+read-each: List String -> List Bytes -> [IO] Option (List Bytes)
+read-each paths got = case paths of
+  Nil -> Some (reverse got)
+  Cons p rest -> do
+    b <- slurp p
+    case b of
+      None -> None
+      Some b -> read-each rest (Cons b got)
+
+inputs-of: String -> String -> [IO] Option Inputs
+inputs-of label base = do
+  got <- read-each [
+    base, concat base ".zlib", concat base ".gz", concat base ".lz4", concat base ".snappy",
+    concat base ".zst", concat base ".bz2"] Nil
+  case got of
+    Some (Cons raw (Cons z (Cons g (Cons l (Cons s (Cons zs (Cons b Nil))))))) ->
+      Some (Inputs { label = label, raw = raw, zlib = z, gz = g, lz4 = l, snappy = s, zst = zs, bz2 = b })
+    _ -> None
+
+load: List String -> List Inputs -> [IO] Option (List Inputs)
+load words acc = case words of
+  Nil -> Some (reverse acc)
+  Cons label rest -> case rest of
+    Nil -> None
+    Cons base more -> do
+      got <- inputs-of label base
+      case got of
+        None -> None
+        Some x -> load more (Cons x acc)
+
+main: [IO] Int
+main = do
+  words <- args
+  case words of
+    Ok ws -> do
+      got <- load ws Nil
+      case got of
+        None -> 2
+        Some xs -> do
+          k <- rounds-from rounds-default
+          rounds k xs
+    _ -> 64
