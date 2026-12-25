@@ -44,10 +44,18 @@ decoder mode dict =
   else if mode == "zlib" then Some (\s -> zlib-decompress s)
   else if mode == "gzip" then Some (\s -> gzip-decompress s)
   else if mode == "auto" then Some (\s -> auto s)
-  else if mode == "raw-cap" then Some (\s -> inflate-raw-limit cap s)
-  else if mode == "zlib-cap" then Some (\s -> zlib-decompress-limit cap s)
-  else if mode == "gzip-cap" then Some (\s -> gzip-decompress-limit cap s)
-  else if mode == "zlib-dict" then Some (\s -> zlib-decompress-dict dict no-limit s)
+  else if mode == "raw-cap" then Some (\s -> case inflate-raw-limit cap s of
+    Ok b -> Ok b
+    Err e -> Err e)
+  else if mode == "zlib-cap" then Some (\s -> case zlib-decompress-limit cap s of
+    Ok b -> Ok b
+    Err e -> Err e)
+  else if mode == "gzip-cap" then Some (\s -> case gzip-decompress-limit cap s of
+    Ok b -> Ok b
+    Err e -> Err e)
+  else if mode == "zlib-dict" then Some (\s -> case zlib-decompress-dict dict no-limit s of
+    Ok b -> Ok b
+    Err e -> Err e)
   else None
 
 byte-at: Bytes -> I64 -> I64

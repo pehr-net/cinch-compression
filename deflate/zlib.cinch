@@ -3,6 +3,9 @@
 -- window, an optional preset dictionary named by its Adler-32, the DEFLATE stream, and the
 -- Adler-32 of the output, big-endian. Refusals carry zlib's own messages.
 
+-- Every loop here is proved to end, and no library function it calls may be marked as one that might not.
+#![deny(undeclared-diverges)]
+
 import data/bytes
 import data/core
 import data/result
@@ -37,24 +40,29 @@ mod31 x =
 
 -- | A whole zlib stream.
 zlib-decompress: Bytes -> Result InflateError Bytes
-zlib-decompress src = zlib-decompress-dict (new 0) no-limit src
+zlib-decompress src = case zlib-decompress-dict (new 0) no-limit src of
+  Err e -> Err e
+  Ok b -> Ok b
 
 -- | A whole zlib stream, refused past `limit` bytes of output.
-zlib-decompress-limit: I64 -> Bytes -> Result InflateError Bytes
+zlib-decompress-limit: (limit: I64) -> (src: Bytes) -> Result InflateError { b: Bytes | len-i64 b <= limit }
 zlib-decompress-limit limit src = zlib-decompress-dict (new 0) limit src
 
 -- | A whole zlib stream whose output is `size` bytes (a container's record of it, as Parquet's
 -- page header): the output is allocated once at that size. A wrong `size` costs only speed.
 zlib-decompress-sized: I64 -> Bytes -> Result InflateError Bytes
-zlib-decompress-sized size src = zlib-at (new 0) size no-limit src
+zlib-decompress-sized size src = case zlib-at (new 0) size no-limit src of
+  Err e -> Err e
+  Ok b -> Ok b
 
 -- | A whole zlib stream with the preset dictionary `dict` (used only when the stream names
 -- one, and then it must be the one the stream names), refused past `limit` bytes of output.
-zlib-decompress-dict: Bytes -> I64 -> Bytes -> Result InflateError Bytes
+zlib-decompress-dict: (dict: Bytes) -> (limit: I64) -> (src: Bytes) -> Result InflateError { b: Bytes | len-i64 b <= limit }
 zlib-decompress-dict dict limit src = zlib-at dict 0 limit src
 
--- | zlib-decompress-dict with `hint`, the expected output size (0 when unknown).
-zlib-at: Bytes -> I64 -> I64 -> Bytes -> Result InflateError Bytes
+-- | zlib-decompress-dict with `hint`, the expected output size (0 when unknown). The output's
+-- bound is `inflate-at`'s, by type.
+zlib-at: (dict: Bytes) -> (hint: I64) -> (limit: I64) -> (src: Bytes) -> Result InflateError { b: Bytes | len-i64 b <= limit }
 zlib-at dict hint limit src =
   let n = len-i64 src in
   let cmf = byte-at src 0 in
@@ -73,7 +81,7 @@ zlib-at dict hint limit src =
       let window = if fdict then dict else new 0 in
       case inflate-at src at window hint limit of
         Err e -> Err e
-        Ok r ->
-          if gt-i64 (wrapping-add-i64 r.end 4) n then Err InflateTruncated
-          else if ne-i64 (be32 src r.end) (adler32-update 1 r.bytes 0 (len-i64 r.bytes)) then Err (InflateCorrupt "incorrect data check")
-          else Ok r.bytes
+        Ok (b, end) ->
+          if gt-i64 (wrapping-add-i64 end 4) n then Err InflateTruncated
+          else if ne-i64 (be32 src end) (adler32-update 1 b 0 (len-i64 b)) then Err (InflateCorrupt "incorrect data check")
+          else Ok b

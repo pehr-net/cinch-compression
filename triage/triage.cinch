@@ -400,7 +400,7 @@ skipped case-name lib = line ["skip ", case-name, " ", lib]
 -- it (README, "Known limit").
 port-raw-len: Bytes -> I64 -> I64
 port-raw-len b n = case inflate-at b 0 (new 0) n no-limit of
-  Ok r -> len-i64 r.bytes
+  Ok (out, _) -> len-i64 out
   Err _ -> failed-i64
 
 python-len-of: [IO] Held -> [IO] I64

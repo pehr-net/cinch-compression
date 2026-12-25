@@ -1,0 +1,17 @@
+-- | False terminates: deflate/gzip.cinch's `members` going on from the decoder's end itself,
+-- not past the 8-byte trailer. The decoder promises an end at or past its start, so a stream
+-- that ended where it began would recurse with the same measure.
+import data/bytes
+import data/core
+import data/result hiding (from, map)
+import deflate/inflate
+
+#[decreases(len-i64 src - at)]
+members: (src: Bytes) -> (at: I64) -> (limit: I64) -> I64
+members src at limit =
+  case inflate-at src at (new 0) 0 limit of
+    Err _ -> at
+    Ok (_, end) -> if len-i64 src <= end then end else members src end limit
+
+main: [IO] Int
+main = if eq-i64 (members (from-list [3, 0]) 0 0) 2 then 0 else 1

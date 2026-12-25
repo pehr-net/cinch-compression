@@ -9,7 +9,7 @@ is a release.** The table says how far each codec is.
 
 | Codec | Decompress | Compress | Directory |
 | --- | --- | --- | --- |
-| DEFLATE, zlib, gzip | passes conformance (18,929 cases) | not started | deflate/ |
+| DEFLATE, zlib, gzip | passes conformance (19,938 cases) | not started | deflate/ |
 | Zstandard | passes conformance (29,442 cases) | the standard library's | zstd/ |
 | LZ4, block and frame, both ways | passes conformance (32,924 cases) | passes, the same run | lz4/ |
 | Snappy, block and framed | passes conformance (22,762 cases) | passes, the same run | snappy/ |
@@ -112,7 +112,7 @@ was refused.
 
 | Codec | Every access in bounds, no trap, every loop ends | Output within the limit given | Also |
 | --- | --- | --- | --- |
-| DEFLATE | proved | tested | checksums, in part: CRC-32's table step is proved; five Adler-32 lemmas are assumed (friction 89) |
+| DEFLATE | proved | proved, for the calls that take a limit | no match reads before the output's start or past the bytes written so far; CRC-32's table step and Adler-32's eight-byte step equal their definitions; what a length or distance symbol stands for equals RFC 1951's tables |
 | LZ4 | proved, except in the standard library's xxHash-32 | proved | no match reads before the output its block may read |
 | Snappy | proved | proved | every match stays in its own block's output |
 | bzip2 | proved | proved | every index read from the file is in bounds |
@@ -281,7 +281,7 @@ friction log (cinch-patch-series, `friction.md`), and what we do about it here.
 | 61 | a buffer replaced part way through a loop was never freed | fixed upstream (c64a11ac4); `run.py leak` measures it |
 | 66 | what a decode table holds cannot be stated in a type | DEFLATE's loops end by a measure over input and output left instead |
 | 83 | an interface does not say which `Bytes` a function writes into | said in port.json, `effects/bounded-writes` |
-| 89 | no tactic proves a sum of three wrapping additions regrouped | five Adler-32 lemmas are assumed, and labelled so |
+| 89 | no tactic proves a sum of three wrapping additions regrouped | Adler-32's step is proved from smaller lemmas instead (proofs/deflate-checksums.cinch) |
 | 94 | a store in a loop checks the buffer's header again each time | none |
 | 111 | Stage 3 refuses to export `prim/atomic` when it compiles a module by itself | snappy/frame takes CRC-32C from `prim/simd-ext`, not the standard library's `engine/simd/crc32c` |
 

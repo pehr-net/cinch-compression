@@ -189,7 +189,7 @@
  },
  "proofs": {
   "deflate:parser/bounds": {
-   "claim": "every byte read, write and copy in deflate/inflate, gzip, zlib and check is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site",
+   "claim": "every byte read, write and copy in deflate/inflate, gzip, zlib and check is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site. This is memory safety, as parser/terminates is termination: neither says the output is right, or which error a bad stream gets, which the conformance tests check. No match copies from before the output's start (the dictionary's, where there is one), nor from the next byte to write or past it: copy-match states it as a precondition, so a stream cannot have the decoder return bytes of the buffer that it has not reached",
    "check": "proofs/deflate-check.cinch",
    "proved": [
     "deflate/inflate.cinch",
@@ -211,7 +211,7 @@
    "false": "proofs/false/deflate-no-fault"
   },
   "deflate:parser/terminates": {
-   "claim": "every loop in deflate/inflate, gzip, zlib and check terminates on every input, by a measure the checker proves (output room left, output growth left, input bits left, bits still wanted, table entries left, code lengths left, members left, checksum bytes left)",
+   "claim": "every loop in deflate/inflate, gzip, zlib and check terminates on every input, by a measure the checker proves (output room left, output growth left, input bits left, bits still wanted, table entries left, code lengths left, members left, checksum bytes left). Each of the four carries `deny(undeclared-diverges)`, so a call that can reach a definition marked as possibly endless is refused; nothing checks that a module keeps the line",
    "check": "proofs/deflate-check.cinch",
    "proved": [
     "deflate/inflate.cinch",
@@ -225,7 +225,14 @@
    "excluded": "inflate validates as it reads in one pass: there is no separate validator whose verdict a reader relies on"
   },
   "deflate:parser/validator-matches-spec": {
-   "excluded": "no spec of RFC 1951, 1952 or 1950 written apart from the code; acceptance rests on conformance against zlib, 18,929 of 18,929 (conformance/deflate/result.json)"
+   "claim": "what a length or distance symbol stands for: the shortest length or distance and the count of extra bits of each code equal the rows of RFC 1951 section 3.2.5, written out in the check program; a table entry gives back the kind, code length, value and bit count packed into it; and the extra bits read are the bits after the code's, as many as the entry holds",
+   "status": "partial",
+   "tested": "building the Huffman tables, the loop that decodes with them, block headers and the zlib and gzip framings rest on conformance against zlib, 19,938 of 19,938 (conformance/deflate/result.json). By reading: e-plus-extra adds the value and the extra bits, and match-len adds the 3 that a length's value is stored less",
+   "check": "proofs/deflate-symbols.cinch",
+   "proved": [
+    "proofs/deflate-symbols.cinch"
+   ],
+   "false": "proofs/false/deflate-validator-matches-spec"
   },
   "deflate:parser/round-trip": {
    "excluded": "the port has no DEFLATE encoder, and DEFLATE admits many encodings of one output"
@@ -237,17 +244,29 @@
    "excluded": "the input is a Bytes this process owns, never shared during a call; the fast refill re-reads overlapping bytes, as libdeflate does, so a shared buffer would need this key"
   },
   "deflate:parser/bounded-resources": {
-   "excluded": "covered by kernel/bounded-output (the caller's output limit) and tail-call-only recursion; the decoder enforces a limit only when the caller passes one (InflateLimit), and inflate-raw, gzip-decompress, zlib-decompress and zlib-decompress-sized pass none, so their output is bounded only by DEFLATE's 1032 to 1 expansion"
+   "excluded": "the output's bound is kernel/bounded-output, and recursion is tail calls only; the tables and buffers beside the output are of fixed size, and nothing proves the total of all allocations, the output buffer's growth included"
   },
   "deflate:kernel/matches-reference": {
-   "claim": "each step deflate/check's CRC-32 and Adler-32 take equals the bytewise definition: a table lookup equals eight bit steps of the reflected polynomial 0xEDB88320 (RFC 1952 section 8), Adler-32's eight-byte step, both sums taken from the loaded word by lane arithmetic, equals eight byte steps (RFC 1950 section 9), and mod-base keeps the residue modulo 65521 and lands in 0 to 65520 below 2^48. Proved: the CRC-32 table step (crc-table-step). Assumed, not proved, as axioms: both Adler-32 lemmas (adler-word-a-matches, adler-word-s-matches) and the three mod-base lemmas (fold16-keeps-residue, mod-base-in-range, mod-base-not-negative), because no tactic at 078988572 proves a three-term identity of wrapping additions or a 64-bit multiply by a lane constant (cinch-patch-series friction 89)",
+   "claim": "Each step deflate/check's CRC-32 and Adler-32 take equals the bytewise definition, for every input: a table lookup equals eight bit steps of the reflected polynomial 0xEDB88320 (RFC 1952 section 8; crc-table-step); Adler-32's eight-byte step, both sums taken from the loaded word by lane arithmetic, equals eight byte steps (RFC 1950 section 9; word-a, second-sum). word-a is stated of the function the loop calls, second-sum of the expression the loop writes out, since no proof here can open a function holding two multiplies. The reduction modulo 65521 is a remainder, as the RFC writes it",
    "status": "partial",
-   "tested": "that the tables hold step8's values and that the loops apply the steps in order: every zlib and gzip conformance case checks its checksum against zlib (18,929 of 18,929), and the check program checks both of \"123456789\" against the standard check values",
+   "tested": "that the tables hold step8's values and that the loops apply the steps in order: every zlib and gzip conformance case checks its checksum against zlib (19,938 of 19,938), and the check program checks both of \"123456789\" against the standard check values",
    "check": "proofs/deflate-checksums.cinch",
    "proved": [
     "proofs/deflate-checksums.cinch"
    ],
    "false": "proofs/false/deflate-matches-reference"
+  },
+  "deflate:kernel/bounded-output": {
+   "claim": "no more output than the caller's limit: inflate-raw-limit, zlib-decompress-limit, zlib-decompress-dict and gzip-decompress-limit return at most `limit` bytes by type; inflate-at promises it, zlib passes the promise on across the module boundary, and gzip tests its joined members once",
+   "status": "partial",
+   "tested": "the forms that take no limit are bounded only by DEFLATE's 1032 to 1 expansion, which is not proved; every conformance case that sets a limit agrees with zlib (12 of 12)",
+   "check": "proofs/deflate-check.cinch",
+   "proved": [
+    "deflate/inflate.cinch",
+    "deflate/gzip.cinch",
+    "deflate/zlib.cinch"
+   ],
+   "false": "proofs/false/deflate-bounded-output"
   },
   "deflate:effects/pure-core": {
    "claim": "every export of deflate/inflate, gzip, zlib and check is a pure function of its arguments: none has an effect in its type",
@@ -793,64 +812,15 @@
    "runtime": {
     "relied_on_by": [
      "parser/bounds",
-     "parser/no-fault"
+     "parser/no-fault",
+     "kernel/bounded-output"
     ]
    },
    "foreign-code": {
     "not_relied_on": "effects/foreign-listed holds with an empty list"
    },
-   "adler-first-sum": {
-    "assumed": "Adler-32's eight-byte step gives the byte-wise first sum",
-    "relied_on_by": [
-     "kernel/matches-reference"
-    ],
-    "tested": "conformance's zlib cases, whose checksums zlib wrote",
-    "lemmas": [
-     "proofs/deflate-checksums.cinch:adler-word-a-matches"
-    ]
-   },
-   "adler-second-sum": {
-    "assumed": "Adler-32's eight-byte step gives the byte-wise second sum",
-    "relied_on_by": [
-     "kernel/matches-reference"
-    ],
-    "tested": "conformance's zlib cases, whose checksums zlib wrote",
-    "lemmas": [
-     "proofs/deflate-checksums.cinch:adler-word-s-matches"
-    ]
-   },
-   "fold-residue": {
-    "assumed": "a fold keeps the residue modulo 65521",
-    "relied_on_by": [
-     "kernel/matches-reference"
-    ],
-    "tested": "conformance's zlib cases, whose checksums zlib wrote",
-    "lemmas": [
-     "proofs/deflate-checksums.cinch:fold16-keeps-residue"
-    ]
-   },
-   "residue-below-modulus": {
-    "assumed": "three folds and a subtraction land below 65521",
-    "relied_on_by": [
-     "kernel/matches-reference"
-    ],
-    "tested": "conformance's zlib cases, whose checksums zlib wrote",
-    "lemmas": [
-     "proofs/deflate-checksums.cinch:mod-base-in-range"
-    ]
-   },
-   "residue-not-negative": {
-    "assumed": "three folds and a subtraction do not land below 0",
-    "relied_on_by": [
-     "kernel/matches-reference"
-    ],
-    "tested": "conformance's zlib cases, whose checksums zlib wrote",
-    "lemmas": [
-     "proofs/deflate-checksums.cinch:mod-base-not-negative"
-    ]
-   },
    "crc-tables": {
-    "assumed": "the CRC-32 tables hold step8's values and the loops apply the steps in order",
+    "assumed": "the CRC-32 tables hold step8's values, and the loops apply the steps in order, Adler-32's second sum by the expression second-sum states",
     "relied_on_by": [
      "kernel/matches-reference"
     ],
@@ -865,7 +835,21 @@
    "platform": {
     "assumed": "64-bit Linux",
     "relied_on_by": "every claim",
-    "tested": "conformance, 18,929 of 18,929, on the test machines only"
+    "tested": "conformance, 19,938 of 19,938, on the test machines only"
+   },
+   "source-meaning": {
+    "relied_on_by": "every claim"
+   },
+   "termination-checker": {
+    "relied_on_by": [
+     "parser/terminates",
+     "parser/no-fault",
+     "parser/bounds",
+     "kernel/bounded-output"
+    ]
+   },
+   "new-buffer-is-zero": {
+    "not_relied_on": "no claim is about the value of an output byte. The decoder does count in new tables that must start at zero, so correct output needs it; conformance tests that"
    },
    "sat-checker": {
     "not_relied_on": "the port has no primitive body of its own"
@@ -879,7 +863,8 @@
    "declared-preconditions": {
     "relied_on_by": [
      "parser/bounds",
-     "parser/no-fault"
+     "parser/no-fault",
+     "kernel/bounded-output"
     ]
    }
   },

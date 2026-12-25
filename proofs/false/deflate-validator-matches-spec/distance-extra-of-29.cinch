@@ -1,0 +1,43 @@
+-- | False validator-matches-spec: a table that gives distance code 29 12 extra bits. The same proof holds of the RFC's 13.
+import data/machine (bit-and-i64, bit-and-u64)
+import deflate/inflate (dist-extra)
+
+-- | The extra bits, the last row wrong.
+rfc-distance-extra: I64 -> I64
+rfc-distance-extra s =
+  if eq-i64 s 0 then 0 else
+  if eq-i64 s 1 then 0 else
+  if eq-i64 s 2 then 0 else
+  if eq-i64 s 3 then 0 else
+  if eq-i64 s 4 then 1 else
+  if eq-i64 s 5 then 1 else
+  if eq-i64 s 6 then 2 else
+  if eq-i64 s 7 then 2 else
+  if eq-i64 s 8 then 3 else
+  if eq-i64 s 9 then 3 else
+  if eq-i64 s 10 then 4 else
+  if eq-i64 s 11 then 4 else
+  if eq-i64 s 12 then 5 else
+  if eq-i64 s 13 then 5 else
+  if eq-i64 s 14 then 6 else
+  if eq-i64 s 15 then 6 else
+  if eq-i64 s 16 then 7 else
+  if eq-i64 s 17 then 7 else
+  if eq-i64 s 18 then 8 else
+  if eq-i64 s 19 then 8 else
+  if eq-i64 s 20 then 9 else
+  if eq-i64 s 21 then 9 else
+  if eq-i64 s 22 then 10 else
+  if eq-i64 s 23 then 10 else
+  if eq-i64 s 24 then 11 else
+  if eq-i64 s 25 then 11 else
+  if eq-i64 s 26 then 12 else
+  if eq-i64 s 27 then 12 else
+  if eq-i64 s 28 then 13 else
+  12
+
+proof distance-extra: (s: I64) -> (lo: le-i64 0 s == True) -> (hi: le-i64 s 29 == True) -> dist-extra s == rfc-distance-extra s
+distance-extra s lo hi = by bv_decide
+
+main: Int
+main = 0
