@@ -7,13 +7,8 @@
     {
      "id": "libdeflate-compound-literals",
      "what": "A 12-bit literal/length table (11 for short dynamic codes) whose entries can hold two literals at once, decoded in one lookup (build_decode_table's compound entries, fill_compound_litlen_entries).",
-     "paths": [
-      "lib/decompress_template.h",
-      "lib/deflate_decompress.c"
-     ],
-     "ours": [
-      "deflate/inflate.cinch: build, place, codes"
-     ],
+     "paths": ["lib/decompress_template.h", "lib/deflate_decompress.c"],
+     "ours": ["deflate/inflate.cinch: build, place, codes"],
      "class": "speed",
      "disposition": "pending",
      "why": "Next after conformance passes; measured on chatg before and after.",
@@ -22,12 +17,8 @@
     {
      "id": "libdeflate-preload",
      "what": "The next table entry loaded before the current one is finished with, hiding the lookup's latency (decompress_fastloop_body).",
-     "paths": [
-      "lib/decompress_template.h"
-     ],
-     "ours": [
-      "deflate/inflate.cinch: codes"
-     ],
+     "paths": ["lib/decompress_template.h"],
+     "ours": ["deflate/inflate.cinch: codes"],
      "class": "speed",
      "disposition": "pending",
      "why": "With compound literals.",
@@ -36,12 +27,8 @@
     {
      "id": "libdeflate-unchecked-fastloop",
      "what": "Past the first 32 KiB of output a distance can never reach before the start, so the loop drops that check (decompress_fastloop_unchecked).",
-     "paths": [
-      "lib/decompress_template.h"
-     ],
-     "ours": [
-      "deflate/inflate.cinch: codes"
-     ],
+     "paths": ["lib/decompress_template.h"],
+     "ours": ["deflate/inflate.cinch: codes"],
      "class": "speed",
      "disposition": "pending",
      "why": "Needs a second copy of the loop; whether Stage 3 inlines it as C does is to be measured.",
@@ -50,10 +37,7 @@
     {
      "id": "libdeflate-cpu-dispatch",
      "what": "Copies of the decompressor built for BMI2 and other CPU features, chosen at run time (dispatch_decomp, lib/x86).",
-     "paths": [
-      "lib/deflate_decompress.c",
-      "lib/x86"
-     ],
+     "paths": ["lib/deflate_decompress.c", "lib/x86"],
      "ours": [],
      "class": "speed",
      "disposition": "not-applicable",
@@ -64,21 +48,15 @@
     {
      "id": "libdeflate-tests",
      "what": "The decompressor's test programs: test_invalid_streams.c, test_incomplete_codes.c, test_trailing_bytes.c, test_overread.c; their vectors become conformance cases, named by source.",
-     "paths": [
-      "programs/test_invalid_streams.c",
-      "programs/test_incomplete_codes.c",
-      "programs/test_trailing_bytes.c",
-      "programs/test_overread.c"
-     ],
-     "ours": [
-      "deflate/conformance.py"
-     ],
+     "paths": ["programs/test_invalid_streams.c", "programs/test_incomplete_codes.c", "programs/test_trailing_bytes.c", "programs/test_overread.c"],
+     "ours": ["deflate/conformance.py"],
      "class": "correctness",
      "disposition": "pending",
      "why": "zlib's infcover.c is read first; these follow in the same run.",
      "recorded": "2026-12-23"
     }
-   ]
+   ],
+   "pin_checked": "d168ceba9e89e6db03f463dfb0b05e1cf5dd2cf3"
   },
   "zlib": {
    "since": "99623ef7097352da7993ba614161fd6a311e046e",
@@ -87,19 +65,16 @@
     {
      "id": "zlib-infcover",
      "what": "test/infcover.c's try and inf vectors, read in place at the pin by deflate/conformance.py, section s1: a moved pin brings any vector zlib adds.",
-     "paths": [
-      "test/infcover.c"
-     ],
-     "ours": [
-      "deflate/conformance.py"
-     ],
+     "paths": ["test/infcover.c"],
+     "ours": ["deflate/conformance.py"],
      "class": "correctness",
      "disposition": "adopted",
      "recorded": "2026-12-23",
      "ours_commit": "b36ec557ca4ece52842625a015e3d6a143648b36",
      "decided": "2026-12-24"
     }
-   ]
+   ],
+   "pin_checked": "99623ef7097352da7993ba614161fd6a311e046e"
   },
   "zstd": {
    "since": "916e8e70b33317d469a41ee837e47317807815c8",
@@ -108,12 +83,8 @@
     {
      "id": "zstd-huffman-x2",
      "what": "A Huffman table whose entries hold two symbols where both codes fit (HUF_readDTableX2_wksp), chosen over the one-symbol table by the literals' sizes (HUF_selectDecoder).",
-     "paths": [
-      "lib/decompress/huf_decompress.c"
-     ],
-     "ours": [
-      "zstd/entropy.cinch: huff-from, huf-fours"
-     ],
+     "paths": ["lib/decompress/huf_decompress.c"],
+     "ours": ["zstd/entropy.cinch: huff-from, huf-fours"],
      "class": "speed",
      "disposition": "pending",
      "why": "Measured on chatg once conformance passes.",
@@ -122,12 +93,8 @@
     {
      "id": "zstd-prefetch-sequences",
      "what": "A second sequence loop that decodes eight sequences ahead and prefetches their matches, taken when a block has many far offsets (ZSTD_decompressSequencesLong).",
-     "paths": [
-      "lib/decompress/zstd_decompress_block.c"
-     ],
-     "ours": [
-      "zstd/decompress.cinch: sequences"
-     ],
+     "paths": ["lib/decompress/zstd_decompress_block.c"],
+     "ours": ["zstd/decompress.cinch: sequences"],
      "class": "speed",
      "disposition": "pending",
      "why": "Prefetch is there to call (prim/atomic); measured on chatg, on a file with far offsets, after the two literal techniques.",
@@ -136,12 +103,8 @@
     {
      "id": "zstd-streaming",
      "what": "Decoding a frame in pieces with memory bounded by its window (ZSTD_decompressStream), and the window limit that needs (ZSTD_d_windowLogMax).",
-     "paths": [
-      "lib/decompress/zstd_decompress.c"
-     ],
-     "ours": [
-      "zstd/decompress.cinch"
-     ],
+     "paths": ["lib/decompress/zstd_decompress.c"],
+     "ours": ["zstd/decompress.cinch"],
      "class": "feature",
      "disposition": "pending",
      "why": "The whole-buffer API comes first: a Parquet page and an HTTP body are whole.",
@@ -150,9 +113,7 @@
     {
      "id": "zstd-legacy",
      "what": "Frames of the formats before v0.8 (lib/legacy).",
-     "paths": [
-      "lib/legacy/"
-     ],
+     "paths": ["lib/legacy/"],
      "ours": [],
      "class": "feature",
      "disposition": "not-applicable",
@@ -160,7 +121,8 @@
      "recorded": "2026-12-24",
      "decided": "2026-12-24"
     }
-   ]
+   ],
+   "pin_checked": "916e8e70b33317d469a41ee837e47317807815c8"
   },
   "lz4_flex": {
    "since": "bce9eb0b5eb409838d2b0ed85d09de1ad11e4f7c",
@@ -169,13 +131,8 @@
     {
      "id": "lz4_flex-RUSTSEC-2026-0041",
      "what": "CVE-2026-32829: match offsets were not validated (0.11.5 and before, 0.12.0), so a block could return bytes left in the output buffer; the pin has the fix.",
-     "paths": [
-      "src/block/decompress_safe.rs",
-      "src/block/decompress.rs"
-     ],
-     "ours": [
-      "lz4/block.cinch: sequences"
-     ],
+     "paths": ["src/block/decompress_safe.rs", "src/block/decompress.rs"],
+     "ours": ["lz4/block.cinch: sequences"],
      "class": "security",
      "disposition": "not-applicable",
      "why": "The fault never was in ours: an offset of 0 and one before the output or the dictionary are refused, and a new buffer is zeroed. Conformance sections s1, s4, s5 and s7 hold the cases.",
@@ -185,13 +142,8 @@
     {
      "id": "lz4_flex-compress",
      "what": "Compression with a dictionary (compress_with_dict), and FrameEncoder's writes a piece at a time.",
-     "paths": [
-      "src/block/compress.rs",
-      "src/frame/compress.rs"
-     ],
-     "ours": [
-      "lz4/compress.cinch: scan, put-blocks"
-     ],
+     "paths": ["src/block/compress.rs", "src/frame/compress.rs"],
+     "ours": ["lz4/compress.cinch: scan, put-blocks"],
      "class": "feature",
      "disposition": "pending",
      "why": "Waits for a caller: Parquet and Arrow IPC compress whole buffers without a dictionary. Compression of a whole buffer, as a block or a frame, is ported.",
@@ -200,29 +152,1447 @@
     {
      "id": "lz4_flex-streaming-frames",
      "what": "FrameDecoder reads any io::Read a block at a time.",
-     "paths": [
-      "src/frame/decompress.rs"
-     ],
-     "ours": [
-      "lz4/frame.cinch: frames"
-     ],
+     "paths": ["src/frame/decompress.rs"],
+     "ours": ["lz4/frame.cinch: frames"],
      "class": "feature",
      "disposition": "pending",
      "why": "Waits for a caller: Parquet and Arrow IPC hold whole buffers.",
      "recorded": "2026-12-24"
     }
-   ]
+   ],
+   "pin_checked": "bce9eb0b5eb409838d2b0ed85d09de1ad11e4f7c"
   },
   "lz4": {
    "since": "aa4647fad575d01a874aaaadcdbe8e6a40e072f5",
-   "commits": [],
+   "commits": [
+    {
+     "commit": "1fe360b6103d53d374e0abbcf6c7b2dff51ae944",
+     "subject": "lz4frame: reject a block exceeding the declared content size",
+     "date": "2026-11-10",
+     "paths": ["lib/lz4frame.c"],
+     "ours": ["lz4/frame.cinch"],
+     "class": "correctness",
+     "disposition": "pending",
+     "recorded": "2026-12-25",
+     "why": "Waits for the pin to move to v1.12.0. A frame whose blocks pass its declared content size is refused at the first such block, where v1.11.1 waits for the end mark, so a frame with a second fault further on can get another error name. lz4/frame gives v1.11.1's order."
+    },
+    {
+     "commit": "421e5d7a025369a663d33bd9c17938d66995eb4c",
+     "subject": "lz4: dictionary matches decoded with a wild copy",
+     "date": "2026-11-11",
+     "paths": ["lib/lz4.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "speed",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "The inner loop of liblz4's block decoder: its speed, or how it forms C pointers. lz4/block follows lz4_flex's. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "0d6c00cb651413e021e5f81f91a85b39c512ae72",
+     "subject": "lz4hc: size extended states from sizeof(LZ4_streamHC_t)",
+     "date": "2026-11-13",
+     "paths": ["lib/lz4hc.h"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "The HC compressors, which are not ported (lz4-hc, under at_pin). Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "3d5c810178901c2038990753699c4890eb41d8d7",
+     "subject": "lz4: in-place decompression : enlarge LZ4_DECOMPRESS_INPLACE_MARGIN()",
+     "date": "2026-11-14",
+     "paths": ["lib/lz4.h"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's block compressor, its streaming state or C-level pointer and build handling. lz4/block and lz4/compress follow lz4_flex, on whole buffers. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "211cf6bde24b53e081151ca9111369def84e562f",
+     "subject": "lz4frame: stableDst: decoded data remains where it was decoded",
+     "date": "2026-11-17",
+     "paths": ["lib/lz4frame.h"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "b46d6695326892bebd852a13832d00ff579884a7",
+     "subject": "xxhash: no autovectorization of XXH32 with SSE2",
+     "date": "2026-11-18",
+     "paths": ["lib/xxhash.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's own copy of xxHash. Ours is the standard library's text/xx-hash. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "6f4ce6b867f682e65cf9b6a51abe903ea9215bdf",
+     "subject": "lz4: rename local variable current to curIndex",
+     "date": "2026-11-19",
+     "paths": ["lib/lz4.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's block compressor, its streaming state or C-level pointer and build handling. lz4/block and lz4/compress follow lz4_flex, on whole buffers. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "5390ffb25092965ac91e881b495f2474cbf7758e",
+     "subject": "lz4frame: multi-threaded compression hashes content in a dedicated thread",
+     "date": "2026-11-19",
+     "paths": ["lib/lz4frame.c", "lib/lz4frame.h"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "speed",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "2e65716ecc3fa4de0d56ac6eba119994d2f39a0d",
+     "subject": "version: v1.11.2",
+     "date": "2026-11-19",
+     "paths": ["lib/lz4.h"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "A version number. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "b500a23c15c7eb84f78d53ed30e8e5a4a66b38ad",
+     "subject": "lz4frame: LZ4F_setProgressiveDecoding() decodes the first block of a frame as it arrives",
+     "date": "2026-11-20",
+     "paths": ["lib/lz4frame.c", "lib/lz4frame.h"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "feature",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "33ff1556b65c8525328e9b9179e52e72a8338bdb",
+     "subject": "lz4frame: skipChecksums can skip only block checksums, or only the content checksum",
+     "date": "2026-11-21",
+     "paths": ["lib/lz4frame.c", "lib/lz4frame.h"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "feature",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "c71c7ba6a1b3d843b7a41eb53731a72cb0072bc6",
+     "subject": "lz4frame: LZ4F_getFrameInfo() without input provides the parameters of the frame that just ended",
+     "date": "2026-11-21",
+     "paths": ["lib/lz4frame.c", "lib/lz4frame.h"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "4f78fe8e100103214f2f1a8e51dd6e0ab648d5d5",
+     "subject": "lz4: LZ4_decompress_incomplete() decodes the beginning of a block, before the rest is available",
+     "date": "2026-11-21",
+     "paths": ["lib/lz4.c", "lib/lz4.h"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "feature",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's block compressor, its streaming state or C-level pointer and build handling. lz4/block and lz4/compress follow lz4_flex, on whole buffers. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "8c022bcfa4292487309ddd5b6748b79ebf151d4b",
+     "subject": "lz4frame: progressive decoding in a single pass, with LZ4_decompress_incomplete()",
+     "date": "2026-11-21",
+     "paths": ["lib/lz4frame.c", "lib/lz4frame.h"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "feature",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "4c29e7f4b3b328c19b0a5387c03f9d48ed4082a9",
+     "subject": "Merge pull request #2112 from arter97/dev",
+     "date": "2026-11-22",
+     "paths": ["lib/lz4.c"],
+     "ours": [],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "A merge; the commits it brought are entries of their own.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "c842bb68739803f3b1ad4a611aa8a54fbc8a2ec9",
+     "subject": "lz4frame: LZ4F_compressFrame() rejects an invalid blockSizeID for any srcSize",
+     "date": "2026-11-22",
+     "paths": ["lib/lz4frame.c"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "9c60510e6e97b436cfa6dc59e620d29e8d259382",
+     "subject": "lz4: no default allocator with LZ4_STATIC_LINKING_ONLY_DISABLE_MEMORY_ALLOCATION",
+     "date": "2026-11-22",
+     "paths": ["lib/README.md", "lib/lz4.c", "lib/lz4.h", "lib/lz4file.c", "lib/lz4frame.c", "lib/lz4hc.c"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "9f98686c2936aadc5dd2c688647703d51eafdab7",
+     "subject": "lz4: warn when invoking a function which always fails without allocator",
+     "date": "2026-11-22",
+     "paths": ["lib/README.md", "lib/lz4.c", "lib/lz4.h", "lib/lz4file.h", "lib/lz4frame.c", "lib/lz4frame.h", "lib/lz4hc.c", "lib/lz4hc.h"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "579285a2714c37ad8e4aa16d93f7288ce8568f70",
+     "subject": "lz4: LZ4LIB_STATIC_API on 4 declarations which lacked it",
+     "date": "2026-11-22",
+     "paths": ["lib/lz4.c", "lib/lz4.h"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's block compressor, its streaming state or C-level pointer and build handling. lz4/block and lz4/compress follow lz4_flex, on whole buffers. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "31aea408f9bb1b748890b27804aecf81ab93b715",
+     "subject": "lz4frame: supports LZ4_FREESTANDING",
+     "date": "2026-11-22",
+     "paths": ["lib/lz4.h", "lib/lz4frame.c"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "feature",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "94171b0442a9ae8f1b9bfde58d05abcb377fbcbf",
+     "subject": "lz4frame: frame decoder in freestanding mode, documented and tested",
+     "date": "2026-11-22",
+     "paths": ["lib/README.md"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "Documentation or build files only. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "b640db1ed92091c49a83891219ffa6fd9ab500b1",
+     "subject": "lz4: LZ4_decompress_incomplete() specialized on the dictionary's position",
+     "date": "2026-11-23",
+     "paths": ["lib/lz4.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "speed",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "The inner loop of liblz4's block decoder: its speed, or how it forms C pointers. lz4/block follows lz4_flex's. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "17f959ddcd439b3dee8d966a036c4470a2c7821e",
+     "subject": "lz4frame: detached history : the block's rest decoded as with a prefix, beyond 64 KB",
+     "date": "2026-11-23",
+     "paths": ["lib/lz4frame.c"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "59dd8551e44b37e6d9a72caa19faf6709ef2f881",
+     "subject": "lz4frame: multi-threaded jobs of 512 KB, CLI reads by pieces of one job",
+     "date": "2026-11-25",
+     "paths": ["lib/lz4frame.c", "lib/lz4frame.h"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "speed",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "c06feb5723b76438b1e627c7d6950849b3494037",
+     "subject": "lz4: include MINMATCH in match-length checks",
+     "date": "2026-11-25",
+     "paths": ["lib/lz4.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "C pointer arithmetic: ours compares lengths with the room left, in 64-bit integers.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "9162dcbebc3baa4ba22738dae57085d9ec1046c2",
+     "subject": "lz4hc: LZ4_saveDictHC() handles a prefix of 2 GB or more",
+     "date": "2026-11-26",
+     "paths": ["lib/lz4hc.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "The HC compressors, which are not ported (lz4-hc, under at_pin). Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "a595b8e75d32b8a22b7d193a7b8923fb38532298",
+     "subject": "lz4hc: last literals : compare the remaining room as a size",
+     "date": "2026-11-26",
+     "paths": ["lib/lz4hc.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "The HC compressors, which are not ported (lz4-hc, under at_pin). Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "5a6e92db8ba05acf5f5b58c07a26875ec2214fc2",
+     "subject": "lz4: a capacity < 1 is rejected in every limited mode",
+     "date": "2026-11-26",
+     "paths": ["lib/lz4.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's block compressor, its streaming state or C-level pointer and build handling. lz4/block and lz4/compress follow lz4_flex, on whole buffers. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "20dce808cf1ba49833e2724980d7534468bfb04a",
+     "subject": "lz4: LZ4_attach_dictionary() drops the stream history",
+     "date": "2026-11-26",
+     "paths": ["lib/lz4.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's block compressor, its streaming state or C-level pointer and build handling. lz4/block and lz4/compress follow lz4_flex, on whole buffers. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "00bf3522fdb94a9d0e69c1d4db7eed77343f7a60",
+     "subject": "lz4frame: LZ4F_MT_JOBSIZE in the static section of lz4frame.h",
+     "date": "2026-11-27",
+     "paths": ["lib/lz4frame.c", "lib/lz4frame.h"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "82e396385352f483b112caf0a441f18931839888",
+     "subject": "lz4frame: an output right after tmpOutBuffer doesn't continue its history",
+     "date": "2026-11-29",
+     "paths": ["lib/lz4frame.c"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "0d652db412ead3d9f6c14f1f6a3abe51280b2a5c",
+     "subject": "lz4frame: clearer comment on prefix mode in LZ4F_updateDict()",
+     "date": "2026-11-29",
+     "paths": ["lib/lz4frame.c"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "b4b02d39b2d224552ad00e1be782d813aa51f108",
+     "subject": "lz4frame: document the purpose of LZ4F_updateDict()",
+     "date": "2026-11-29",
+     "paths": ["lib/lz4frame.c"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "0a9e1e70e59ddc266fd938b16be2c9b11116605b",
+     "subject": "lz4frame: LZ4F_updateDict() asserts dctx != NULL",
+     "date": "2026-11-29",
+     "paths": ["lib/lz4frame.c"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "005faeed07103452799d513fd92d999aef324285",
+     "subject": "lz4frame: LZ4F_updateDict() : dstPtr renamed dst, documented",
+     "date": "2026-11-29",
+     "paths": ["lib/lz4frame.c"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "ac05890b6e54eea88c26689999426ac4e215e9fa",
+     "subject": "lz4frame: LZ4F_updateDict() : back to dstPtr, the current output position",
+     "date": "2026-11-29",
+     "paths": ["lib/lz4frame.c"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "fa5a9c5395dd61294f68e33a1b68f8c72983b7cd",
+     "subject": "lz4frame: prefix mode excludes only a history filling tmpOutBuffer",
+     "date": "2026-11-29",
+     "paths": ["lib/lz4frame.c"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "ca2af503051e878e657c77a5833e42c9c1079efe",
+     "subject": "lz4hc: LZ4_attach_HC_dictionary() drops the stream history",
+     "date": "2026-11-30",
+     "paths": ["lib/lz4hc.c", "lib/lz4hc.h"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "The HC compressors, which are not ported (lz4-hc, under at_pin). Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "a3fefb733cc3506be4087ac77e85e09bccae83ab",
+     "subject": "lz4: linked blocks compare candidates before checking their distance",
+     "date": "2026-11-30",
+     "paths": ["lib/lz4.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "speed",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's block compressor, its streaming state or C-level pointer and build handling. lz4/block and lz4/compress follow lz4_flex, on whole buffers. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "7e1e1a20c55cf4b9dac9182b0aa94ba6a5b90a31",
+     "subject": "lz4, lz4hc: output checks don't wrap around the 32-bit address space",
+     "date": "2026-12-01",
+     "paths": ["lib/lz4.c", "lib/lz4hc.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's block compressor, its streaming state or C-level pointer and build handling. lz4/block and lz4/compress follow lz4_flex, on whole buffers. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "81f1b4d6704f9ad2dde7ac7a3da5ca94e193dc8e",
+     "subject": "version: v1.12.0",
+     "date": "2026-12-01",
+     "paths": ["lib/lz4.h", "lib/lz4frame.h"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "A version number. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "78e6fdcf6376829e9c83217ae8db38335a270aa3",
+     "subject": "lz4: LZ4_count() loop kept contiguous by gcc",
+     "date": "2026-12-01",
+     "paths": ["lib/lz4.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "speed",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's block compressor, its streaming state or C-level pointer and build handling. lz4/block and lz4/compress follow lz4_flex, on whole buffers. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "5cd25f7943c6b8a5711c6c6cc68df9114df3b346",
+     "subject": "lz4: 32-bit guard out of the functions holding the compressors",
+     "date": "2026-12-02",
+     "paths": ["lib/lz4.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's block compressor, its streaming state or C-level pointer and build handling. lz4/block and lz4/compress follow lz4_flex, on whole buffers. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "fc8dc8e8c04c06280d34b9e87c6506f799484c8a",
+     "subject": "lz4: destSize keeps its compressor unchanged too",
+     "date": "2026-12-02",
+     "paths": ["lib/lz4.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's block compressor, its streaming state or C-level pointer and build handling. lz4/block and lz4/compress follow lz4_flex, on whole buffers. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "3211a2a37e0f9491d4c2360b760a33cb4c2d402e",
+     "subject": "lz4.h: when 32-bit compression fails near the end of the address space",
+     "date": "2026-12-02",
+     "paths": ["lib/lz4.h"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's block compressor, its streaming state or C-level pointer and build handling. lz4/block and lz4/compress follow lz4_flex, on whole buffers. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "07edd26fc22f74d9ebc51eb48749c55981657d00",
+     "subject": "lz4: separate functions don't keep discarded public callers' bodies",
+     "date": "2026-12-02",
+     "paths": ["lib/lz4.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's block compressor, its streaming state or C-level pointer and build handling. lz4/block and lz4/compress follow lz4_flex, on whole buffers. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "f3ccc1681a35096412adf995056d699d2aa13793",
+     "subject": "lz4frame: reject a custom allocator defining only some of its functions",
+     "date": "2026-12-02",
+     "paths": ["lib/lz4file.c", "lib/lz4frame.c", "lib/lz4frame.h"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "d3b5e7a32ae1f3ae66a7e3eaf27b044340f32170",
+     "subject": "lz4hc: LZ4_resetStreamHC_fast() declared once, in the stable section",
+     "date": "2026-12-03",
+     "paths": ["lib/lz4hc.h"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "The HC compressors, which are not ported (lz4-hc, under at_pin). Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "e5b2e895af6f8b74fa550e5a51b809c21e8ba08d",
+     "subject": "lz4frame: LZ4F_getBlockSize() promoted to stable",
+     "date": "2026-12-03",
+     "paths": ["lib/lz4frame.h"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "84e059af9e397e59924f3b59064162965e929298",
+     "subject": "lz4: near the end of a 32-bit address space, an exact compressor instead of failing",
+     "date": "2026-12-04",
+     "paths": ["lib/lz4.c", "lib/lz4.h"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's block compressor, its streaming state or C-level pointer and build handling. lz4/block and lz4/compress follow lz4_flex, on whole buffers. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "e04b4e2a86fa54aea5f7ac7c24d221be2a2b57ea",
+     "subject": "lz4hc: pattern analysis compiled out of levels 3-8, and only for long runs at levels 9-10",
+     "date": "2026-12-04",
+     "paths": ["lib/lz4hc.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "speed",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "The HC compressors, which are not ported (lz4-hc, under at_pin). Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "89874df366bae716821f09e6a3494a4e9445e5af",
+     "subject": "lz4frame: LZ4F_compressBegin() rejects invalid frame descriptor flags",
+     "date": "2026-12-07",
+     "paths": ["lib/lz4frame.c"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "42a61285642d8644100a31742141029df921e31c",
+     "subject": "lz4: accept an empty block with matchlength bits into zero capacity",
+     "date": "2026-12-07",
+     "paths": ["lib/lz4.c"],
+     "ours": ["lz4/block.cinch", "lz4/conformance.py"],
+     "class": "correctness",
+     "disposition": "pending",
+     "recorded": "2026-12-25",
+     "why": "Waits for the pin to move to v1.12.0. A block of one token with match-length bits and no literals is now read as empty at output size 0. A raw block here follows lz4_flex, so the change is to what conformance expects of liblz4."
+    },
+    {
+     "commit": "71912eb7bb035303140fdef10ab065e22415cd89",
+     "subject": "lz4frame: invalidate decompression context on error until reset",
+     "date": "2026-12-07",
+     "paths": ["lib/lz4frame.c"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "2f98d239fb6283e1fa620e9ba44959b1ff90bbd5",
+     "subject": "lz4frame: add LZ4F_ERROR_decompressionState_needsReset error code",
+     "date": "2026-12-07",
+     "paths": ["lib/lz4frame.c", "lib/lz4frame.h"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "f14a38dfec4f83e7368affc17752a5487bdcda7e",
+     "subject": "doc: in-place decompression assumes valid compressed input",
+     "date": "2026-12-08",
+     "paths": ["lib/lz4.h"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "Documentation or build files only. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "e32751535ae745b55667605b23bceb9fef172112",
+     "subject": "lib: harden lz4file.c against size/offset overflows and sticky write errors",
+     "date": "2026-12-08",
+     "paths": ["lib/lz4file.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "hint": "correctness: subject says 'overflows'",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's file interface, which is not ported. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "8ea12870852f3e2fe365e7836e058c3b326512a6",
+     "subject": "lz4hc: speed up the hash chain search without a dictionary",
+     "date": "2026-12-08",
+     "paths": ["lib/lz4hc.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "speed",
+     "hint": "speed: subject says 'speed'",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "The HC compressors, which are not ported (lz4-hc, under at_pin). Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "09257773ce31490703067e17aea3babe2747924c",
+     "subject": "lz4frame: document preferences contract and use internal LZ4F_blockSize()",
+     "date": "2026-12-08",
+     "paths": ["lib/lz4frame.c", "lib/lz4frame.h"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "d96e551de8d841c382c4c4a51b9ee4e5ed9c71d4",
+     "subject": "doc: clarify in-place decompression memory bounds on malformed input",
+     "date": "2026-12-08",
+     "paths": ["lib/lz4.h"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "Documentation or build files only. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "cee19bcce9a0dac8eabbdebbc6b035d69b3cfddb",
+     "subject": "lz4frame: assert non-NULL dictionary when dictSize > 0",
+     "date": "2026-12-08",
+     "paths": ["lib/lz4frame.c"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "d272d613243de9c8cbc2f6ebaefddb313c182479",
+     "subject": "lz4hc: preload next chain distance in LZ4HC_InsertAndGetWiderMatch()",
+     "date": "2026-12-08",
+     "paths": ["lib/lz4hc.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "speed",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "The HC compressors, which are not ported (lz4-hc, under at_pin). Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "ea619fe3ad04fe120431cb1b8b53cdff292eb072",
+     "subject": "lz4hc: specialize optimal parser for noExtDict/ratio and hoist maxLength check",
+     "date": "2026-12-09",
+     "paths": ["lib/lz4hc.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "speed",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "The HC compressors, which are not ported (lz4-hc, under at_pin). Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "0f21543d81d36c19168c45844fe08ed6cc668e05",
+     "subject": "make: expand $(WINBASED) in lib/Makefile uninstall",
+     "date": "2026-12-09",
+     "paths": ["lib/Makefile"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "Documentation or build files only. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "ec3fe4ccc1c1679b1ff7d4ccf46395dea1fee8c5",
+     "subject": "lz4hc: preload hash4Table entry in LZ4MID_compress()",
+     "date": "2026-12-10",
+     "paths": ["lib/lz4hc.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "speed",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "The HC compressors, which are not ported (lz4-hc, under at_pin). Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "440518e767ccf025ac0fb00a7e50ae7207f31f07",
+     "subject": "doc: clarify file API ownership and buffered write errors",
+     "date": "2026-12-10",
+     "paths": ["lib/lz4file.h"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "Documentation or build files only. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "cb916d702af4221f308127b2d85a49b7758aeb07",
+     "subject": "doc: clarify LZ4_initStream* vs LZ4_resetStream* contract",
+     "date": "2026-12-10",
+     "paths": ["lib/lz4.h", "lib/lz4hc.h"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "Documentation or build files only. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "369f15687014563f320dcb427355f87b301bb124",
+     "subject": "lz4frame: avoid O(N^2) rescanning in progressive decoding",
+     "date": "2026-12-11",
+     "paths": ["lib/lz4frame.c"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "speed",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "394020073719e6c90edef6871ab27b8f7d5d55c7",
+     "subject": "lib: keep decompress-continue state unchanged on wrap error",
+     "date": "2026-12-12",
+     "paths": ["lib/lz4.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's block compressor, its streaming state or C-level pointer and build handling. lz4/block and lz4/compress follow lz4_flex, on whole buffers. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "8ed17d9d07b029a6291d4851bd31cd2b3eab09ac",
+     "subject": "lz4frame: keep dctx unchanged when LZ4F_getFrameInfo() fails",
+     "date": "2026-12-12",
+     "paths": ["lib/lz4frame.c"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "122ccdadfa6515798c59d48f62ba6d4a78dd3e71",
+     "subject": "lib: attaching an empty dictionary replaces the stream history",
+     "date": "2026-12-12",
+     "paths": ["lib/lz4.c", "lib/lz4hc.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's block compressor, its streaming state or C-level pointer and build handling. lz4/block and lz4/compress follow lz4_flex, on whole buffers. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "12ee2ae8af3b8e59acfab352b7167042f4ace037",
+     "subject": "lib: clear ip - 1 in hash table when fillOutput truncates a match",
+     "date": "2026-12-13",
+     "paths": ["lib/lz4.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's block compressor, its streaming state or C-level pointer and build handling. lz4/block and lz4/compress follow lz4_flex, on whole buffers. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "848b5b40593823be240570f4c61bbbc8c8b4cca4",
+     "subject": "lz4frame: cap skippable frame nextSrcSizeHint below LZ4F_isError() range",
+     "date": "2026-12-13",
+     "paths": ["lib/lz4frame.c"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "8d78268628a1dbf85f512e5a5c344b34daa171ac",
+     "subject": "lz4frame: use LZ4F_returnErrorCode(LZ4F_ERROR_maxCode) for hint cap",
+     "date": "2026-12-13",
+     "paths": ["lib/lz4frame.c"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "704048d50f780fa0505e12f26702e4e14066b497",
+     "subject": "lz4frame: rename LZ4F_errorCodes enum to LZ4F_ErrorEnum (keep compat typedef)",
+     "date": "2026-12-13",
+     "paths": ["lib/lz4file.c", "lib/lz4frame.c", "lib/lz4frame.h"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "ccae8875babdd6e9a1ecf25588b0b7713fd64f80",
+     "subject": "lz4frame: introduce LZ4F_encodeError() and LZ4F_maxValidResult()",
+     "date": "2026-12-13",
+     "paths": ["lib/lz4frame.c"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "fe57e282e4b1e5e313ab9b3fbfc2cfb6dbc14c81",
+     "subject": "lz4frame: expose LZ4F_encodeError() in static API, deduplicate lz4file/frametest",
+     "date": "2026-12-13",
+     "paths": ["lib/lz4file.c", "lib/lz4frame.c", "lib/lz4frame.h"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "7d8015e4c5ee4f95e56a50fe95db0b539997237c",
+     "subject": "lz4frame: align LZ4F_getFrameInfo() definition return type with header (size_t)",
+     "date": "2026-12-13",
+     "paths": ["lib/lz4frame.c"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "88976078706f655116bd0577340f19d1ff26e1ad",
+     "subject": "lz4frame: inline internal LZ4F_encodeError calls, harden/doc/test static API",
+     "date": "2026-12-13",
+     "paths": ["lib/lz4frame.c", "lib/lz4frame.h"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "d33d3a443be65154c2e0bea10ac3c44cb4769c59",
+     "subject": "lz4frame, lz4file: validate frame descriptor flags early",
+     "date": "2026-12-13",
+     "paths": ["lib/lz4file.c", "lib/lz4frame.c"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "Options of liblz4's compressor. Ours are types that hold no invalid value (Lz4FrameOptions).",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "b86f854f1af2916bbfaf27c59961a68ba89c7085",
+     "subject": "lz4frame: handle zero-size NULL buffers via empty sentinel pointers",
+     "date": "2026-12-13",
+     "paths": ["lib/lz4frame.c"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "6dacf100c26b651b0fb0c24cd99f2583753e8727",
+     "subject": "lz4frame: satisfy Clang Static Analyzer invariants and simplify compressFrame",
+     "date": "2026-12-13",
+     "paths": ["lib/lz4frame.c"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "facec1f6e899d43e468d4570c33c3c4bd7bbd31b",
+     "subject": "lz4frame: decode linked blocks directly into dst when room permits",
+     "date": "2026-12-13",
+     "paths": ["lib/lz4frame.c"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "speed",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "Where the streaming decoder puts a linked block. Ours decodes every block into the one output.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "abe74c1309408689bc73283521af32c40f755596",
+     "subject": "lz4: strengthen 32-bit compression bounds checks",
+     "date": "2026-12-14",
+     "paths": ["lib/lz4.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's block compressor, its streaming state or C-level pointer and build handling. lz4/block and lz4/compress follow lz4_flex, on whole buffers. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "be335fe86737f80050784c7791b562f5fd5a7bd0",
+     "subject": "lz4file: avoid block-by-block input cap in LZ4F_read() for linked frames and pipes",
+     "date": "2026-12-14",
+     "paths": ["lib/lz4file.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's file interface, which is not ported. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "fa8cf3432025a0ca3791457f21974ba9d5575857",
+     "subject": "lz4frame: use tmpBuff prefix mode for linked unstable updates <= 64 KB",
+     "date": "2026-12-14",
+     "paths": ["lib/lz4frame.c"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "7c44563ea18cddde2a7ed703b147da192c80071d",
+     "subject": "lz4hc: skip redundant chainTable init/copy and non-opt workspace allocation",
+     "date": "2026-12-14",
+     "paths": ["lib/lz4hc.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "speed",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "The HC compressors, which are not ported (lz4-hc, under at_pin). Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "fbbf477f50f30f1889c5e7525278361d831e7d9a",
+     "subject": "lz4: isolate 32-bit dictionary bounds fallback",
+     "date": "2026-12-14",
+     "paths": ["lib/lz4.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's block compressor, its streaming state or C-level pointer and build handling. lz4/block and lz4/compress follow lz4_flex, on whole buffers. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "54a0b3cefd73deee3a85ec66d70e007bbeab2348",
+     "subject": "lz4frame: lazily allocate dctx tmp buffers and bound direct decode by contentSize",
+     "date": "2026-12-14",
+     "paths": ["lib/lz4frame.c"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "speed",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "The streaming decoder's temporary buffers. Ours has none: the output is allocated once.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "4f844f694797fda23360170271fbbf39d3f1594c",
+     "subject": "lz4frame: lazily allocate cctx tmpBuff and remove compressFrame 5 MB hack",
+     "date": "2026-12-14",
+     "paths": ["lib/lz4frame.c"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "speed",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "badbee0019f3d8a9499a270cfd44c4535005cd12",
+     "subject": "lz4: branchless extDict 18-byte fast path with dictFloor and 64 KB prefix handoff",
+     "date": "2026-12-15",
+     "paths": ["lib/lz4.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "speed",
+     "hint": "speed: subject says 'fast path'",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "The inner loop of liblz4's block decoder: its speed, or how it forms C pointers. lz4/block follows lz4_flex's. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "aa0b027d8a129abfade6e4e24f111ba920a60e5f",
+     "subject": "lz4: simplify extDict fast path and 64 KB handoff",
+     "date": "2026-12-15",
+     "paths": ["lib/lz4.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "speed",
+     "hint": "speed: subject says 'fast path'",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "The inner loop of liblz4's block decoder: its speed, or how it forms C pointers. lz4/block follows lz4_flex's. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "b7952af8d23654a776a65745efa0f5f92216d7f9",
+     "subject": "lz4: route usingExtDict with NULL dictEnd to safe_decode",
+     "date": "2026-12-15",
+     "paths": ["lib/lz4.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "A null dictionary pointer. Ours takes a Bytes, empty when there is none.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "4f3a7f68487438ffb9f6ad6839698d9143dd283b",
+     "subject": "lz4hc: don't reuse lz4mid positions after a level change",
+     "date": "2026-12-16",
+     "paths": ["lib/lz4hc.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "The HC compressors, which are not ported (lz4-hc, under at_pin). Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "b3da4254863b363c8fa0007f9a95d4bc9c38c0fb",
+     "subject": "lz4hc: drop incompatible history via LZ4_resetStreamHC_fast() on lz4mid boundary",
+     "date": "2026-12-16",
+     "paths": ["lib/lz4hc.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "The HC compressors, which are not ported (lz4-hc, under at_pin). Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "4fdcdc1893f0a93384074df516f3e658d49c4527",
+     "subject": "lz4hc: keep LZ4HC_hasPositions() guard in LZ4_setCompressionLevel()",
+     "date": "2026-12-16",
+     "paths": ["lib/lz4hc.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "The HC compressors, which are not ported (lz4-hc, under at_pin). Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "f1a30ae498ada1a8afbc5c24047e1eb19c14bb06",
+     "subject": "lz4: assert non-NULL buffers on positive sizes and avoid NULL-32 UB on outputSize == 0",
+     "date": "2026-12-16",
+     "paths": ["lib/lz4.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's block compressor, its streaming state or C-level pointer and build handling. lz4/block and lz4/compress follow lz4_flex, on whole buffers. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "e0aa2aba754bf6125198cb8670ebb807fe2644e2",
+     "subject": "Validate input sizes and empty blocks before stream state mutation",
+     "date": "2026-12-16",
+     "paths": ["lib/lz4.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's block compressor, its streaming state or C-level pointer and build handling. lz4/block and lz4/compress follow lz4_flex, on whole buffers. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "eb647acc5350222919c6bc21553899ddf823cc9e",
+     "subject": "lz4: move srcSize check from LZ4_compress_fastReset_unguarded() to public wrapper",
+     "date": "2026-12-16",
+     "paths": ["lib/lz4.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's block compressor, its streaming state or C-level pointer and build handling. lz4/block and lz4/compress follow lz4_flex, on whole buffers. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "67dc81b25c759654e4ae87ae6eb0e7630c991021",
+     "subject": "lz4: preserve Note 3 segment drop for non-contiguous 0-byte blocks",
+     "date": "2026-12-16",
+     "paths": ["lib/lz4.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's block compressor, its streaming state or C-level pointer and build handling. lz4/block and lz4/compress follow lz4_flex, on whole buffers. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "8625d39a8d958e9b7614de692d9f7d0993f4d2ba",
+     "subject": "lz4: assert(dictionary != NULL) for dictSize > 0 in LZ4_loadDict_internal()",
+     "date": "2026-12-16",
+     "paths": ["lib/lz4.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's block compressor, its streaming state or C-level pointer and build handling. lz4/block and lz4/compress follow lz4_flex, on whole buffers. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "e7f4e50f833f2788db39815b4c435b66d5a9fb99",
+     "subject": "Validate HC streaming inputs and NULL dictionaries before state mutation",
+     "date": "2026-12-16",
+     "paths": ["lib/lz4hc.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "The HC compressors, which are not ported (lz4-hc, under at_pin). Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "75a468a48d9a7fbabad4c8d22022cc49539a8940",
+     "subject": "lz4hc: preserve segment window advance for non-contiguous 0-byte blocks",
+     "date": "2026-12-16",
+     "paths": ["lib/lz4hc.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "The HC compressors, which are not ported (lz4-hc, under at_pin). Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "dbf3c319f9f8afafc1ce69c56ba5f5040aef04d4",
+     "subject": "lz4hc: assert(dictionary != NULL) for dictSize > 0 in LZ4_loadDictHC()",
+     "date": "2026-12-16",
+     "paths": ["lib/lz4hc.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "The HC compressors, which are not ported (lz4-hc, under at_pin). Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "401e54b2d456bb3f65907fec80fc9e7ab5ee5f6a",
+     "subject": "lz4hc: detach dictCtx when LZ4_saveDictHC truncates the prefix",
+     "date": "2026-12-21",
+     "paths": ["lib/lz4hc.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "The HC compressors, which are not ported (lz4-hc, under at_pin). Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "e1b7b3cfe5547eb7273178ef19754843703f689d",
+     "subject": "lz4hc, lz4: fix 2 GB empty-prefix reset and NULL pointer UB",
+     "date": "2026-12-22",
+     "paths": ["lib/lz4.c", "lib/lz4hc.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "hint": "correctness: subject says 'fix'",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's block compressor, its streaming state or C-level pointer and build handling. lz4/block and lz4/compress follow lz4_flex, on whole buffers. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "aa970d9bb5d443e812dd54090bc4b9eafdb52c9a",
+     "subject": "Use memmove for in-place compression last literals",
+     "date": "2026-12-22",
+     "paths": ["lib/lz4.c", "lib/lz4hc.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's block compressor, its streaming state or C-level pointer and build handling. lz4/block and lz4/compress follow lz4_flex, on whole buffers. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "ac0ff49f180433ac8497e30de00ddacd016dc458",
+     "subject": "lz4frame: make LZ4F_getFrameInfo() read-only and skip 0-byte allocations",
+     "date": "2026-12-22",
+     "paths": ["lib/lz4frame.c"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "7cfb336e2e76bf3de0a30682b6e44d2145bb79a3",
+     "subject": "lz4: avoid out-of-bounds end pointers in LZ4_decompress_generic()",
+     "date": "2026-12-23",
+     "paths": ["lib/lz4.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "hint": "correctness: subject says 'out-of-bounds'",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "C pointers formed outside their buffer. Ours keeps positions as integers and proves each access in bounds (lz4:parser/bounds).",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "085ae19ef0cf48e0e8a25688482cef69e849acda",
+     "subject": "doc: clarify that LZ4_attach_*dictionary() arguments must not alias",
+     "date": "2026-12-23",
+     "paths": ["lib/lz4.c", "lib/lz4.h", "lib/lz4hc.c", "lib/lz4hc.h"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "Documentation or build files only. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "37a2b8bc638d470e7c300ded4271f25123355c60",
+     "subject": "lz4hc: include incoming srcSize in >2 GB overflow check",
+     "date": "2026-12-23",
+     "paths": ["lib/lz4hc.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "hint": "correctness: subject says 'overflow'",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "The HC compressors, which are not ported (lz4-hc, under at_pin). Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "45d1f8612a1e6df1f0bf5fe0a68aaf2de4728313",
+     "subject": "lib/lz4frame.c: #define GB as unsigned int",
+     "date": "2026-12-23",
+     "paths": ["lib/lz4frame.c"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "9b35e9834dab239b3516291fa064ce3db728f464",
+     "subject": "lz4frame: avoid out-of-bounds pointer underflow in LZ4F_moveDictBeforeTmpOut()",
+     "date": "2026-12-23",
+     "paths": ["lib/lz4frame.c"],
+     "ours": ["lz4/frame.cinch", "steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "hint": "correctness: subject says 'out-of-bounds'",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's streaming contexts, compressor options, allocator hooks or C declarations. lz4/frame reads a whole input into one output and keeps no context. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "d9e660626edd2fb4c92b261ea7cafc505e3e3ff2",
+     "subject": "xxhash: update to upstream dev (xxh32_xxh64 variant)",
+     "date": "2026-12-23",
+     "paths": ["lib/xxhash.c", "lib/xxhash.h"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's own copy of xxHash. Ours is the standard library's text/xx-hash. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "50a343759a43eabd82468bbe332730f6e7731416",
+     "subject": "lz4: use remaining-size checks instead of uptrval casts in LZ4_decompress_generic()",
+     "date": "2026-12-24",
+     "paths": ["lib/lz4.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "The inner loop of liblz4's block decoder: its speed, or how it forms C pointers. lz4/block follows lz4_flex's. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "313fa631df84151dc66eea9f6be56c2191739033",
+     "subject": "lz4: simplify long-literal bounds check in fast decode loop",
+     "date": "2026-12-24",
+     "paths": ["lib/lz4.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "maintenance",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "The inner loop of liblz4's block decoder: its speed, or how it forms C pointers. lz4/block follows lz4_flex's. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "64307ea5d213fe064800dd2d22644da21483ec4e",
+     "subject": "lz4: avoid 32-bit (match + dictSize) wraparound in safe decode loop",
+     "date": "2026-12-24",
+     "paths": ["lib/lz4.c"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "correctness",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "A pointer sum that wraps on 32-bit systems. Ours compares 64-bit positions.",
+     "decided": "2026-12-25"
+    },
+    {
+     "commit": "c868b9d39629e8ad4da08fb2b95f8a214e6602c6",
+     "subject": "lz4: add LZ4_STATIC_LINKING_ONLY_DISABLE_DECOMPRESS_FAST to compile out LZ4_decompress_fast*() (#2302)",
+     "date": "2026-12-24",
+     "paths": ["lib/README.md", "lib/lz4.c", "lib/lz4.h"],
+     "ours": ["steps/lz4-conformance.sh"],
+     "class": "feature",
+     "disposition": "not-applicable",
+     "recorded": "2026-12-25",
+     "why": "liblz4's block compressor, its streaming state or C-level pointer and build handling. lz4/block and lz4/compress follow lz4_flex, on whole buffers. Judged by its subject and paths.",
+     "decided": "2026-12-25"
+    }
+   ],
    "at_pin": [
     {
      "id": "lz4-hc",
      "what": "The HC compressors, levels 3 to 12 (lib/lz4hc.c).",
-     "paths": [
-      "lib/lz4hc.c"
-     ],
+     "paths": ["lib/lz4hc.c"],
      "ours": [],
      "class": "feature",
      "disposition": "pending",
@@ -232,19 +1602,16 @@
     {
      "id": "lz4-block-codes",
      "what": "LZ4_decompress_safe tells a full output (-2) and a match before the start (-3) from any other fault.",
-     "paths": [
-      "lib/lz4.c"
-     ],
-     "ours": [
-      "lz4/block.cinch: Lz4BlockError"
-     ],
+     "paths": ["lib/lz4.c"],
+     "ours": ["lz4/block.cinch: Lz4BlockError"],
      "class": "correctness",
      "disposition": "not-applicable",
      "why": "lz4_flex's five faults, which ours are, already tell both apart.",
      "recorded": "2026-12-24",
      "decided": "2026-12-24"
     }
-   ]
+   ],
+   "pin_checked": "aa4647fad575d01a874aaaadcdbe8e6a40e072f5"
   },
   "snappy": {
    "since": "9c28114a38866f6deeaa826db918293bc28ae410",
@@ -253,12 +1620,8 @@
     {
      "id": "snappy-branchless-tags",
      "what": "A loop that decodes tags by a table of lengths and offsets, two at a time and without a branch on the element's kind (DecompressBranchless, kLengthMinusOffset).",
-     "paths": [
-      "snappy.cc"
-     ],
-     "ours": [
-      "snappy/block.cinch: elements"
-     ],
+     "paths": ["snappy.cc"],
+     "ours": ["snappy/block.cinch: elements"],
      "class": "speed",
      "disposition": "pending",
      "why": "Measured on chatg once the plain loop has been timed.",
@@ -267,12 +1630,8 @@
     {
      "id": "snappy-unrolled-probes",
      "what": "The first 16 positions after a match probed in an unrolled loop that emits a short literal directly (CompressFragment).",
-     "paths": [
-      "snappy.cc"
-     ],
-     "ours": [
-      "snappy/compress.cinch: scan"
-     ],
+     "paths": ["snappy.cc"],
+     "ours": ["snappy/compress.cinch: scan"],
      "class": "speed",
      "disposition": "pending",
      "why": "Measured on chatg once the plain loop has been timed.",
@@ -281,12 +1640,8 @@
     {
      "id": "snappy-level-2",
      "what": "A second level with two hash tables, for denser output (CompressFragmentDoubleHash).",
-     "paths": [
-      "snappy.cc"
-     ],
-     "ours": [
-      "snappy/compress.cinch"
-     ],
+     "paths": ["snappy.cc"],
+     "ours": ["snappy/compress.cinch"],
      "class": "feature",
      "disposition": "pending",
      "why": "The snap crate and python-snappy offer level 1 alone, so nothing here is behind them without it.",
@@ -295,14 +1650,8 @@
     {
      "id": "snappy-streams",
      "what": "Compressing and decompressing through a Source and a Sink, without the whole input or output in one buffer.",
-     "paths": [
-      "snappy.cc",
-      "snappy-sinksource.cc"
-     ],
-     "ours": [
-      "snappy/block.cinch",
-      "snappy/frame.cinch"
-     ],
+     "paths": ["snappy.cc", "snappy-sinksource.cc"],
+     "ours": ["snappy/block.cinch", "snappy/frame.cinch"],
      "class": "feature",
      "disposition": "pending",
      "why": "The whole-buffer API comes first, as for the other codecs.",
@@ -311,18 +1660,15 @@
     {
      "id": "snappy-unittests",
      "what": "The vectors written in the unit tests themselves, beside testdata/ (snappy_unittest.cc: corrupt inputs, varint overflow, the longest matches).",
-     "paths": [
-      "snappy_unittest.cc"
-     ],
-     "ours": [
-      "snappy/conformance.py"
-     ],
+     "paths": ["snappy_unittest.cc"],
+     "ours": ["snappy/conformance.py"],
      "class": "correctness",
      "disposition": "pending",
      "why": "b3 to b7 cover the same faults with streams of our own; reading the file's vectors in place is next.",
      "recorded": "2026-12-24"
     }
-   ]
+   ],
+   "pin_checked": "9c28114a38866f6deeaa826db918293bc28ae410"
   },
   "bzip2": {
    "since": "6a8690fc8d26c815e798c588f796eabe9d684cf0",
@@ -331,10 +1677,7 @@
     {
      "id": "bzip2-small-decoder",
      "what": "The small decoder: a block undone in about 2.5 bytes of memory per byte of it instead of 5, at about half the speed (smallDecompress, unRLE_obuf_to_output_SMALL, BZ2_indexIntoF).",
-     "paths": [
-      "decompress.c",
-      "bzlib.c"
-     ],
+     "paths": ["decompress.c", "bzlib.c"],
      "ours": [],
      "class": "feature",
      "disposition": "not-applicable",
@@ -345,13 +1688,8 @@
     {
      "id": "bzip2-streaming",
      "what": "Decoding a stream in pieces, input and output as they come (BZ2_bzDecompress's saved state).",
-     "paths": [
-      "bzlib.c",
-      "decompress.c"
-     ],
-     "ours": [
-      "bzip2/decompress.cinch"
-     ],
+     "paths": ["bzlib.c", "decompress.c"],
+     "ours": ["bzip2/decompress.cinch"],
      "class": "feature",
      "disposition": "pending",
      "why": "The whole-buffer API comes first; a file's output is held block by block, so a caller that takes blocks one at a time is a small step.",
@@ -360,18 +1698,15 @@
     {
      "id": "bzip2-compress",
      "what": "Compression: the block sort and its fallback, the choice of tables, and the bit writer (blocksort.c, compress.c, BZ2_hbMakeCodeLengths).",
-     "paths": [
-      "blocksort.c",
-      "compress.c",
-      "huffman.c"
-     ],
+     "paths": ["blocksort.c", "compress.c", "huffman.c"],
      "ours": [],
      "class": "feature",
      "disposition": "pending",
      "why": "Decompression first, by the plan; the standard library has no bzip2 compressor to fall back on.",
      "recorded": "2026-12-24"
     }
-   ]
+   ],
+   "pin_checked": "6a8690fc8d26c815e798c588f796eabe9d684cf0"
   }
  }
 }

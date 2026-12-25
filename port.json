@@ -3,6 +3,7 @@
  "ship": [
   "port.json",
   "upstream.json",
+  "main.cinch",
   "steps",
   "deflate",
   "zstd",
@@ -32,6 +33,16 @@
    "help": "writes PORT_SRC and the cargo home: the Silesia corpus and every git upstream at its pin (upstream.json), and the crates routes/crates and lz4/judge lock, running none of them",
    "sandbox": "fetch",
    "script": "steps/fetch.sh"
+  },
+  "test": {
+   "help": "reads only: the test suite (main.cinch) on the seed compiler, cinch run; arguments added",
+   "sandbox": "build",
+   "script": "steps/test.sh"
+  },
+  "stage3": {
+   "help": "reads only: the test suite (main.cinch) built by Stage 3 and run; argument: the optimisation level (2)",
+   "sandbox": "build",
+   "script": "steps/suite.sh"
   },
   "entry": {
    "help": "reads only: build a program given after -- with Stage 3 and both routes, and run it with the rest of the arguments",

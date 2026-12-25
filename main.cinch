@@ -1,0 +1,239 @@
+-- | The test suite, on both compilers and with no file or library beside it: each codec reads
+-- short streams its reference library wrote, refuses a damaged one, and holds to an output
+-- limit; LZ4 and Snappy also read back what they write. It says in seconds that all five
+-- codecs build and work. What the port accepts and refuses is judged by the conformance steps.
+--
+-- zlib, gzip and bzip2 streams are from Python 3.14's zlib and bz2, Zstandard's from its
+-- compression.zstd at level 19 with a checksum; LZ4's and Snappy's are written by hand from
+-- their format descriptions.
+--
+-- One line per failure and a count. Exit status: 0 every test passed; 1 one did not.
+
+import bzip2/decompress as bzip2
+import common/bytes (byte-at, byte-put, shl, shr, to-nat)
+import data/bytes (len-i64, new)
+import data/list (Cons, List, Nil)
+import data/machine (bit-and-i64, bit-xor-i64)
+import data/option (None, Option, Some)
+import data/result (Err, Ok)
+import data/string (concat, from-i64, to-bytes)
+import deflate/gzip (gzip-decompress, gzip-decompress-limit)
+import deflate/zlib (zlib-decompress, zlib-decompress-limit)
+import lz4/block (lz4-block-decompress)
+import lz4/compress (lz4-block-compress, lz4-frame-compress)
+import lz4/frame (lz4-frame-decompress, lz4-frame-decompress-limit)
+import snappy/block as snappy
+import snappy/compress as snappy-compress
+import snappy/frame as snappy-frame
+import zstd/decompress (zstd-decompress, zstd-decompress-limit)
+
+-- | A test's name and whether it passed.
+type Test = Test String Bool
+
+-- Inputs and streams ------------------------------------------------------------------------
+
+text: Unit -> Bytes
+text _ = to-bytes "Cinch codecs: a round trip, a round trip, a round trip. Cinch codecs: a round trip, a round trip, a round trip. Cinch codecs: a round trip, a round trip, a round trip. "
+
+-- | Few symbols and few repeats, so its streams are mostly Huffman codes.
+letters: Unit -> Bytes
+letters _ = to-bytes "cbebhhhgdbhaggahedbfaaa agdgadhh dfddheag bcebf g deehgahdggcf fbh bc gfhahaegccdad dg ffhe ag c dgahf d ghfgfa fhadc cb eabbahaedebcfebcce ceehfhhbaegfgdebe dgadagcach g d hd agfgaecdaebbeecgeca adhc agdfbdgdhbge hafgeacdfcfgdebg f h dbabccc def efffbedhc bfagbgccfbgb dbefe bhebaeaabgbaddgcbh"
+
+zlib-text: String
+zlib-text = "78da73cecc4bce5048ce4f494d2eb652485428ca2fcd4b512829ca2cd0c1c3d35370a6b33e0030e339eb"
+
+zlib-letters: String
+zlib-letters = "78da1d8fc701c0300803576135012afb4f109c871f0695639a9dc4db818d705b000a5e63935aed8670f5b055ae2573c2b547a5ce2dca0a027a66b1b52e29bc8c9afb20aa2d4716ea843b355d44f7f32c7b746f5873c94afa82e49bf399171e4c5e71652f5306af86dde49873ac9b79c0eaf5a6cd0a646256f3071d4fdd258dab3922aa28a9f97c77aefbc0d5ee9350ac0e8f01b809763d9d0ffd5469fd"
+
+gzip-text: String
+gzip-text = "1f8b08000000000002ff73cecc4bce5048ce4f494d2eb652485428ca2fcd4b512829ca2cd0c1c3d35370a6b33e006110cd56a8000000"
+
+bzip2-text: String
+bzip2-text = "425a6839314159265359973731da0000179d804005001008002e61de00200050a699189898822a349a686d4d34ab0c0f4dd0c212869c032d1cb543d6ecb2e90d3b42cc21086d0ed0b3443087e2ee48a70a1212e6e63b40"
+
+zstd-text: String
+zstd-text = "28b52ffd24a8450100f043696e636820636f646563733a206120726f756e6420747269702c2e204302006cab741ce11c03af083e6c"
+
+zstd-letters: String
+zstd-letters = "28b52ffd64260065040066122209e039b949f64115a8011e001e001e007a38b07c91009b97df324eacb0583d19cc4f995624c5d8cbd647ff5f0701fbe32da4006bc0caeadad40c02d4230ac71d262e33102b7d44cc500470f504d5a1a7de692e68054e455043bb5584ca61850fe31c041665a62b1dae021f98d43ca95abf343a665e0078562c707611d144190098c63c11af744004004e50598d"
+
+-- | "abcd", then twelve bytes from four back, then "abcde".
+lz4-block: String
+lz4-block = "48616263640400506162636465"
+
+snappy-block: String
+snappy-block = "150c616263642e0400106162636465"
+
+repeated: Unit -> Bytes
+repeated _ = to-bytes "abcdabcdabcdabcdabcde"
+
+-- | The bytes a string of hexadecimal digit pairs states.
+unhex: String -> Bytes
+unhex s =
+  let from = to-bytes s in
+  let n = shr (len-i64 from) 1 in
+  let out = new (to-nat n) in
+  let _ = pairs from out 0 n in
+  out
+
+#[decreases(n - i)]
+pairs: Bytes -> Bytes -> I64 -> I64 -> Unit
+pairs from out i n =
+  if i < n then
+    let at = shl i 1 in
+    let hi = digit (byte-at from at) in
+    let lo = digit (byte-at from (wrapping-add-i64 at 1)) in
+    let _ = byte-put out i (wrapping-add-i64 (shl hi 4) lo) in
+    pairs from out (i + 1) n
+  else ()
+
+digit: I64 -> I64
+digit c = if lt-i64 c 58 then wrapping-sub-i64 c 48 else wrapping-sub-i64 c 87
+
+-- | A copy of `b` with the byte at `at` changed.
+damaged: Bytes -> I64 -> Bytes
+damaged b at =
+  let n = len-i64 b in
+  let out = new (to-nat n) in
+  let _ = copy b out 0 n in
+  let _ = byte-put out at (bit-xor-i64 (byte-at b at) 255) in
+  out
+
+#[decreases(n - i)]
+copy: Bytes -> Bytes -> I64 -> I64 -> Unit
+copy from out i n =
+  if i < n then
+    let _ = byte-put out i (byte-at from i) in
+    copy from out (i + 1) n
+  else ()
+
+-- Codecs, each as Bytes to an output or a refusal -------------------------------------------
+
+zlib: Bytes -> Option Bytes
+zlib b = case zlib-decompress b of
+  Ok r -> Some r
+  Err _ -> None
+
+gzip: Bytes -> Option Bytes
+gzip b = case gzip-decompress b of
+  Ok r -> Some r
+  Err _ -> None
+
+bz2: Bytes -> Option Bytes
+bz2 b = case bzip2/decompress b of
+  Ok r -> Some r
+  Err _ -> None
+
+zst: Bytes -> Option Bytes
+zst b = case zstd-decompress b of
+  Ok r -> Some r
+  Err _ -> None
+
+lz4: I64 -> Bytes -> Option Bytes
+lz4 size b = case lz4-block-decompress size b of
+  Ok r -> Some r
+  Err _ -> None
+
+lz4-frame: Bytes -> Option Bytes
+lz4-frame b = case lz4-frame-decompress b of
+  Ok r -> Some r
+  Err _ -> None
+
+snap: Bytes -> Option Bytes
+snap b = case snappy/decompress b of
+  Ok r -> Some r
+  Err _ -> None
+
+snap-frame: Bytes -> Option Bytes
+snap-frame b = case snappy-frame/frame-decompress b of
+  Ok r -> Some r
+  Err _ -> None
+
+-- Tests -------------------------------------------------------------------------------------
+
+#[decreases(n - i)]
+same-from: Bytes -> Bytes -> I64 -> I64 -> Bool
+same-from a b i n =
+  if i < n then
+    if eq-i64 (byte-at a i) (byte-at b i) then same-from a b (i + 1) n else False
+  else True
+
+reads: String -> Bytes -> Option Bytes -> Test
+reads name want got = case got of
+  None -> Test name False
+  Some b ->
+    let n = len-i64 want in
+    Test name (if eq-i64 n (len-i64 b) then same-from want b 0 n else False)
+
+refuses: String -> Option Bytes -> Test
+refuses name got = case got of
+  None -> Test name True
+  Some _ -> Test name False
+
+tests: Unit -> List Test
+tests _ =
+  let t = text () in
+  let u = letters () in
+  let r = repeated () in
+  let packed = lz4-frame-compress u in
+  let block = lz4-block-compress u in
+  let framed = snappy-frame/frame-compress u in
+  let squeezed = (case snappy-compress/compress u of
+    Ok b -> b
+    Err _ -> new 0) in
+  [ reads "zlib text" t (zlib (unhex zlib-text))
+  , reads "zlib letters" u (zlib (unhex zlib-letters))
+  , refuses "zlib damaged checksum" (zlib (damaged (unhex zlib-text) 41))
+  , refuses "zlib limit" (case zlib-decompress-limit 167 (unhex zlib-text) of
+      Ok b -> Some b
+      Err _ -> None)
+  , reads "gzip text" t (gzip (unhex gzip-text))
+  , refuses "gzip damaged header" (gzip (damaged (unhex gzip-text) 0))
+  , refuses "gzip limit" (case gzip-decompress-limit 167 (unhex gzip-text) of
+      Ok b -> Some b
+      Err _ -> None)
+  , reads "bzip2 text" t (bz2 (unhex bzip2-text))
+  , refuses "bzip2 damaged checksum" (bz2 (damaged (unhex bzip2-text) 10))
+  , refuses "bzip2 limit" (case bzip2/decompress-limit 167 (unhex bzip2-text) of
+      Ok b -> Some b
+      Err _ -> None)
+  , reads "zstd text" t (zst (unhex zstd-text))
+  , reads "zstd letters" u (zst (unhex zstd-letters))
+  , refuses "zstd damaged checksum" (zst (damaged (unhex zstd-text) 52))
+  , refuses "zstd limit" (case zstd-decompress-limit 167 (unhex zstd-text) of
+      Ok b -> Some b
+      Err _ -> None)
+  , reads "lz4 block" r (lz4 21 (unhex lz4-block))
+  , refuses "lz4 block limit" (lz4 20 (unhex lz4-block))
+  , reads "lz4 block round trip" u (lz4 (len-i64 u) block)
+  , reads "lz4 frame round trip" u (lz4-frame packed)
+  , refuses "lz4 frame damaged magic" (lz4-frame (damaged packed 0))
+  , refuses "lz4 frame limit" (case lz4-frame-decompress-limit 293 packed of
+      Ok b -> Some b
+      Err _ -> None)
+  , reads "snappy block" r (snap (unhex snappy-block))
+  , refuses "snappy block damaged length" (snap (damaged (unhex snappy-block) 0))
+  , reads "snappy block round trip" u (snap squeezed)
+  , refuses "snappy block limit" (case snappy/decompress-limit 293 squeezed of
+      Ok b -> Some b
+      Err _ -> None)
+  , reads "snappy frame round trip" u (snap-frame framed)
+  , refuses "snappy frame damaged identifier" (snap-frame (damaged framed 4))
+  ]
+
+say: String -> [IO] Unit
+say s = ioWrite (to-bytes (concat s "\n"))
+
+report: List Test -> I64 -> I64 -> [IO] Int
+report ts passed failed = case ts of
+  Nil -> do
+    _ <- say (concat (from-i64 passed) (concat " passed, " (concat (from-i64 failed) " failed")))
+    if eq-i64 failed 0 then 0 else 1
+  Cons (Test name ok) rest ->
+    if ok then report rest (wrapping-add-i64 passed 1) failed
+    else do
+      _ <- say (concat "FAIL " name)
+      report rest passed (wrapping-add-i64 failed 1)
+
+main: [IO] Int
+main = report (tests ()) 0 0
