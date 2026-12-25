@@ -198,7 +198,8 @@ not build.
 | A match's length is one byte too long | proved in the first eight bytes: it could pass the input's end |
 | The one-byte copy form is used past 11 bytes, or 2,048 bytes back; the two-byte form past 64 bytes | proved (`snappy:parser/round-trip`): each form's type states what it holds, so it does not build |
 | A table position lies past the table's last word, or off a word | proved for memory (`load4` and `store4` take the limit in their type and test it); the output is still right, and only its size changes |
-| A match 65,536 bytes back or more, at or after its own position, or on bytes that differ | round trips |
+| A match 65,536 bytes back or more, or at or after its own position | proved (`snappy:parser/round-trip`): the copy forms ask for a distance under 65,536 and not below 0, so without either test it does not build |
+| A match on bytes that differ | round trips |
 | A match before the block's start | nothing, and by reading it cannot be: a table entry is unsigned and counted from the start |
 | A match across a 64 KiB fragment | not a mistake: a copy may reach 65,535 bytes back whatever fragment it starts in. Taken while the search takes long steps, it costs time, not a wrong byte, and no case here tells the difference |
 
