@@ -36,7 +36,9 @@ lz4_flex = "0.14"
 # BSD-3-Clause. Snappy in Rust (BurntSushi), the crate the `parquet` crate uses.
 snap = "1"
 # MIT. Zstandard in Rust: a complete decoder, an encoder of few levels.
-ruzstd = "0.9"
+# Without `hash`: that feature hashes all of the output and compares the hash with nothing, work
+# no other side of the comparison does.
+ruzstd = { version = "0.9", default-features = false, features = ["std"] }
 # MIT OR Apache-2.0 over libzstd (BSD-3-Clause OR GPL-2.0), a C binding: the crate the `parquet`
 # crate uses, and the only Rust Zstandard compressor with every level. Timed as a variant.
 zstd = "0.14"

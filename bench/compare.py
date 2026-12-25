@@ -33,7 +33,7 @@ CRATES = {
     "flate2": "its Read adapters over zlib-rs, into a growing Vec",
     "lz4_flex": "lz4_flex::block, the output's size given",
     "snap": "snap::raw",
-    "ruzstd": "FrameDecoder::decode_all_to_vec, into a Vec with the output's room",
+    "ruzstd": "FrameDecoder::decode_all_to_vec, into a Vec with the output's room, built without its default feature hash",
     "bzip2": "Decompress::decompress_vec over libbz2-rs-sys, into a Vec with the output's room",
 }
 # Name in the record -> installed distribution, None for the standard library's.
@@ -122,7 +122,7 @@ def main():
             print(f"{case:28} {name:18} {ms:10.2f} {ms / medians[OURS]:8.2f}  {packed.get((case, name), '')}", flush=True)
     ctx["notes"] = (
         "Whole Silesia files (" + ", ".join(f"{k} {v:,} bytes" for k, v in sizes.items()) + "), one call each. Every "
-        "decompressor reads the stream the reference C library wrote (triage/make.py) and checks its input. zlib and "
+        "decompressor reads the stream the reference C library wrote (triage/make.py); checks.json says what each checks. zlib and "
         "gzip outputs grow as they are read on every side; ruzstd, bzip2 and the zstd crate are given the output's "
         "room, which ours are not. Compressors differ in how small they make a file, in bytes: "
         + "; ".join(f"{c} {n} {b:,}" for (c, n), b in packed.items()) + ".")

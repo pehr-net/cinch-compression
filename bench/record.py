@@ -1,4 +1,4 @@
-# Copied unchanged from portbench/record.py at 3e7075d; copy it again rather than edit it here.
+# Copied unchanged from portbench/record.py at 3747d56; copy it again rather than edit it here.
 """The results record a Cinch port's bench run writes on the VM (portbench/README.md).
 
 Standard library only, since it runs in the VM's build sandbox beside the port's compare.py.
@@ -256,6 +256,7 @@ def context(port, machine, executable, compiler_info, build, implementations, wa
         "notes": notes,
         "subject": subject,
         "cases": cases or {},
+        "checks": checks(),
         "place": place(host if host is not None else os.environ.get("PORT_HOST")),
         "stat_start": stat(),
         "own_start": _own(),
@@ -265,6 +266,31 @@ def context(port, machine, executable, compiler_info, build, implementations, wa
 # A sample's fields, by name. A tuple sample gives the first five in this order, optionally
 # followed by cpu_time, process_cpu_time and cpus; a dict sample names any of them.
 SAMPLE = ("case", "implementation", "round", "ns", "answer", "cpu_time", "process_cpu_time", "cpus", "launch")
+
+
+def checks(path=None):
+    """What each implementation checks of the input it is given, from the port's bench/checks.json, beside this file
+    (README.md, "What each side checks"): {CASE: {implementation: {"checks": [what it checks], "read": where in its
+    source that was read, and at which version}}}. CASE is a case's name, a prefix of names ending in `/`, or `*`.
+    {} when the port has none."""
+    path = Path(path) if path else Path(__file__).with_name("checks.json")
+    return stated(json.loads(path.read_text())) if path.is_file() else {}
+
+
+def stated(table):
+    """`table`, a checks.json as read, or a ValueError saying what is wrong with it."""
+    for case, impls in table.items():
+        for impl, said in impls.items():
+            if (not isinstance(said, dict) or set(said) != {"checks", "read"} or not isinstance(said["checks"], list)
+                    or not all(isinstance(c, str) and c for c in said["checks"]) or not isinstance(said["read"], str) or not said["read"]):
+                raise ValueError(f'checks.json, {case}/{impl}: {{"checks": [what it checks], "read": where in its source, and at which version}}')
+    return table
+
+
+def checks_of(table, case):
+    """{implementation: its row} of `case` in a checks table: its own name's, else its longest prefix's, else `*`'s."""
+    keys = [k for k in table if k == case or (k.endswith("/") and case.startswith(k)) or k == "*"]
+    return table[max(keys, key=lambda k: (k != "*", len(k)))] if keys else {}
 
 
 def _sample(s):
@@ -281,7 +307,7 @@ def benchmarks(samples, rounds, inputs=None):
     them (launch x rounds + round). Every implementation of a case must give the same answer.
     `inputs` maps a case to {implementation: "verified" or "trusted"} where the case reads
     input: whether that implementation checks the input before trusting it (verified) or reads
-    it as known good (trusted)."""
+    it as known good (trusted). What it checks is in checks.json, which a report goes by."""
     inputs = inputs or {}
     for case, impls in inputs.items():
         for impl, kind in impls.items():

@@ -20,6 +20,7 @@
   "compare.cinch",
   "bench/compare.py",
   "bench/record.py",
+  "bench/checks.json",
   "cinch-compression.cinch",
   "package.toml",
   "docs/package-readme.md",
