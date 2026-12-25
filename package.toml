@@ -7,8 +7,8 @@ schema = 2
 name = "pehr-net/cinch-compression"
 version = "0.1.0"
 description = "DEFLATE, zlib, gzip, Snappy, Zstandard, LZ4 and bzip2 decompression with a limit on the output, and Snappy and LZ4 compression, written in Cinch"
-# bzip2/ follows bzip2's source, under bzip2/LICENSE.bzip2.
-license = "Apache-2.0 AND bzip2-1.0.6"
+# Each codec also follows another project's source and keeps its terms: NOTICE.
+license = "Apache-2.0 AND MIT AND Zlib AND BSD-3-Clause AND BSD-2-Clause AND bzip2-1.0.6"
 license-file = "LICENSE"
 modules = []
 
@@ -16,7 +16,16 @@ modules = []
 # project/README.md, "Publishing to PyPI and crates.io"). Cinch's tools ignore this table.
 [publish]
 readme = "docs/package-readme.md"
-notices = ["NOTICE", "bzip2/LICENSE.bzip2"]
+notices = [
+  "NOTICE",
+  "bzip2/LICENSE.bzip2",
+  "deflate/LICENSE.libdeflate",
+  "deflate/LICENSE.zlib",
+  "lz4/LICENSE.lz4",
+  "lz4/LICENSE.lz4_flex",
+  "snappy/LICENSE.snappy",
+  "zstd/LICENSE.zstd",
+]
 authors = ["Pehr Anderson"]
 # crates.io takes the first five keywords; PyPI takes them all.
 keywords = ["compression", "gzip", "snappy", "zstd", "lz4", "cinch", "bzip2", "deflate", "zlib", "decompression"]

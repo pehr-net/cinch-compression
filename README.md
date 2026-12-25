@@ -310,4 +310,13 @@ another test in each hot loop.
 
 ## Licence
 
-Apache-2.0 (LICENSE). What is whose: NOTICE.
+Our own work is Apache-2.0 (LICENSE). Each codec also follows another project's source, and keeps
+that project's terms. NOTICE says who holds what, and the texts are beside the code:
+
+| Codec | Follows | Licence |
+| --- | --- | --- |
+| DEFLATE, zlib, gzip | libdeflate; zlib for faults and their messages | MIT (deflate/LICENSE.libdeflate); Zlib (deflate/LICENSE.zlib) |
+| Zstandard | zstd | BSD-3-Clause (zstd/LICENSE.zstd) |
+| LZ4 | lz4_flex; liblz4 for frames | MIT (lz4/LICENSE.lz4_flex); BSD-2-Clause (lz4/LICENSE.lz4) |
+| Snappy | libsnappy | BSD-3-Clause (snappy/LICENSE.snappy) |
+| bzip2 | bzip2 | bzip2-1.0.6 (bzip2/LICENSE.bzip2) |
