@@ -737,7 +737,7 @@ def main():
     missing = [n for n in NAMES if not j.seen[n]]
     if missing:
         sys.exit(f'no stream was refused as {", ".join(missing)}')
-    run.finish('brotli', result)
+    run.finish("google/brotli 1.2.1 and Mark Adler's yeast, which share no code; the port follows RFC 7932", result)
 
 
 if __name__ == '__main__':
