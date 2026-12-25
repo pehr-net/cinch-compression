@@ -1,0 +1,121 @@
+[
+ {
+  "file": "snappy/compress.cinch",
+  "kind": "literal store",
+  "guard": "the 16-byte store without its test for the end of the output",
+  "held": "0 <= at && at <= olim then",
+  "put": "0 <= at then"
+ },
+ {
+  "file": "snappy/compress.cinch",
+  "kind": "literal store",
+  "guard": "the 16-byte store taken for a literal of 17",
+  "held": "lits <= 16 &&",
+  "put": "lits <= 17 &&"
+ },
+ {
+  "file": "snappy/compress.cinch",
+  "kind": "match length",
+  "guard": "the end found from the first differing byte not held to the input's",
+  "held": "ne-u64 diff 0 && met <= stop",
+  "put": "ne-u64 diff 0"
+ },
+ {
+  "file": "snappy/compress.cinch",
+  "kind": "match length",
+  "guard": "that end one byte too far",
+  "held": "then met else match-end",
+  "put": "then wrapping-add-i64 met 1 else match-end"
+ },
+ {
+  "file": "snappy/compress.cinch",
+  "kind": "match length",
+  "guard": "the longer search let run one byte past the input",
+  "held": "match-end src sl slim a b stop",
+  "put": "match-end src sl slim a b (wrapping-add-i64 stop 1)"
+ },
+ {
+  "file": "snappy/compress.cinch",
+  "kind": "copy form",
+  "guard": "the short copy, in the loop, used for 12 bytes",
+  "held": "if n < 12 && dist < 2048 && 0 <= op1",
+  "put": "if n < 13 && dist < 2048 && 0 <= op1"
+ },
+ {
+  "file": "snappy/compress.cinch",
+  "kind": "copy form",
+  "guard": "the short copy, in the loop, used 2,048 bytes back",
+  "held": "if n < 12 && dist < 2048 && 0 <= op1",
+  "put": "if n < 12 && dist < 2049 && 0 <= op1"
+ },
+ {
+  "file": "snappy/compress.cinch",
+  "kind": "copy form",
+  "guard": "the short copy, after a long one, used for 12 bytes",
+  "held": "if n < 12 && dist < 2048 then",
+  "put": "if n < 13 && dist < 2048 then"
+ },
+ {
+  "file": "snappy/compress.cinch",
+  "kind": "copy form",
+  "guard": "the short copy, after a long one, used 2,048 bytes back",
+  "held": "if n < 12 && dist < 2048 then",
+  "put": "if n < 12 && dist < 2049 then"
+ },
+ {
+  "file": "snappy/compress.cinch",
+  "kind": "copy form",
+  "guard": "the two-byte form used for 65 bytes",
+  "held": "else if n <= 64 && 0 <= op1",
+  "put": "else if n <= 65 && 0 <= op1"
+ },
+ {
+  "file": "snappy/compress.cinch",
+  "kind": "table position",
+  "guard": "a position past the table's last word",
+  "held": "4294967295) 16) 65532",
+  "put": "4294967295) 15) 131068"
+ },
+ {
+  "file": "snappy/compress.cinch",
+  "kind": "table position",
+  "guard": "a position that is not a multiple of four",
+  "held": "4294967295) 16) 65532",
+  "put": "4294967295) 16) 65535"
+ },
+ {
+  "file": "snappy/compress.cinch",
+  "kind": "match distance",
+  "guard": "a match 65,536 bytes back",
+  "held": "dist < 65536",
+  "put": "dist < 65537"
+ },
+ {
+  "file": "snappy/compress.cinch",
+  "kind": "match distance",
+  "guard": "a match at or after its own position",
+  "held": "0 < dist && ",
+  "put": ""
+ },
+ {
+  "file": "snappy/compress.cinch",
+  "kind": "match distance",
+  "guard": "a match before the block's start",
+  "held": "lo <= cand && ",
+  "put": ""
+ },
+ {
+  "file": "snappy/compress.cinch",
+  "kind": "match distance",
+  "guard": "a match in another 64 KiB while the steps are long",
+  "held": "(skip < 64 || shr cand 16 == shr ip 16) && ",
+  "put": ""
+ },
+ {
+  "file": "snappy/compress.cinch",
+  "kind": "match distance",
+  "guard": "a candidate whose four bytes differ",
+  "held": " && word-at src sl slim cand == v then",
+  "put": " then"
+ }
+]

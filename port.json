@@ -990,7 +990,7 @@
    "platform": {
     "assumed": "64-bit Linux on x86-64 with SSE4.2",
     "relied_on_by": "every claim",
-    "tested": "conformance, 22,762 of 22,762, on the test machines only"
+    "tested": "conformance, 23,074 of 23,074, on the test machines only"
    }
   },
   "snappy:isolation": {
