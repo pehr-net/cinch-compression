@@ -21,7 +21,7 @@ import data/bytes
 import data/core
 import data/result
 import deflate/gzip (gzip-decompress-limit)
-import deflate/inflate (InflateError (..), inflate-raw-limit, no-limit)
+import deflate/inflate (InflateError, InflateCorrupt, InflateTruncated, InflateLimit, InflateNeedDictionary, inflate-raw-limit, no-limit)
 import deflate/zlib (zlib-decompress-limit)
 import route/lent (lent-bytes, lent-out)
 
