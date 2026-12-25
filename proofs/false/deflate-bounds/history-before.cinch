@@ -1,0 +1,14 @@
+-- | False bounds: deflate/inflate.cinch's match test without the half that stops a match starting
+-- before the start of the output: bytes no part of the stream wrote.
+import data/bytes (len-i64, new)
+
+copy-match: (0 <= s, s < op) => (out: Bytes) -> (op: I64) -> (s: I64) -> Unit
+copy-match out op s = ()
+
+match: (out: Bytes) -> (op: I64) -> (dist: I64) -> Unit
+match out op dist =
+  let from = wrapping-sub-i64 op dist in
+  if from < op then copy-match out op from else ()
+
+main: [IO] Int
+main = let _ = match (new 8) 4 2 in 0

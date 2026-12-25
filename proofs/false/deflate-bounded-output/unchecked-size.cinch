@@ -1,0 +1,15 @@
+-- | False bounded-output: deflate/inflate.cinch's `inflate-at` returning its output without
+-- the test against the limit.
+import data/bytes
+import data/core
+import data/result hiding (from, map)
+
+finish: (limit: I64) -> (n: Nat) -> Result String { b: Bytes | len-i64 b <= limit }
+finish limit n =
+  let b = new n in
+  if 0 <= limit then Ok b else Err "limit"
+
+main: [IO] Int
+main = case finish 8 4 of
+  Ok _ -> 0
+  Err _ -> 1

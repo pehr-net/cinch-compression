@@ -283,7 +283,7 @@ once mode b =
     Ok o -> len-i64 o
     Err _ -> 0)
   else if mode == "inflate-hint" then (case inflate-at b 0 (new 0) 5345280 no-limit of
-    Ok r -> len-i64 r.bytes
+    Ok (out, _) -> len-i64 out
     Err _ -> 0)
   else if mode == "nested" then nested ()
   else if mode == "nested-grow" then nested4 ()
@@ -292,10 +292,10 @@ once mode b =
   else if mode == "grown" then flat True
   else if mode == "kept" then flat False
   else if mode == "hint-1m" then (case inflate-at b 0 (new 0) 1048576 no-limit of
-    Ok r -> len-i64 r.bytes
+    Ok (out, _) -> len-i64 out
     Err _ -> 0)
   else if mode == "hint-4m" then (case inflate-at b 0 (new 0) 4194304 no-limit of
-    Ok r -> len-i64 r.bytes
+    Ok (out, _) -> len-i64 out
     Err _ -> 0)
   else if mode == "run-look" then len-i64 (run-look (Carry { buf = new (len b), n = 0 }) (len-i64 b)).buf
   else if mode == "run-look-bound" then len-i64 (run-look-bound (Carry { buf = new (len b), n = 0 }) (len-i64 b)).buf

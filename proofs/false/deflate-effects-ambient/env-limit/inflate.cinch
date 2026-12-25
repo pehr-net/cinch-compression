@@ -10,5 +10,7 @@ export inflate-raw
 
 inflate-raw: Bytes -> [IO] Result inflate/InflateError Bytes
 inflate-raw b = case env/get "INFLATE_LIMIT" of
-  Ok _ -> inflate/inflate-raw-limit 65536 b
+  Ok _ -> (case inflate/inflate-raw-limit 65536 b of
+    Ok out -> Ok out
+    Err e -> Err e)
   Err _ -> inflate/inflate-raw b

@@ -1,0 +1,9 @@
+-- | False validator-matches-spec: one more extra bit read than the entry holds. The same proof holds of the count itself.
+import data/machine (bit-and-i64, bit-and-u64)
+import deflate/inflate (entry, extra-bits, mask-u64)
+
+proof extra: (k: I64) -> (n: I64) -> (x: I64) -> (v: I64) -> (bb: U64) -> extra-bits (entry (bit-and-i64 k 7) (bit-and-i64 n 15) (bit-and-i64 x 15) (bit-and-i64 v 65535)) bb == bit-and-u64 (wrapping-shr-u64 bb (wrapping-i64-to-u32 (bit-and-i64 n 15))) (mask-u64 (wrapping-add-i64 (bit-and-i64 x 15) 1))
+extra k n x v bb = by bv_decide
+
+main: Int
+main = 0

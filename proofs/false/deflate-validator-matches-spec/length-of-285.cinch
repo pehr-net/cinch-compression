@@ -1,0 +1,42 @@
+-- | False validator-matches-spec: a table that gives code 285 a length of 259. The same proof holds of the RFC's 258.
+import data/machine (bit-and-i64, bit-and-u64)
+import deflate/inflate (len-base)
+
+-- | The length codes, the last row wrong.
+rfc-length: I64 -> I64
+rfc-length s =
+  if eq-i64 s 257 then 3 else
+  if eq-i64 s 258 then 4 else
+  if eq-i64 s 259 then 5 else
+  if eq-i64 s 260 then 6 else
+  if eq-i64 s 261 then 7 else
+  if eq-i64 s 262 then 8 else
+  if eq-i64 s 263 then 9 else
+  if eq-i64 s 264 then 10 else
+  if eq-i64 s 265 then 11 else
+  if eq-i64 s 266 then 13 else
+  if eq-i64 s 267 then 15 else
+  if eq-i64 s 268 then 17 else
+  if eq-i64 s 269 then 19 else
+  if eq-i64 s 270 then 23 else
+  if eq-i64 s 271 then 27 else
+  if eq-i64 s 272 then 31 else
+  if eq-i64 s 273 then 35 else
+  if eq-i64 s 274 then 43 else
+  if eq-i64 s 275 then 51 else
+  if eq-i64 s 276 then 59 else
+  if eq-i64 s 277 then 67 else
+  if eq-i64 s 278 then 83 else
+  if eq-i64 s 279 then 99 else
+  if eq-i64 s 280 then 115 else
+  if eq-i64 s 281 then 131 else
+  if eq-i64 s 282 then 163 else
+  if eq-i64 s 283 then 195 else
+  if eq-i64 s 284 then 227 else
+  259
+
+proof length: (s: I64) -> (lo: le-i64 257 s == True) -> (hi: le-i64 s 285 == True) -> len-base s == wrapping-sub-i64 (rfc-length s) 3
+length s lo hi = by bv_decide
+
+main: Int
+main = 0

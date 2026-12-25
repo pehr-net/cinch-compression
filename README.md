@@ -9,7 +9,7 @@ is a release.** The table says how far each codec is.
 
 | Codec | Decompress | Compress | Directory |
 | --- | --- | --- | --- |
-| DEFLATE, zlib, gzip | passes conformance (20,273 cases) | not started | deflate/ |
+| DEFLATE, zlib, gzip | passes conformance (21,282 cases) | not started | deflate/ |
 | Zstandard | passes conformance (31,380 cases) | the standard library's | zstd/ |
 | LZ4, block and frame, both ways | passes conformance (33,060 cases) | passes, the same run | lz4/ |
 | Snappy, block and framed | passes conformance (23,074 cases) | passes, the same run | snappy/ |
@@ -112,7 +112,7 @@ was refused.
 
 | Codec | Every access in bounds, no trap, every loop ends | Output within the limit given | Also |
 | --- | --- | --- | --- |
-| DEFLATE | proved | tested | checksums, in part: CRC-32's table step is proved; five Adler-32 lemmas are assumed (friction 89) |
+| DEFLATE | proved | proved, for the calls that take a limit | no match reads before the output's start or past the bytes written so far; CRC-32's table step and Adler-32's eight-byte step equal their definitions; what a length or distance symbol stands for equals RFC 1951's tables |
 | LZ4 | proved, except in the standard library's xxHash-32 | proved | no match reads before the output its block may read |
 | Snappy | proved | proved | every match stays in its own block's output |
 | bzip2 | proved | proved | every index read from the file is in bounds |
@@ -134,13 +134,14 @@ its module. `--twins DIR` writes each without its fault, and those must build.
 ## Conformance
 
 The `conformance` step builds deflate/cli and judges it by zlib, through Python's zlib module, in
-eight sections (deflate/conformance.py says each in full): zlib's infcover
+nine sections (deflate/conformance.py says each in full): zlib's infcover
 vectors; every block type, level and strategy in all three framings on corpus slices; every
 prefix of small streams; every byte of small streams changed; the output cap, a 64 MiB bomb
 included; preset dictionaries; whole files of 10 to 41 MB, past the standard library's stack
-ceiling; and matches written by hand, every distance code at its least and greatest distance,
-reaching the output's first byte and one byte before it. A refusal must carry zlib's own message for the same fault. The newest run's counts are
-in conformance/deflate/result.json.
+ceiling; streams made by hand that each need one check of the decoder; and matches written by
+hand, every distance code at its least and greatest distance, reaching the output's first byte
+and one byte before it. A refusal must carry zlib's own message for the same fault. The newest
+run's counts are in conformance/deflate/result.json.
 
 The `zstd-conformance` step does the same for zstd/cli, judged by libzstd built at its pin, in
 ten sections (zstd/conformance.py says each in full): libzstd's own golden files; levels -7 to
@@ -179,9 +180,10 @@ verdicts are the description's, and python-snappy's stream reader reads what we 
 python-snappy 0.5's CRC-32C crashes on Python 3.14; the driver lends it its own.
 
 The `snappy-guards` step asks what those cases would miss: it takes each check out of the codec
-in turn and runs them again. Of 168 such versions, made before the compressor's present form, 127
-fail a case, 8 compress to correct output of another size, and 33 pass everything. By reading, most of the 33 change only which error is
-reported, repeat another check or choose between two right routes. Three are worth knowing: no
+in turn and runs them again. Of the 192 such versions that Stage 3 accepts, 142 fail a case, 9
+compress to correct output of another size, and 41 pass everything. By reading, most of the 41
+change only which error is reported, repeat another check or choose between two right routes.
+Three are worth knowing: no
 case covers the refusal to compress 4 GiB or more, which takes more memory than the runs have;
 none tells an output past the caller's limit from one inside it, which the bounded-output claim
 does; and nothing found reaches the framed reader's last check that the chunks filled the output.
@@ -310,7 +312,7 @@ friction log (cinch-patch-series, `friction.md`), and what we do about it here.
 | 61 | a buffer replaced part way through a loop was never freed | fixed upstream (c64a11ac4); `run.py leak` measures it |
 | 66 | what a decode table holds cannot be stated in a type | DEFLATE's loops end by a measure over input and output left instead |
 | 83 | an interface does not say which `Bytes` a function writes into | said in port.json, `effects/bounded-writes` |
-| 89 | no tactic proves a sum of three wrapping additions regrouped | five Adler-32 lemmas are assumed, and labelled so |
+| 89 | no tactic proves a sum of three wrapping additions regrouped | Adler-32's step is proved from smaller lemmas instead (proofs/deflate-checksums.cinch) |
 | 94 | a store in a loop checks the buffer's header again each time | none |
 | 111 | Stage 3 refuses to export `prim/atomic` when it compiles a module by itself | snappy/frame takes CRC-32C from `prim/simd-ext`, not the standard library's `engine/simd/crc32c` |
 

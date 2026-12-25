@@ -4,13 +4,16 @@
 -- Adler-32 (zlib, RFC 1950 section 9) eight bytes a step, both sums of a step's eight bytes
 -- taken from the loaded word by lane arithmetic, reduced modulo 65521 once a MiB.
 
+-- Every loop here is proved to end, and no library function it calls may be marked as one that might not.
+#![deny(undeclared-diverges)]
+
 import data/bytes (get-u8-at, len-i64, load-le32-at, load-le64-at, new, store-le32-at)
-import data/machine (bit-and-i64)
+import data/machine (bit-and-i64, rem-u64)
 import data/nat (from-i64)
 
 export crc32-tables, crc32-update, adler32-update
 -- The steps the fast paths take, which proofs/deflate-checksums.cinch states against their definitions.
-export bit-step, step8, adler-word-a, adler-word-s, fold16, mod-base
+export bit-step, step8, adler-word-a, even-lanes, odd-lanes, even-weights, odd-weights, top-lane
 
 -- | Shifts of an I64 by an I64 count (0 to 63); the machine's take a U32 count.
 shl: I64 -> I64 -> I64
@@ -110,7 +113,8 @@ adler-words b i stop a s =
   let n = len-i64 b in
   if le-i64 i stop && 0 <= i && 8 <= n && from-i64 i <= from-i64 n - 8 then
     let w = wrapping-u64-to-i64 (load-le64-at b i) in
-    adler-words b (wrapping-add-i64 i 8) stop (adler-word-a a w) (adler-word-s a s w)
+    let weighted = top-lane (wrapping-add-i64 (even-weights (even-lanes w)) (odd-weights (odd-lanes w))) in
+    adler-words b (wrapping-add-i64 i 8) stop (adler-word-a a w) (wrapping-add-i64 (wrapping-add-i64 s (shl a 3)) weighted)
   else (a, s)
 
 #[decreases(stop - i)]
@@ -121,37 +125,47 @@ adler-bytes b i stop a s =
     adler-bytes b (wrapping-add-i64 i 1) stop a2 (wrapping-add-i64 s a2)
   else (a, s)
 
--- | Adler-32's sums after the eight bytes of the little-endian word `w`, taken in one step: `a`
--- gains their sum, and `s` gains eight times the old `a` plus each byte weighted by how many
--- sums it enters (8 for the first byte down to 1 for the last). The bytes are
--- split into two words of four 16-bit lanes, even bytes and odd; one multiply by a lane
--- constant sums the lanes into the top lane, with each lane's weight the constant's lane
--- mirrored. No lane carries: every partial sum stays below 4 x 255 x 8 + 4 x 255 x 7, under
--- 2^16.
+-- | Adler-32's first sum after the eight bytes of the little-endian word `w`: `a` gains their
+-- sum. The bytes are split into two words of four 16-bit lanes, even bytes and odd; one
+-- multiply by a lane constant sums the lanes into the top lane, with each lane's weight the
+-- constant's lane mirrored.
 adler-word-a: I64 -> I64 -> I64
 adler-word-a a w =
   let lanes = wrapping-add-i64 (bit-and-i64 w 71777214294589695) (bit-and-i64 (shr w 8) 71777214294589695) in
   wrapping-add-i64 a (bit-and-i64 (shr (wrapping-mul-i64 lanes 281479271743489) 48) 65535)
 
-adler-word-s: I64 -> I64 -> I64 -> I64
-adler-word-s a s w =
-  let even = bit-and-i64 w 71777214294589695 in
-  let odd = bit-and-i64 (shr w 8) 71777214294589695 in
-  let weighted = bit-and-i64 (shr (wrapping-add-i64 (wrapping-mul-i64 even 2251825583751170) (wrapping-mul-i64 odd 1970346312007681)) 48) 65535 in
-  wrapping-add-i64 (wrapping-add-i64 s (shl a 3)) weighted
+-- The second sum's step is written out in adler-words over the five functions below: `s` gains
+-- eight times the old `a` plus each byte weighted by how many sums it enters (8 for the first
+-- byte down to 1 for the last). No lane carries: every partial sum stays below 4 x 255 x 8 +
+-- 4 x 255 x 7, under 2^16. A proof can state that expression, but not open a function holding
+-- it: only bv_decide opens a function, and two multiplies are past its budget.
 
--- | One fold of `x` toward its residue modulo 65521: 2^16 is 15 modulo 65521.
-fold16: I64 -> I64
-fold16 x = wrapping-add-i64 (bit-and-i64 x 65535) (wrapping-mul-i64 (shr x 16) 15)
+-- | The word's bytes 0, 2, 4 and 6, each in a 16-bit lane.
+even-lanes: I64 -> I64
+even-lanes w = bit-and-i64 w 71777214294589695
 
--- | `x` modulo 65521, for `x` below 2^48 (a 1 MiB chunk keeps both sums there): 2^16 is 15 modulo 65521, so folding the high half
--- in as 15 times itself keeps the residue, and three folds and a subtraction finish it.
+-- | The word's bytes 1, 3, 5 and 7, each in a 16-bit lane.
+odd-lanes: I64 -> I64
+odd-lanes w = bit-and-i64 (shr w 8) 71777214294589695
+
+-- | The even lanes weighted 8, 6, 4 and 2, summed in the top lane.
+even-weights: I64 -> I64
+even-weights x = wrapping-mul-i64 x 2251825583751170
+
+-- | The odd lanes weighted 7, 5, 3 and 1, summed in the top lane.
+odd-weights: I64 -> I64
+odd-weights x = wrapping-mul-i64 x 1970346312007681
+
+-- | The top 16-bit lane.
+top-lane: I64 -> I64
+top-lane x = bit-and-i64 (shr x 48) 65535
+
+-- | `x` modulo 65521, for `x` at least 0: RFC 1950's own reduction, by a remainder, since it
+-- runs twice a MiB.
 mod-base: I64 -> I64
-mod-base x =
-  let f3 = fold16 (fold16 (fold16 x)) in
-  if ge-i64 f3 65521 then wrapping-sub-i64 f3 65521 else f3
+mod-base x = wrapping-u64-to-i64 (rem-u64 (wrapping-i64-to-u64 x) 65521)
 
--- | A chunk of `step` bytes (1 MiB, which keeps both sums below 2^48 for mod-base), or what is
+-- | A chunk of `step` bytes (1 MiB, which keeps both sums below 2^48), or what is
 -- left before `stop`, then both sums reduced; the next chunk. `stop` beyond 2^62 is no buffer's
 -- length.
 #[decreases(stop - i)]
