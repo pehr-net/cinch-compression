@@ -45,6 +45,7 @@ known bytes must give them back. For any other:
 
 import ctypes
 import random
+import re
 import struct
 import subprocess
 import sys
@@ -82,6 +83,7 @@ class Lz4:
         size, ptr, num, raw = ctypes.c_size_t, ctypes.c_void_p, ctypes.c_int, ctypes.c_char_p
         psize = ctypes.POINTER(size)
         for name, result, args in (
+                ('LZ4_versionString', raw, []),
                 ('LZ4_compressBound', num, [num]),
                 ('LZ4_compress_fast', num, [raw, ptr, num, num, num]),
                 ('LZ4_compress_HC', num, [raw, ptr, num, num, num]),
@@ -485,8 +487,10 @@ def main():
     result = sys.argv[sys.argv.index('--result') + 1] if '--result' in sys.argv else None
     data, corpus = Path(data), Path(corpus)
     run = Run(cli, work)
-    gather(run, Judged(run, Lz4(lib), judge), data, corpus)
-    run.finish('liblz4 1.11.1 and lz4_flex 0.14.2', result)
+    lz4 = Lz4(lib)
+    gather(run, Judged(run, lz4, judge), data, corpus)
+    crate = re.search(r'name = "lz4_flex"\nversion = "([^"]+)"', (Path(__file__).parent / 'judge/Cargo.lock').read_text())[1]
+    run.finish(f'liblz4 {lz4.z.LZ4_versionString().decode()} and lz4_flex {crate}', result)
 
 
 if __name__ == '__main__':

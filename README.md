@@ -181,10 +181,8 @@ changed bytes; random streams, good and bad; lengths that lie; the output cap; w
 files. libsnappy says only that a block is bad, never why, so a refusal agrees with it whatever
 its message. google/snappy describes the framing format and ships no code for it, so there the
 verdicts are the description's, and python-snappy's stream reader reads what we write.
-**No judge of Snappy is independent:** our code follows google/snappy, so agreeing with libsnappy
-shows that the port is faithful, not that both are right. The Rust crate `snap`, which the speed
-table compares with, is a port of the same code.
-python-snappy 0.5's CRC-32C crashes on Python 3.14; the driver lends it its own.
+The Rust crate `snap`, which the speed table compares with, is a port of google/snappy too, so it is
+no independent judge of our Snappy either.
 
 The `snappy-guards` step asks what those cases would miss: it takes each check out of the codec
 in turn and runs them again. Of the 192 such versions that Stage 3 accepts, 142 fail a case, 9
@@ -257,8 +255,8 @@ Snappy, instructions a byte of the uncompressed file (`run.py snappy-count`):
 Every library decompresses libsnappy's block. Snappy's proof that a match stays in its own
 block's output costs 1.7 to 4.0% of its decompression. Its proof that a copy reads back as the
 length and distance it was made from, and that no match passes the input's end, costs 0.2 to 1.1%
-of compression on the three files of text and code, and nothing measurable on x-ray. It buys what tests
-give only at the values they try: a copy form used past what it holds writes wrong output, and the
+of compression on the three files of text and code, and nothing measurable on x-ray. It buys what
+tests give only at the values they try: a copy form used past what it holds writes wrong output, and the
 suite before the edge cases passed the 2,048-byte one. Compressed as blocks, the twelve Silesia
 files come to 98,759,466 bytes, against 101,352,257 from libsnappy. LZ4's figures, file by file,
 are what `run.py lz4-count` prints.
