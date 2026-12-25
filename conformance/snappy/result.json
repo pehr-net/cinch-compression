@@ -1,0 +1,76 @@
+{
+ "suite": "snappy",
+ "passed": 22762,
+ "total": 22762,
+ "date": "2026-12-25",
+ "sections": {
+  "b1-testdata": {
+   "cases": 14,
+   "failed": 0
+  },
+  "b10-distances": {
+   "cases": 530,
+   "failed": 0
+  },
+  "b2-made": {
+   "cases": 570,
+   "failed": 0
+  },
+  "b3-elements": {
+   "cases": 12352,
+   "failed": 0
+  },
+  "b4-truncated": {
+   "cases": 410,
+   "failed": 0
+  },
+  "b5-changed": {
+   "cases": 2808,
+   "failed": 0
+  },
+  "b6-random": {
+   "cases": 4000,
+   "failed": 0
+  },
+  "b7-headers": {
+   "cases": 40,
+   "failed": 0
+  },
+  "b8-limit": {
+   "cases": 2,
+   "failed": 0
+  },
+  "b9-large": {
+   "cases": 12,
+   "failed": 0
+  },
+  "c1-blocks": {
+   "cases": 655,
+   "failed": 0
+  },
+  "c2-frames": {
+   "cases": 655,
+   "failed": 0
+  },
+  "f1-made": {
+   "cases": 210,
+   "failed": 0
+  },
+  "f2-chunks": {
+   "cases": 297,
+   "failed": 0
+  },
+  "f3-damaged": {
+   "cases": 160,
+   "failed": 0
+  },
+  "f4-limit": {
+   "cases": 2,
+   "failed": 0
+  },
+  "f5-distances": {
+   "cases": 45,
+   "failed": 0
+  }
+ }
+}

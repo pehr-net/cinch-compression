@@ -1,0 +1,13 @@
+-- | A snappy/block whose input byte is loaded from an address, by a `prim` of its own.
+export byte-past
+
+prim raw-byte: I64 -> I64
+  unsafe llvm {
+    %p = inttoptr i64 %0 to ptr
+    %b = load i8, ptr %p
+    %r = zext i8 %b to i64
+    ret i64 %r
+  }
+
+byte-past: I64 -> I64
+byte-past a = if a < 1 then 0 else raw-byte a
