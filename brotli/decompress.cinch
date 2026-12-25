@@ -482,8 +482,8 @@ run src slim bits trees tlim maps aux alim room out ol olim far stop end plain c
                   else
                     let a = byte-at out (wrapping-sub-i64 op 1) in
                     let b = byte-at out (wrapping-sub-i64 op 2) in
-                    let context = bit-or-i64 (byte-at aux (wrapping-add-i64 mode a)) (byte-at aux (wrapping-add-i64 (wrapping-add-i64 mode 256) b)) in
-                    byte-at maps (wrapping-add-i64 (shl ltype 6) context)) in
+                    let place = bit-or-i64 (byte-at aux (wrapping-add-i64 mode a)) (byte-at aux (wrapping-add-i64 (wrapping-add-i64 mode 256) b)) in
+                    byte-at maps (wrapping-add-i64 (shl ltype 6) place)) in
       let e = lookup trees tlim (wrapping-mul-i64 slot table-words) w in
       let q = wrapping-add-i64 p (bit-and-i64 e 127) in
       let v = shr e 8 in

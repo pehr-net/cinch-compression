@@ -80,8 +80,9 @@ number-at src lim bits p =
 -- for a code of up to 8 bits; for longer ones, `at << 8 | 128 | b`, and the word is `at` past the
 -- table's start and the `b` bits after those 8 further. A code of one symbol has length 0.
 
--- | The most words a table takes, for the largest alphabet, 704 symbols of up to 15 bits.
--- Reference: kMaxHuffmanTableSize, in earlier releases' dec/huffman.h.
+-- | The most words a table takes, for the largest alphabet, 704 symbols of up to 15 bits: the
+-- largest over every complete code, by exhaustive search. The same search gives the reference's
+-- own figures for its smaller alphabets (BROTLI_HUFFMAN_MAX_SIZE_26, 258 and 272).
 table-words: I64
 table-words = 1080
 
