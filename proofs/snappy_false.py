@@ -23,7 +23,7 @@ WORDS = """  let b = new 32 in
     let ol = len c - 16 in
 """
 DECODES = ['word-tail', 'tag-word', 'done', 'truncated', 'bad-offset', 'too-long', 'too-short', 'copy-back', 'elements']
-SCANS = ['hash', 'word-put', 'emit-literal', 'emit-short', 'emit-copy', 'word-at', 'scan']
+SCANS = ['hash', 'word-put', 'emit-literal', 'emit-short', 'emit-copy', 'word-at', 'held-to', 'scan']
 
 # path: (module, functions, the one changed, its text, the text put in, what is wrong, main)
 PROGRAMS = {

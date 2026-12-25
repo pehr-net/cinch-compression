@@ -194,9 +194,9 @@ not build.
 | --- | --- |
 | The 16-byte literal store runs past the end of the output | proved (`snappy:parser/bounds`): without its test it does not build |
 | That store is used for a literal of more than 16 bytes | round trips through libsnappy |
-| A match's length runs past the input's end | the longer search: round trips. The first eight bytes: nothing, and by reading it cannot, since a search starts 16 bytes or more before the end, so the test there repeats what holds |
-| A match's length is one byte too long | round trips |
-| The one-byte copy form is used past 11 bytes, or 2,048 bytes back; the two-byte form past 64 bytes | round trips, on matches made at exactly those lengths and distances |
+| A match's length runs past the input's end | proved (`snappy:parser/round-trip`): the length is held to the input, and without that test it does not build; a longer search let run past the end is cut back by it |
+| A match's length is one byte too long | proved in the first eight bytes: it could pass the input's end |
+| The one-byte copy form is used past 11 bytes, or 2,048 bytes back; the two-byte form past 64 bytes | proved (`snappy:parser/round-trip`): each form's type states what it holds, so it does not build |
 | A table position lies past the table's last word, or off a word | proved for memory (`load4` and `store4` take the limit in their type and test it); the output is still right, and only its size changes |
 | A match 65,536 bytes back or more, at or after its own position, or on bytes that differ | round trips |
 | A match before the block's start | nothing, and by reading it cannot be: a table entry is unsigned and counted from the start |
@@ -239,13 +239,17 @@ Snappy, instructions a byte of the uncompressed file (`run.py snappy-count`):
 
 | File | Compress: ours | snap | libsnappy | Decompress: ours | snap | libsnappy |
 | --- | --- | --- | --- | --- | --- | --- |
-| dickens | 135.3 | 13.3 | 13.6 | 72.2 | 8.0 | 19.8 |
-| xml | 56.3 | 5.8 | 7.6 | 28.8 | 3.4 | 8.8 |
+| dickens | 136.7 | 13.3 | 13.6 | 72.2 | 8.0 | 19.8 |
+| xml | 56.9 | 5.8 | 7.6 | 28.8 | 3.4 | 8.8 |
 | x-ray | 7.3 | 1.9 | 3.4 | 2.0 | 1.1 | 2.2 |
-| ooffice | 164.0 | 14.0 | 15.3 | 57.1 | 6.1 | 16.5 |
+| ooffice | 164.3 | 14.0 | 15.3 | 57.1 | 6.1 | 16.5 |
 
 Every library decompresses libsnappy's block. Snappy's proof that a match stays in its own
-block's output costs 1.7 to 4.0% of its decompression. Compressed as blocks, the twelve Silesia
+block's output costs 1.7 to 4.0% of its decompression. Its proof that a copy reads back as the
+length and distance it was made from, and that no match passes the input's end, costs 0.2 to 1.1%
+of compression on the three files of text and code, and nothing measurable on x-ray. It buys what tests
+give only at the values they try: a copy form used past what it holds writes wrong output, and the
+suite before the edge cases passed the 2,048-byte one. Compressed as blocks, the twelve Silesia
 files come to 98,759,466 bytes, against 101,352,257 from libsnappy. LZ4's figures, file by file,
 are what `run.py lz4-count` prints.
 
