@@ -139,7 +139,7 @@
    "excluded": "inflate validates as it reads in one pass: there is no separate validator whose verdict a reader relies on"
   },
   "deflate:parser/validator-matches-spec": {
-   "excluded": "no spec of RFC 1951, 1952 or 1950 written apart from the code; acceptance rests on conformance against zlib, 18,929 of 18,929 (conformance/deflate/result.json)"
+   "excluded": "no spec of RFC 1951, 1952 or 1950 written apart from the code; acceptance rests on conformance against zlib, 19,938 of 19,938 (conformance/deflate/result.json)"
   },
   "deflate:parser/round-trip": {
    "excluded": "the port has no DEFLATE encoder, and DEFLATE admits many encodings of one output"
@@ -156,7 +156,7 @@
   "deflate:kernel/matches-reference": {
    "claim": "Each step deflate/check's CRC-32 and Adler-32 take equals the bytewise definition, for every input: a table lookup equals eight bit steps of the reflected polynomial 0xEDB88320 (RFC 1952 section 8; crc-table-step); Adler-32's eight-byte step, both sums taken from the loaded word by lane arithmetic, equals eight byte steps (RFC 1950 section 9; word-a, second-sum). word-a is stated of the function the loop calls, second-sum of the expression the loop writes out, since no proof here can open a function holding two multiplies. The reduction modulo 65521 is a remainder, as the RFC writes it",
    "status": "partial",
-   "tested": "that the tables hold step8's values and that the loops apply the steps in order: every zlib and gzip conformance case checks its checksum against zlib (18,929 of 18,929), and the check program checks both of \"123456789\" against the standard check values",
+   "tested": "that the tables hold step8's values and that the loops apply the steps in order: every zlib and gzip conformance case checks its checksum against zlib (19,938 of 19,938), and the check program checks both of \"123456789\" against the standard check values",
    "check": "proofs/deflate-checksums.cinch",
    "proved": [
     "proofs/deflate-checksums.cinch"
@@ -297,7 +297,23 @@
    "platform": {
     "assumed": "64-bit Linux",
     "relied_on_by": "every claim",
-    "tested": "conformance, 18,929 of 18,929, on the test machines only"
+    "tested": "conformance, 19,938 of 19,938, on the test machines only"
+   },
+   "source-meaning": {
+    "relied_on_by": "every claim",
+    "note": "a text search of the port's own source, its proofs included, finds no inner let or pattern that reuses a name in scope (shadow_search.py in cinch-ports, 2026-12-24). The library modules it imports were searched the same way at dd48b4847, and each place found was read and is harmless; a text search is evidence, not a proof"
+   },
+   "termination-checker": {
+    "relied_on_by": [
+     "parser/terminates",
+     "parser/no-fault",
+     "parser/bounds",
+     "kernel/bounded-output"
+    ],
+    "note": "the false fact needs two new buffers of different sizes in one measured function. One measured function here makes a buffer, `members` in deflate/gzip, and makes one; its measure falls because each member ends past its start"
+   },
+   "new-buffer-is-zero": {
+    "not_relied_on": "no claim is about the value of an output byte. The decoder does count in new tables that must start at zero, so correct output needs it; conformance tests that"
    },
    "sat-checker": {
     "not_relied_on": "the port has no primitive body of its own"

@@ -9,7 +9,7 @@ is a release.** The table says how far each codec is.
 
 | Codec | Decompress | Compress | Directory |
 | --- | --- | --- | --- |
-| DEFLATE, zlib, gzip | passes conformance (18,929 cases); keeps memory when its output grows (below) | not started | deflate/ |
+| DEFLATE, zlib, gzip | passes conformance (19,938 cases); keeps memory when its output grows (below) | not started | deflate/ |
 | Zstandard | passes conformance (29,442 cases); not yet timed | the standard library's | zstd/ |
 | LZ4, block and frame | passes conformance (31,689 cases); not yet timed | the standard library's | lz4/ |
 | Snappy, block and framed | the standard library's, measured in the triage | the same | snappy/, planned |
