@@ -12,7 +12,7 @@ is a release.** The table says how far each codec is.
 | DEFLATE, zlib, gzip | passes conformance (18,929 cases); keeps memory when its output grows (below) | not started | deflate/ |
 | Zstandard | passes conformance (29,442 cases); not yet timed | the standard library's | zstd/ |
 | LZ4, block and frame, both ways | passes conformance (32,924 cases); on upstream's compiler takes 4.2 to 6.7 times lz4_flex's instructions to decompress and 7.1 to 7.5 to compress (`lz4-count`); not yet timed | passes, the same run; not yet timed | lz4/ |
-| Snappy, block and framed | the standard library's, measured in the triage | the same | snappy/, planned |
+| Snappy, block and framed | passes conformance (22,762 cases); not yet timed | passes, the same run; not yet timed | snappy/ |
 | bzip2 | passes conformance (10,299 cases); not yet timed | not started | bzip2/ |
 
 ### Shared code
@@ -152,6 +152,55 @@ Until it is fixed, a caller that knows the output size passes it, and nothing gr
 gzip sizes its first member from the trailer (ISIZE) by itself. Conformance runs the CLI in
 batches of at most 32 MB of input for the same reason.
 
+### Snappy
+
+The `snappy-conformance` step builds snappy/cli and judges it by libsnappy, through Python
+(snappy/conformance.py says each section in full): google/snappy's own test files, its corrupt
+ones included; every literal and copy form, each also as the output's last bytes; prefixes;
+changed bytes; random streams, good and bad; lengths that lie; the output cap; whole Silesia
+files. libsnappy says only that a block is bad, never why, so a refusal agrees with it whatever
+its message. google/snappy describes the framing format and ships no code for it, so there the
+verdicts are the description's, and python-snappy's stream reader reads what we write.
+python-snappy 0.5's CRC-32C crashes on Python 3.14; the driver lends it its own.
+
+The `snappy-guards` step asks what those cases would miss: it takes each check out of the codec
+in turn and runs them again. Of 168 such versions, 127 fail a case, 8 compress to correct output
+of another size, and 33 pass everything. By reading, most of the 33 change only which error is
+reported, repeat another check or choose between two right routes. Three are worth knowing: no
+case covers the refusal to compress 4 GiB or more, which takes more memory than the runs have;
+none tells an output past the caller's limit from one inside it, which the bounded-output claim
+does; and nothing found reaches the framed reader's last check that the chunks filled the output.
+
+Compressed as blocks, the twelve Silesia files come to 98,229,512 bytes, against 101,352,257
+from libsnappy. It takes far more work than either library, in both directions. Instructions a
+byte of the uncompressed file (callgrind, plain Cinch dd48b4847, `run.py snappy-count`):
+
+| File | Compress: ours | snap | libsnappy | Decompress: ours | snap | libsnappy |
+| --- | --- | --- | --- | --- | --- | --- |
+| dickens | 201.9 | 13.3 | 13.6 | 72.2 | 8.0 | 19.8 |
+| xml | 77.7 | 5.8 | 7.6 | 28.8 | 3.4 | 8.8 |
+| x-ray | 129.3 | 1.9 | 3.4 | 2.0 | 1.1 | 2.2 |
+| ooffice | 239.5 | 14.0 | 15.3 | 57.1 | 6.1 | 16.5 |
+
+Every library decompresses libsnappy's block. Stating the distance test so
+that the checker proves a match stays in its own block's output adds 1.7 to 4.0% to ours.
+
+`compress` returns a `Result`: a block states its length in 32 bits, so a longer input is
+refused. A framed stream has no such limit.
+
+The bounds claim is about memory only: it says no access leaves a buffer, not that the output is
+correct. Taking out one test of the format at a time leaves programs that still prove it
+(element kinds, lengths, the stated size, checksums). What the output holds rests on
+conformance, with one exception: `kernel/bounds` proves that a match reads only its own
+block's output, since `decode` may be handed a buffer that already holds something else.
+
+Snappy's false programs are written by `python3 proofs/snappy_false.py` from the modules' own
+functions, one fault each, and `--check` says when one no longer matches its module.
+
+The framing takes CRC-32C from `prim/simd-ext` rather than the standard library's
+`engine/simd/crc32c`: that module imports `prim/atomic`, which Stage 3 at dd48b4847 refuses to
+export when it compiles a module at a time.
+
 ## Working here
 
 Cinch runs only on the private-runner VMs, through the Cinch Ports kit (cinch-ports, beside this
@@ -163,6 +212,7 @@ python3 ../cinch-ports/run.py fetch                        # corpus, the upstrea
 python3 ../cinch-ports/run.py conformance                  # deflate judged by zlib
 python3 ../cinch-ports/run.py zstd-conformance             # zstd judged by libzstd
 python3 ../cinch-ports/run.py lz4-conformance              # lz4 judged by liblz4 and lz4_flex
+python3 ../cinch-ports/run.py snappy-conformance           # snappy judged by libsnappy
 python3 ../cinch-ports/run.py bzip2-conformance            # bzip2 judged by libbzip2
 python3 ../cinch-ports/run.py entry -- deflate/probe.cinch FILE
 python3 ../cinch-ports/run.py triage --target girdwood     # timing: chatg, in a window
@@ -175,6 +225,7 @@ on chatg inside a window the hub opens; everything else runs on either VM.
 ## Layout
 
 - `zstd/`: Zstandard frames, blocks and sequences; the FSE and Huffman tables; the conformance driver.
+- `snappy/`: Snappy's block and framing formats, read and written; the conformance driver.
 - `bzip2/`: the bzip2 decoder, its Huffman tables and checksum; the conformance driver.
 - `deflate/`: inflate, the zlib and gzip framings, CRC-32 and Adler-32, the conformance driver.
 - `lz4/`: LZ4 blocks and frames; the conformance driver, and in `judge/` lz4_flex's side of it.

@@ -1,0 +1,109 @@
+-- | Decompress Snappy files and say what came of each, for the conformance run
+-- (snappy/conformance.py):
+--
+--   cli MODE FILE [FILE ...]
+--
+-- MODE is `block` or `frame`, the format read; `block-cap` or `frame-cap`, which refuse output
+-- past 65536 bytes; `length`, whose output is the length a block states, in decimal; or
+-- `to-block` or `to-frame`, which compress each FILE into FILE.sz.
+--
+-- One line per file: `ok LENGTH CRC32` (the output's length and CRC-32, in decimal), `limit`,
+-- `truncated`, `refused MESSAGE`, `unreadable` or `unwritable`.
+--
+-- Exit status: 0 every file was read; 2 one could not be; 64 a bad command line.
+
+import data/bytes (len-i64)
+import data/list (Cons, List, Nil, foldr)
+import data/option (None, Option, Some)
+import data/path (from-string)
+import data/result (Err, Ok, Result)
+import data/string (concat, from-i64, to-bytes)
+import deflate/check (crc32-tables, crc32-update)
+import effect/fs (read, write)
+import effect/process (args)
+import snappy/block (
+  SnappyCorrupt, SnappyError, SnappyLimit, SnappyTooBig, SnappyTruncated, decompress,
+  decompress-limit, uncompressed-length)
+import snappy/compress (compress)
+import snappy/frame (frame-compress, frame-decompress, frame-decompress-limit)
+
+-- | A line on standard output.
+line: String -> [IO] Unit
+line s = ioWrite (to-bytes (concat s "\n"))
+
+cap: I64
+cap = 65536
+
+-- | The whole of the file at `path` (empty files included), or None.
+read-all: String -> [IO] Option Bytes
+read-all path = do
+  got <- read (from-string path)
+  case got of
+    Ok b -> Some b
+    Err _ -> None
+
+said: Bytes -> Result SnappyError Bytes -> String
+said crc r = case r of
+  Ok b -> foldr concat "" ["ok ", from-i64 (len-i64 b), " ", from-i64 (crc32-update crc 0 b 0 (len-i64 b))]
+  Err e -> case e of
+    SnappyLimit -> "limit"
+    SnappyTruncated -> "truncated"
+    SnappyTooBig -> "too big"
+    SnappyCorrupt m -> concat "refused " m
+
+each: Bytes -> (Bytes -> Result SnappyError Bytes) -> List String -> Int -> [IO] Int
+each crc f paths worst = case paths of
+  Nil -> worst
+  Cons p rest -> do
+    got <- read-all p
+    case got of
+      None -> do
+        _ <- line "unreadable"
+        each crc f rest 2
+      Some b -> do
+        _ <- line (said crc (f b))
+        each crc f rest worst
+
+-- | Each file compressed by `f` into the file of its name and `.sz`.
+make: Bytes -> (Bytes -> Result SnappyError Bytes) -> List String -> Int -> [IO] Int
+make crc f paths worst = case paths of
+  Nil -> worst
+  Cons p rest -> do
+    got <- read-all p
+    case got of
+      None -> do
+        _ <- line "unreadable"
+        make crc f rest 2
+      Some b -> do
+        let made = f b
+        put <- (case made of
+          Ok z -> write (from-string (concat p ".sz")) z
+          Err _ -> Ok ())
+        _ <- line (case put of
+          Err _ -> "unwritable"
+          Ok _ -> said crc made)
+        make crc f rest worst
+
+-- | The length a block states, as text.
+stated: Bytes -> Result SnappyError Bytes
+stated b = case uncompressed-length b of
+  Ok n -> Ok (to-bytes (from-i64 n))
+  Err e -> Err e
+
+main: [IO] Int
+main = do
+  words <- args
+  let crc = crc32-tables ()
+  case words of
+    Ok ws -> case ws of
+      Cons mode paths ->
+        if mode == "block" then each crc (\s -> decompress s) paths 0
+        else if mode == "block-cap" then each crc (\s -> decompress-limit cap s) paths 0
+        else if mode == "frame" then each crc (\s -> frame-decompress s) paths 0
+        else if mode == "frame-cap" then each crc (\s -> frame-decompress-limit cap s) paths 0
+        else if mode == "length" then each crc stated paths 0
+        else if mode == "to-block" then make crc (\s -> compress s) paths 0
+        else if mode == "to-frame" then make crc (\s -> Ok (frame-compress s)) paths 0
+        else 64
+      Nil -> 64
+    _ -> 64

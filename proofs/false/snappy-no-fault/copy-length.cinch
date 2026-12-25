@@ -1,0 +1,18 @@
+-- | False no-fault: common/match.cinch's `copy-run` with one fault:
+-- a negative length reaches nat/from-i64.
+-- Written by proofs/snappy_false.py.
+import data/bytes (copy-range, len, new)
+import data/nat (from-i64)
+
+copy-run: Bytes -> I64 -> Bytes -> I64 -> I64 -> Unit
+copy-run dst di src si n =
+  if 0 <= di && 0 <= si then
+    let din = from-i64 di in
+    let sin = from-i64 si in
+    let cn = from-i64 n in
+    if din + cn <= len dst && sin + cn <= len src then copy-range dst src din sin cn else ()
+  else ()
+
+main: [IO] Int
+main =
+  let _ = copy-run (new 16) 0 (new 16) 0 8 in 0

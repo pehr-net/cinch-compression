@@ -1,0 +1,6 @@
+-- | False purity: a byte read by address behind a pure type (raw-load/block.cinch), which no
+-- signature shows and the claim's `trusts` does not name.
+import proofs/false/snappy-effects-ambient/raw-load/block as block
+
+main: [IO] Int
+main = if block/byte-past 0 == 0 then 0 else 1
