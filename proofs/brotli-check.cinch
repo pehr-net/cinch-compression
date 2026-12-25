@@ -1,0 +1,26 @@
+-- | The check of cinch-compression's brotli proof set (port.json "proofs"). Building it with Stage
+-- 3 checks brotli/decompress, prefix, words and tables whole, and common/bytes and match: every
+-- byte access's bound, every partial operation's evidence, every loop's measure and the output
+-- limit in `decompress`'s type. Run, it reads the smallest stream, an empty one, and one stored
+-- byte, and exits 0 when they give what they hold, the second cut short is refused, and the limit
+-- holds. It imports the false programs' true twins (proofs/brotli-twins).
+import brotli/decompress (decompress, decompress-limit)
+import data/bytes (from-list, len-i64)
+import data/result (Err, Ok)
+import proofs/brotli-twins (twins-end)
+
+-- | How many bytes `src` decompresses to, or -1.
+size: Bytes -> I64
+size src = case decompress src of
+  Ok b -> len-i64 b
+  Err _ -> -1
+
+main: [IO] Int
+main =
+  let empty = from-list [6] in
+  let whole = from-list [0, 0, 16, 97, 3] in
+  let cut = from-list [0, 0, 16, 97] in
+  let limited = (case decompress-limit 0 whole of
+    Ok _ -> False
+    Err _ -> True) in
+  if size empty == 0 && size whole == 1 && size cut == -1 && limited && twins-end () then 0 else 1

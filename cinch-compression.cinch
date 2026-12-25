@@ -1,8 +1,8 @@
 -- | cinch-compression called from Rust and Python (cinch-ports' docs/callable.md): DEFLATE
 -- (RFC 1951), zlib (RFC 1950) and gzip (RFC 1952) decompression, Snappy's block and framing
--- formats both ways, Zstandard (RFC 8878) and bzip2 decompression, and LZ4 blocks and frames both
--- ways, each a byte string in and a byte string out, through cinch-bindings' rust and python
--- routes. Each export is a thin wrapper over the codec's own module.
+-- formats both ways, Zstandard (RFC 8878), bzip2 and Brotli (RFC 7932) decompression, and LZ4 blocks
+-- and frames both ways, each a byte string in and a byte string out, through cinch-bindings' rust
+-- and python routes. Each export is a thin wrapper over the codec's own module.
 --
 -- The input is a byte string the caller lends (`input`, `len`). The output goes into a
 -- buffer the caller lends (`out`, `cap`, route/lent), at most `max-out` bytes of it, or no
@@ -23,6 +23,8 @@
 -- when it is too small, and return the bytes, or raise (Python) or return Err (Rust) with
 -- the code.
 
+import brotli/decompress (
+  BrotliCorrupt, BrotliError, BrotliLimit, BrotliTrailing, BrotliTruncated, decompress-limit as brotli-limit)
 import bzip2/decompress (
   Bzip2Corrupt, Bzip2Error, Bzip2Limit, Bzip2Magic, Bzip2Truncated, decompress-limit as bzip2-limit)
 import data/bytes
@@ -218,6 +220,24 @@ bzip2-within limit src = case bzip2-limit limit src of
 bzip2-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
 bzip2-decompress input len max-out out cap = given (bzip2-within (bound max-out) (lent-bytes input len)) out cap
 
+-- Brotli -----------------------------------------------------------------------------
+
+brotli-code: BrotliError -> I64
+brotli-code e = case e of
+  BrotliCorrupt _ -> 1
+  BrotliTruncated -> 2
+  BrotliLimit -> 3
+  BrotliTrailing -> 1
+
+brotli-within: I64 -> Bytes -> Result I64 Bytes
+brotli-within limit src = case brotli-limit limit src of
+  Err e -> Err (brotli-code e)
+  Ok b -> Ok b
+
+-- | A Brotli stream, with nothing after it.
+brotli-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+brotli-decompress input len max-out out cap = given (brotli-within (bound max-out) (lent-bytes input len)) out cap
+
 foreign export ccall "cc_inflate" inflate: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
 foreign export ccall "cc_zlib_decompress" zlib-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
 foreign export ccall "cc_gzip_decompress" gzip-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
@@ -232,3 +252,4 @@ foreign export ccall "cc_lz4_block_decompress" lz4-block-decompress: RawPtr U8 -
 foreign export ccall "cc_lz4_frame_compress" lz4-frame-compress: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
 foreign export ccall "cc_lz4_block_compress" lz4-block-compress: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
 foreign export ccall "cc_bzip2_decompress" bzip2-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+foreign export ccall "cc_brotli_decompress" brotli-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64

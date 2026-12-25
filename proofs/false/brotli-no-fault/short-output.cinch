@@ -1,0 +1,13 @@
+-- | False no-fault: brotli/decompress.cinch's `commands-of`, taking 16 from the output's length
+-- without testing that it is 16 or more.
+import data/bytes (len, new)
+import data/nat (to-i64)
+
+short-output: Bytes -> I64
+short-output out =
+  let on = len out in
+  to-i64 (on - 16)
+
+main: [IO] Int
+main =
+  if short-output (new 24) == 8 then 0 else 1

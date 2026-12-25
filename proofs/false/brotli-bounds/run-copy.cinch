@@ -1,0 +1,17 @@
+-- | False bounds: common/match.cinch's `copy-run`, which copies a stored meta-block, without the
+-- test on the bytes it reads.
+import data/bytes (copy-range, len, new)
+import data/nat (from-i64)
+
+run-copy: Bytes -> I64 -> Bytes -> I64 -> I64 -> Unit
+run-copy dst di src si n =
+  if 0 <= di && 0 <= si && 0 <= n then
+    let din = from-i64 di in
+    let sin = from-i64 si in
+    let cn = from-i64 n in
+    if din + cn <= len dst then copy-range dst src din sin cn else ()
+  else ()
+
+main: [IO] Int
+main =
+  let _ = run-copy (new 8) 0 (new 8) 0 8 in 0

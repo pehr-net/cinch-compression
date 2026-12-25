@@ -1,0 +1,16 @@
+-- | False terminates: brotli/decompress.cinch's `map-entries`, cut down, going on after a run of
+-- zeros without the test that it was not empty.
+import common/bytes (byte-at)
+import data/bytes (new)
+
+#[decreases(stop - i)]
+map-step: (runs: Bytes) -> (stop: I64) -> (i: I64) -> I64
+map-step runs stop i =
+  if i < stop then
+    let next = wrapping-add-i64 i (byte-at runs i) in
+    if stop < next then -8 else map-step runs stop next
+  else i
+
+main: [IO] Int
+main =
+  if map-step (new 4) 0 0 == 0 then 0 else 1

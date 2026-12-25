@@ -1,0 +1,11 @@
+-- | False no-fault: common/bytes.cinch's `to-nat`, a buffer's size computed in I64, without its
+-- `0 <= x` test.
+import data/bytes (len, new)
+import data/nat (from-i64)
+
+size-to-nat: I64 -> Nat
+size-to-nat x = from-i64 x
+
+main: [IO] Int
+main =
+  if len (new (size-to-nat 4)) == 4 then 0 else 1

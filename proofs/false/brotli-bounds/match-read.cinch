@@ -1,0 +1,22 @@
+-- | False bounds: common/match.cinch's `copy-words`, one step, which copies a match, without the
+-- test on where it reads from.
+import data/bytes (len, load-le64-at, new, store-le64-at)
+import data/nat (to-i64)
+
+match-read: (ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (op: I64) -> (dist: I64) -> Unit
+match-read out ol olim op dist =
+  let s = wrapping-sub-i64 op dist in
+  if 0 <= op && op <= olim then
+    let w = load-le64-at out s in
+    store-le64-at out op w
+  else ()
+
+main: [IO] Int
+main =
+  let out = new 24 in
+  let on = len out in
+  if 16 <= on then
+    let ol = on - 16 in
+    let _ = match-read out ol (to-i64 ol) 8 8 in
+    0
+  else 1

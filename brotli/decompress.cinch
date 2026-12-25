@@ -1,0 +1,766 @@
+-- Upstream (upstream.json): google/brotli v1.2.1 at db24a98ae, decode.c, decode.h.
+-- | brotli decompression (RFC 7932 and its errata 5948 and 6977): a stream of meta-blocks, each
+-- stored or a run of commands, a command being literals and then a copy, from earlier output or
+-- from a dictionary the format fixes.
+--
+-- It is written from the RFC. google/brotli, the reference, decides what is refused and under
+-- what name (upstream.json has the pin); functions that check as it does name the part. One refusal
+-- is ours: bytes after the stream, which the reference's one-call function leaves unread and
+-- unmentioned. The reference's large-window extension is not in the RFC and is refused, as it is
+-- there unless asked for.
+--
+-- The reference reads its input as it comes and writes round a window. This has the whole input
+-- and makes the whole output, so a copy reads the output itself. A meta-block states its size, at
+-- most 16 MiB, and its room is allocated once its header has been read and that size is within the
+-- caller's limit.
+--
+-- Every access carries its bound, every loop a measure the checker proves, and the types of
+-- `decompress` and `decompress-limit` say that the output is within the limit (port.json,
+-- "proofs").
+
+import brotli/prefix (
+  bits-at, f-limit, f-stuck, f-trailing, f-truncated, fill-bytes, lookup, number-at, read-prefix,
+  table-words, take, window, word-get, word-put)
+import brotli/tables (contexts)
+import brotli/words (word-into, word-room)
+import common/bytes (byte-at, byte-put, last4, last8, shl, shr, to-nat)
+import common/match (copy-match, copy-run, roomy)
+import data/bytes (get-u8-at, len, len-i64, load-le64-at, new, set-u8-at)
+import data/nat (to-i64)
+import data/result (Err, Ok, Result)
+import data/string as string
+
+export BrotliError (..), brotli-error-message, brotli-error-name
+export decompress, decompress-limit, default-limit
+
+-- | Why a stream was refused.
+data BrotliError
+  -- | The stream breaks a rule of the format; the number is the reference's code for which.
+  | BrotliCorrupt: I64 -> BrotliError
+  -- | The input ends inside the stream.
+  | BrotliTruncated: BrotliError
+  -- | The output would pass the caller's limit.
+  | BrotliLimit: BrotliError
+  -- | The stream ends before the input does.
+  | BrotliTrailing: BrotliError
+
+brotli-error-message: BrotliError -> String
+brotli-error-message e = case e of
+  BrotliTruncated -> "unexpected end of input"
+  BrotliLimit -> "output limit exceeded"
+  BrotliTrailing -> "bytes after the end of the stream"
+  BrotliCorrupt n ->
+    if n == -1 then "meta-block length written longer than it need be"
+    else if n == -2 then "reserved bit set"
+    else if n == -3 then "metadata length written longer than it need be"
+    else if n == -4 then "simple prefix code has a symbol its alphabet does not"
+    else if n == -5 then "simple prefix code has a symbol twice"
+    else if n == -6 then "code length code is not complete"
+    else if n == -7 then "prefix code is not complete"
+    else if n == -8 then "run of zeros passes the end of a context map"
+    else if n == -10 then "command passes the end of its meta-block"
+    else if n == -11 then "no such dictionary transform"
+    else if n == -12 then "dictionary has no words of that length"
+    else if n == -13 then "invalid window size"
+    else if n == -14 then "padding bits set before a meta-block's bytes"
+    else if n == -15 then "padding bits set after the stream"
+    else if n == -16 then "copy from a distance under 1"
+    else if n == -17 then "more commands than a block of one type covers"
+    else "corrupt stream"
+
+-- | The reference's own name for the same fault (BrotliDecoderErrorCode), and TRAILING for the
+-- one it does not report.
+brotli-error-name: BrotliError -> String
+brotli-error-name e = case e of
+  BrotliTruncated -> "NEEDS_MORE_INPUT"
+  BrotliLimit -> "NEEDS_MORE_OUTPUT"
+  BrotliTrailing -> "TRAILING"
+  BrotliCorrupt n ->
+    if n == -1 then "EXUBERANT_NIBBLE"
+    else if n == -2 then "RESERVED"
+    else if n == -3 then "EXUBERANT_META_NIBBLE"
+    else if n == -4 then "SIMPLE_HUFFMAN_ALPHABET"
+    else if n == -5 then "SIMPLE_HUFFMAN_SAME"
+    else if n == -6 then "CL_SPACE"
+    else if n == -7 then "HUFFMAN_SPACE"
+    else if n == -8 then "CONTEXT_MAP_REPEAT"
+    else if n == -10 then "BLOCK_LENGTH_2"
+    else if n == -11 then "TRANSFORM"
+    else if n == -12 then "DICTIONARY"
+    else if n == -13 then "WINDOW_BITS"
+    else if n == -14 then "PADDING_1"
+    else if n == -15 then "PADDING_2"
+    else if n == -16 then "DISTANCE"
+    else if n == -17 then "BLOCK_SWITCH"
+    else "UNREACHABLE"
+
+fault: I64 -> BrotliError
+fault n =
+  if n == f-truncated then BrotliTruncated
+  else if n == f-limit then BrotliLimit
+  else if n == f-trailing then BrotliTrailing
+  else BrotliCorrupt n
+
+-- | The most output `decompress` allows, 2 GiB less a byte, as the other codecs here do: a few
+-- bytes can stand for 16 MiB. A caller with larger output, or less room, uses `decompress-limit`.
+default-limit: I64
+default-limit = 2147483647
+
+-- Working memory ------------------------------------------------------------------------
+
+-- | What a stream is decoded with besides its output, made once: about 50 KB.
+data Room = {
+  -- | Seven tables: the block types' codes for literals, commands and distances, the block counts'
+  -- codes for the same three, and the context map's.
+  heads: Bytes,
+  -- | The literal context map (from 0), the distance context map (from `distance-map`), and each
+  -- literal block type's context mode (from `modes`), a byte each.
+  maps: Bytes,
+  -- | `contexts`, and then the words of `insert-at`, `copy-at` and `count-at`.
+  aux: Bytes,
+  -- | 32-bit words: `state` of each category, and the last four distances from `ring`.
+  state: Bytes,
+  -- | brotli/prefix's: a code's lengths, and where its table is worked out.
+  lens: Bytes,
+  work: Bytes,
+  -- | Where a dictionary word is put together.
+  word: Bytes,
+}
+
+distance-map: I64
+distance-map = 16384
+
+modes: I64
+modes = 17408
+
+-- The words of `aux` for the 24 insert length codes, the 24 copy length codes and the 26 block
+-- count codes (sections 5 and 6): `first length << 5 | extra bits`.
+
+insert-at: I64
+insert-at = 512
+
+copy-at: I64
+copy-at = 536
+
+count-at: I64
+count-at = 560
+
+-- | Words `at` on, one for each character of `extras`, a code's extra bits counted from "0": the
+-- first code's lengths start at `first`, and each next code's where the last one's end.
+#[decreases(n - i)]
+length-words: (aux: Bytes) -> (lim: { l: I64 | l + 4 <= len-i64 aux }) -> (at: I64) -> (extras: String) -> (n: I64) -> (i: I64) -> (first: I64) -> Unit
+length-words aux lim at extras n i first =
+  if i < n then
+    let extra = wrapping-sub-i64 (u8-to-i64 (string/get-u8-at extras i)) 48 in
+    let _ = word-put aux lim (wrapping-add-i64 at i) (bit-or-i64 (shl first 5) extra) in
+    length-words aux lim at extras n (wrapping-add-i64 i 1) (wrapping-add-i64 first (shl 1 extra))
+  else ()
+
+new-room: Unit -> Room
+new-room _ =
+  let aux = new 2344 in
+  let lim = last4 aux in
+  let _ = copy-run aux 0 (string/to-bytes contexts) 0 2048 in
+  let _ = length-words aux lim insert-at "000000112233445567" 18 0 0 in
+  let _ = length-words aux lim (wrapping-add-i64 insert-at 18) "89:<>H" 6 0 322 in
+  let _ = length-words aux lim copy-at "000000001122334455" 18 0 2 in
+  let _ = length-words aux lim (wrapping-add-i64 copy-at 18) "6789:H" 6 0 134 in
+  let _ = length-words aux lim count-at "2222333344445555" 16 0 1 in
+  let _ = length-words aux lim (wrapping-add-i64 count-at 16) "66789:;<=H" 10 0 241 in
+  Room (new 30240) (new 17664) aux (new 64) (new 704) (new 2944) (new (to-nat word-room))
+
+-- Block types ---------------------------------------------------------------------------
+--
+-- The categories are 0 literals, 1 commands, 2 distances. Four words of `state` each: the block
+-- type, the one before it, how many more elements it covers, and how many types there are.
+
+state-get: Room -> I64 -> I64 -> I64
+state-get room c i =
+  let b = room.state in
+  let lim = last4 b in
+  word-get b lim (wrapping-add-i64 (shl c 2) i)
+
+state-put: Room -> I64 -> I64 -> I64 -> Unit
+state-put room c i v =
+  let b = room.state in
+  let lim = last4 b in
+  word-put b lim (wrapping-add-i64 (shl c 2) i) v
+
+-- | A block count at `p` in category `c`'s code, into its state: the position after it.
+block-count: (src: Bytes) -> (slim: { l: I64 | l + 8 <= len-i64 src }) -> (bits: I64) -> (p: I64) -> (c: I64) -> (room: Room) -> I64
+block-count src slim bits p c room =
+  let heads = room.heads in
+  let hlim = last4 heads in
+  let aux = room.aux in
+  let alim = last4 aux in
+  let w = window src slim p in
+  let e = lookup heads hlim (wrapping-mul-i64 (wrapping-add-i64 c 3) table-words) w in
+  let l = bit-and-i64 e 127 in
+  let row = word-get aux alim (wrapping-add-i64 count-at (shr e 8)) in
+  let extra = bit-and-i64 row 31 in
+  let q = wrapping-add-i64 (wrapping-add-i64 p l) extra in
+  if bits < q then f-truncated
+  else
+    let _ = state-put room c 2 (wrapping-add-i64 (shr row 5) (take (shr w l) extra)) in
+    q
+
+-- | The number of block types of category `c` at `p`, and when there are two or more their codes
+-- and the first count (9.2). A single type's count is as many bytes as a meta-block can hold.
+kinds: (src: Bytes) -> (slim: { l: I64 | l + 8 <= len-i64 src }) -> (bits: I64) -> (p: I64) -> (c: I64) -> (room: Room) -> I64
+kinds src slim bits p c room =
+  let _ = state-put room c 0 0 in
+  let _ = state-put room c 1 1 in
+  let _ = state-put room c 2 16777216 in
+  case number-at src slim bits p of
+    (n, q) ->
+      let _ = state-put room c 3 n in
+      if q < 0 || n < 2 then q
+      else
+        let q1 = head src slim bits q (wrapping-add-i64 n 2) c room in
+        if q1 < 0 then q1
+        else
+          let q2 = head src slim bits q1 26 (wrapping-add-i64 c 3) room in
+          if q2 < 0 then q2 else block-count src slim bits q2 c room
+
+-- | The code at `p`, of `n` symbols, into table `k` of `heads`.
+head: (src: Bytes) -> (slim: { l: I64 | l + 8 <= len-i64 src }) -> (bits: I64) -> (p: I64) -> (n: I64) -> (k: I64) -> (room: Room) -> I64
+head src slim bits p n k room =
+  let heads = room.heads in
+  let hlim = last4 heads in
+  let work = room.work in
+  let wlim = last4 work in
+  read-prefix src slim bits p n heads hlim (wrapping-mul-i64 k table-words) room.lens work wlim
+
+-- | The block switch of category `c` at `p` (section 6), into its state. Reference:
+-- DecodeBlockTypeAndLength.
+switch: (src: Bytes) -> (slim: { l: I64 | l + 8 <= len-i64 src }) -> (bits: I64) -> (p: I64) -> (c: I64) -> (room: Room) -> I64
+switch src slim bits p c room =
+  let count = state-get room c 3 in
+  if count < 2 then -17
+  else
+    let heads = room.heads in
+    let hlim = last4 heads in
+    let e = lookup heads hlim (wrapping-mul-i64 c table-words) (window src slim p) in
+    let q = block-count src slim bits (wrapping-add-i64 p (bit-and-i64 e 127)) c room in
+    if q < 0 then q
+    else
+      let s = shr e 8 in
+      let now = state-get room c 0 in
+      let next = (if s == 0 then state-get room c 1 else if s == 1 then wrapping-add-i64 now 1 else wrapping-sub-i64 s 2) in
+      let _ = state-put room c 1 now in
+      let _ = state-put room c 0 (if count <= next then wrapping-sub-i64 next count else next) in
+      q
+
+-- Context maps --------------------------------------------------------------------------
+
+-- | Entries `i` to `stop` of a context map, in the code of table 6 of `heads`, runs of zeros
+-- having the symbols up to `runs` (7.3). Reference: DecodeContextMap.
+#[decreases(stop - i)]
+map-entries: (src: Bytes) -> (slim: { l: I64 | l + 8 <= len-i64 src }) -> (bits: I64) -> (p: I64) -> (heads: Bytes) -> (hlim: { l: I64 | l + 4 <= len-i64 heads }) -> (maps: Bytes) -> (runs: I64) -> (stop: I64) -> (i: I64) -> I64
+map-entries src slim bits p heads hlim maps runs stop i =
+  if i < stop then
+    let w = window src slim p in
+    let e = lookup heads hlim (wrapping-mul-i64 6 table-words) w in
+    let s = shr e 8 in
+    let l = bit-and-i64 e 127 in
+    let extra = (if s <= runs then s else 0) in
+    let q = wrapping-add-i64 (wrapping-add-i64 p l) extra in
+    if bits < q then f-truncated
+    else
+      let next = wrapping-add-i64 i (if extra == 0 then 1 else wrapping-add-i64 (shl 1 s) (take (shr w l) extra)) in
+      if next <= i || stop < next then -8
+      else
+        let _ = (if s <= runs then fill-bytes maps i next 0 else byte-put maps i (wrapping-sub-i64 s runs)) in
+        map-entries src slim bits q heads hlim maps runs stop next
+  else p
+
+-- | Entry `k` of the list at `maps`' front of `list`, moved to the front, those before it up one.
+#[decreases(k)]
+to-front: Bytes -> I64 -> I64 -> Unit
+to-front list k v =
+  if 0 < k then
+    let _ = byte-put list k (byte-at list (wrapping-sub-i64 k 1)) in
+    to-front list (wrapping-sub-i64 k 1) v
+  else byte-put list 0 v
+
+-- | Entries `i` to `stop`, each a place in `list`, replaced by what is there, which moves to the
+-- front. Reference: InverseMoveToFrontTransform of 7.3.
+#[decreases(stop - i)]
+unmove: Bytes -> Bytes -> I64 -> I64 -> Unit
+unmove maps list stop i =
+  if i < stop then
+    let k = byte-at maps i in
+    let v = byte-at list k in
+    let _ = byte-put maps i v in
+    let _ = to-front list k v in
+    unmove maps list stop (wrapping-add-i64 i 1)
+  else ()
+
+#[decreases(256 - i)]
+in-order: Bytes -> I64 -> Unit
+in-order list i =
+  if i < 256 then
+    let _ = byte-put list i i in
+    in-order list (wrapping-add-i64 i 1)
+  else ()
+
+-- | The context map of `size` entries at `p`, into `maps` from `at`: how many codes it chooses
+-- among, and the position after it.
+context-map: (src: Bytes) -> (slim: { l: I64 | l + 8 <= len-i64 src }) -> (bits: I64) -> (p: I64) -> (at: I64) -> (size: I64) -> (room: Room) -> (I64, I64)
+context-map src slim bits p at size room =
+  let maps = room.maps in
+  let stop = wrapping-add-i64 at size in
+  case number-at src slim bits p of
+    (trees, q) ->
+      if q < 0 then (0, q)
+      else if trees < 2 then
+        let _ = fill-bytes maps at stop 0 in
+        (trees, q)
+      else
+        let coded = bits-at src slim bits q 1 in
+        let four = (if coded == 1 then bits-at src slim bits (wrapping-add-i64 q 1) 4 else 0) in
+        if coded < 0 || four < 0 then (0, f-truncated)
+        else
+          let runs = (if coded == 1 then wrapping-add-i64 four 1 else 0) in
+          let q1 = head src slim bits (wrapping-add-i64 q (if coded == 1 then 5 else 1)) (wrapping-add-i64 trees runs) 6 room in
+          if q1 < 0 then (0, q1)
+          else
+            let heads = room.heads in
+            let hlim = last4 heads in
+            let q2 = map-entries src slim bits q1 heads hlim maps runs stop at in
+            if q2 < 0 then (0, q2)
+            else
+              let moved = bits-at src slim bits q2 1 in
+              if moved < 0 then (0, f-truncated)
+              else
+                let _ = (if moved == 1 then
+                           let list = new 256 in
+                           let _ = in-order list 0 in
+                           unmove maps list stop at
+                         else ()) in
+                (trees, wrapping-add-i64 q2 1)
+
+-- | The context modes of literal block types `i` to `n`, two bits each, into `maps`.
+#[decreases(n - i)]
+read-modes: (src: Bytes) -> (slim: { l: I64 | l + 8 <= len-i64 src }) -> (bits: I64) -> (p: I64) -> (maps: Bytes) -> (n: I64) -> (i: I64) -> I64
+read-modes src slim bits p maps n i =
+  if i < n then
+    let m = bits-at src slim bits p 2 in
+    if m < 0 then f-truncated
+    else
+      let _ = byte-put maps (wrapping-add-i64 modes i) m in
+      read-modes src slim bits (wrapping-add-i64 p 2) maps n (wrapping-add-i64 i 1)
+  else p
+
+-- The meta-block's codes ----------------------------------------------------------------
+
+-- | Tables `k` to `stop` of `trees`, each of an alphabet of `n` symbols.
+#[decreases(stop - k)]
+read-trees: (src: Bytes) -> (slim: { l: I64 | l + 8 <= len-i64 src }) -> (bits: I64) -> (p: I64) -> (n: I64) -> (trees: Bytes) -> (tlim: { l: I64 | l + 4 <= len-i64 trees }) -> (lens: Bytes) -> (work: Bytes) -> (wlim: { l: I64 | l + 4 <= len-i64 work }) -> (stop: I64) -> (k: I64) -> I64
+read-trees src slim bits p n trees tlim lens work wlim stop k =
+  if k < stop then
+    let q = read-prefix src slim bits p n trees tlim (wrapping-mul-i64 k table-words) lens work wlim in
+    if q < 0 then q
+    else read-trees src slim bits q n trees tlim lens work wlim stop (wrapping-add-i64 k 1)
+  else p
+
+-- | What a meta-block's header says of its commands. The tables in `trees` are the literals'
+-- from 0, the commands' from `commands` and the distances' from `distances`.
+data Header = {
+  trees: Bytes,
+  commands: I64,
+  distances: I64,
+  postfix: I64,
+  direct: I64,
+  -- | Where the commands start, or a fault.
+  after: I64,
+}
+
+failed: I64 -> Header
+failed n = Header (new 0) 0 0 0 0 n
+
+-- | The header from its block types on (9.2), at `p`. `trees` is an earlier meta-block's tables, for
+-- their room.
+header: (src: Bytes) -> (slim: { l: I64 | l + 8 <= len-i64 src }) -> (bits: I64) -> (p: I64) -> (room: Room) -> (trees: Bytes) -> Header
+header src slim bits p room trees =
+  let p1 = kinds src slim bits p 0 room in
+  if p1 < 0 then failed p1
+  else
+    let p2 = kinds src slim bits p1 1 room in
+    if p2 < 0 then failed p2
+    else
+      let p3 = kinds src slim bits p2 2 room in
+      if p3 < 0 then failed p3
+      else
+        let six = bits-at src slim bits p3 6 in
+        if six < 0 then failed f-truncated
+        else
+          let postfix = bit-and-i64 six 3 in
+          let direct = shl (shr six 2) postfix in
+          let kinds-l = state-get room 0 3 in
+          let p4 = read-modes src slim bits (wrapping-add-i64 p3 6) room.maps kinds-l 0 in
+          if p4 < 0 then failed p4
+          else case context-map src slim bits p4 0 (shl kinds-l 6) room of
+            (nl, p5) ->
+              if p5 < 0 then failed p5
+              else case context-map src slim bits p5 distance-map (shl (state-get room 2 3) 2) room of
+                (nd, p6) ->
+                  if p6 < 0 then failed p6
+                  else codes src slim bits p6 room trees nl nd postfix direct
+
+codes: (src: Bytes) -> (slim: { l: I64 | l + 8 <= len-i64 src }) -> (bits: I64) -> (p: I64) -> (room: Room) -> (trees: Bytes) -> (nl: I64) -> (nd: I64) -> (postfix: I64) -> (direct: I64) -> Header
+codes src slim bits p room trees nl nd postfix direct =
+  let commands = nl in
+  let distances = wrapping-add-i64 commands (state-get room 1 3) in
+  let all = wrapping-add-i64 distances nd in
+  let size = wrapping-mul-i64 all (shl table-words 2) in
+  let mine = (if size <= len-i64 trees then trees else new (to-nat size)) in
+  let tlim = last4 mine in
+  let work = room.work in
+  let wlim = last4 work in
+  let p1 = read-trees src slim bits p 256 mine tlim room.lens work wlim commands 0 in
+  if p1 < 0 then failed p1
+  else
+    let p2 = read-trees src slim bits p1 704 mine tlim room.lens work wlim distances commands in
+    if p2 < 0 then failed p2
+    else
+      let alphabet = wrapping-add-i64 (wrapping-add-i64 16 direct) (shl 48 postfix) in
+      let p3 = read-trees src slim bits p2 alphabet mine tlim room.lens work wlim all distances in
+      Header mine commands distances postfix direct p3
+
+-- Commands ------------------------------------------------------------------------------
+
+-- | A distance under code 4 to 15 (section 4): the last one, or for codes from 10 the one before,
+-- a little less or more.
+near: I64 -> I64 -> I64 -> I64
+near code last before =
+  let from = (if code < 10 then last else before) in
+  let k = (if code < 10 then wrapping-sub-i64 code 4 else wrapping-sub-i64 code 10) in
+  let by = wrapping-add-i64 (shr k 1) 1 in
+  if bit-and-i64 k 1 == 0 then wrapping-sub-i64 from by else wrapping-add-i64 from by
+
+-- | The step from `p` went nowhere it may: past the input's end, or nowhere at all.
+halted: I64 -> I64 -> I64
+halted bits p = if bits < p then f-truncated else f-stuck
+
+keep-ring: Room -> I64 -> I64 -> I64 -> I64 -> Unit
+keep-ring room d1 d2 d3 d4 =
+  let _ = state-put room 3 0 d1 in
+  let _ = state-put room 3 1 d2 in
+  let _ = state-put room 3 2 d3 in
+  state-put room 3 3 d4
+
+-- | A meta-block's output from `op` to `stop`, its commands read from `p`: the position after
+-- them. One step reads a command, or writes a literal, or makes a copy, or reads a block switch.
+--
+-- A command is `n` literals still to write and then a copy of `copy` bytes; `copy` is 0 when the
+-- next command is still to be read, and `same` says the copy's distance is the last one's. For
+-- literals, commands and distances: `lleft`, `ileft`, `dleft`, how many more the block type covers;
+-- `ltype`, `itype`, `dtype`, the type. `mode` is where the literals' contexts are in `aux`; `plain`
+-- that they have one code, and so no contexts. `d1` to `d4` are the last four distances, latest
+-- first.
+--
+-- Every step moves `mark`, twice the bits read and the bytes written, and 1 more between a command
+-- and its copy. A command may take no bits, but its copy then does or it writes a byte, so a step
+-- that moves nothing is not one a stream can ask for. Reference: ProcessCommandsInternal.
+#[decreases(end - mark)]
+run: (ol + 16 <= len out) => (src: Bytes) -> (slim: { l: I64 | l + 8 <= len-i64 src }) -> (bits: I64) -> (trees: Bytes) -> (tlim: { l: I64 | l + 4 <= len-i64 trees }) -> (maps: Bytes) -> (aux: Bytes) -> (alim: { l: I64 | l + 4 <= len-i64 aux }) -> (room: Room) -> (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (far: I64) -> (stop: I64) -> (end: I64) -> (plain: Bool) -> (commands: I64) -> (distances: I64) -> (postfix: I64) -> (direct: I64) -> (p: I64) -> (op: I64) -> (mark: I64) -> (n: I64) -> (copy: I64) -> (same: Bool) -> (lleft: I64) -> (ltype: I64) -> (mode: I64) -> (ileft: I64) -> (itype: I64) -> (dleft: I64) -> (dtype: I64) -> (d1: I64) -> (d2: I64) -> (d3: I64) -> (d4: I64) -> I64
+run src slim bits trees tlim maps aux alim room out ol olim far stop end plain commands distances postfix direct p op mark n copy same lleft ltype mode ileft itype dleft dtype d1 d2 d3 d4 =
+  if 0 < n then
+    if lleft == 0 then
+      let q = switch src slim bits p 0 room in
+      let mark1 = wrapping-add-i64 (shl (wrapping-add-i64 q op) 1) 1 in
+      if q < 0 then q
+      else if mark1 <= mark || end < mark1 then halted bits q
+      else
+        let t = state-get room 0 0 in
+        run src slim bits trees tlim maps aux alim room out ol olim far stop end plain commands distances postfix direct q op mark1 n copy same (state-get room 0 2) t (mode-of maps t) ileft itype dleft dtype d1 d2 d3 d4
+    else
+      let i = shr p 3 in
+      let w = (if 0 <= i && i <= slim then shr (wrapping-u64-to-i64 (load-le64-at src i)) (bit-and-i64 p 7) else window src slim p) in
+      let slot = (if plain then 0
+                  else
+                    let a = byte-at out (wrapping-sub-i64 op 1) in
+                    let b = byte-at out (wrapping-sub-i64 op 2) in
+                    let context = bit-or-i64 (byte-at aux (wrapping-add-i64 mode a)) (byte-at aux (wrapping-add-i64 (wrapping-add-i64 mode 256) b)) in
+                    byte-at maps (wrapping-add-i64 (shl ltype 6) context)) in
+      let e = lookup trees tlim (wrapping-mul-i64 slot table-words) w in
+      let q = wrapping-add-i64 p (bit-and-i64 e 127) in
+      let v = shr e 8 in
+      let _ = (if 0 <= op && op <= olim then set-u8-at out op (wrapping-i64-to-u8 v) else byte-put out op v) in
+      let op1 = wrapping-add-i64 op 1 in
+      let mark1 = wrapping-add-i64 (shl (wrapping-add-i64 q op1) 1) 1 in
+      if mark1 <= mark || end < mark1 then halted bits q
+      else run src slim bits trees tlim maps aux alim room out ol olim far stop end plain commands distances postfix direct q op1 mark1 (wrapping-sub-i64 n 1) copy same (wrapping-sub-i64 lleft 1) ltype mode ileft itype dleft dtype d1 d2 d3 d4
+  else if bits < p then f-truncated
+  else if stop <= op then
+    let _ = keep-ring room d1 d2 d3 d4 in
+    p
+  else if copy == 0 then
+    if ileft == 0 then
+      let q = switch src slim bits p 1 room in
+      let mark1 = shl (wrapping-add-i64 q op) 1 in
+      if q < 0 then q
+      else if mark1 <= mark || end < mark1 then halted bits q
+      else run src slim bits trees tlim maps aux alim room out ol olim far stop end plain commands distances postfix direct q op mark1 0 0 same lleft ltype mode (state-get room 1 2) (state-get room 1 0) dleft dtype d1 d2 d3 d4
+    else
+      let w = window src slim p in
+      let e = lookup trees tlim (wrapping-mul-i64 (wrapping-add-i64 commands itype) table-words) w in
+      let l = bit-and-i64 e 127 in
+      let s = shr e 8 in
+      -- Section 5's table of cells, 64 symbols each: the insert and the copy codes' ranges, by
+      -- eights, a hexadecimal digit a cell.
+      let cell = shl (shr s 6) 2 in
+      let ic = wrapping-add-i64 (shl (bit-and-i64 (shr 2341295161344 cell) 15) 3) (bit-and-i64 (shr s 3) 7) in
+      let cc = wrapping-add-i64 (shl (bit-and-i64 (shr 2276367274000 cell) 15) 3) (bit-and-i64 s 7) in
+      let iw = word-get aux alim (wrapping-add-i64 insert-at ic) in
+      let cw = word-get aux alim (wrapping-add-i64 copy-at cc) in
+      let ix = bit-and-i64 iw 31 in
+      let cx = bit-and-i64 cw 31 in
+      let n1 = wrapping-add-i64 (shr iw 5) (take (shr w l) ix) in
+      let q = wrapping-add-i64 (wrapping-add-i64 p l) ix in
+      let copy1 = wrapping-add-i64 (shr cw 5) (if cx == 0 then 0 else take (window src slim q) cx) in
+      let q1 = wrapping-add-i64 q cx in
+      let mark1 = wrapping-add-i64 (shl (wrapping-add-i64 q1 op) 1) 1 in
+      if bits < q1 then f-truncated
+      else if wrapping-sub-i64 stop op < n1 then -10
+      else if mark1 <= mark || end < mark1 then halted bits q1
+      else run src slim bits trees tlim maps aux alim room out ol olim far stop end plain commands distances postfix direct q1 op mark1 n1 copy1 (s < 128) lleft ltype mode (wrapping-sub-i64 ileft 1) itype dleft dtype d1 d2 d3 d4
+  else if not same && dleft == 0 then
+    let q = switch src slim bits p 2 room in
+    let mark1 = wrapping-add-i64 (shl (wrapping-add-i64 q op) 1) 1 in
+    if q < 0 then q
+    else if mark1 <= mark || end < mark1 then halted bits q
+    else run src slim bits trees tlim maps aux alim room out ol olim far stop end plain commands distances postfix direct q op mark1 0 copy same lleft ltype mode ileft itype (state-get room 2 2) (state-get room 2 0) d1 d2 d3 d4
+  else
+    let w = (if same then 0 else window src slim p) in
+    let context = (if copy < 5 then wrapping-sub-i64 copy 2 else 3) in
+    let slot = (if same then 0 else byte-at maps (wrapping-add-i64 (wrapping-add-i64 distance-map (shl dtype 2)) context)) in
+    let e = (if same then 0 else lookup trees tlim (wrapping-mul-i64 (wrapping-add-i64 distances slot) table-words) w) in
+    let l = bit-and-i64 e 127 in
+    let code = shr e 8 in
+    let k = wrapping-sub-i64 (wrapping-sub-i64 code direct) 16 in
+    let extra = (if k < 0 then 0 else wrapping-add-i64 (shr k (wrapping-add-i64 postfix 1)) 1) in
+    let q = wrapping-add-i64 (wrapping-add-i64 p l) extra in
+    let d = (if code == 0 then d1
+             else if code < 4 then (if code == 1 then d2 else if code == 2 then d3 else d4)
+             else if code < 16 then near code d1 d2
+             else if k < 0 then wrapping-sub-i64 code 15
+             else
+               let high = bit-and-i64 (shr k postfix) 1 in
+               let offset = wrapping-sub-i64 (shl (wrapping-add-i64 2 high) extra) 4 in
+               let steps = wrapping-add-i64 offset (take (shr w l) extra) in
+               wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (shl steps postfix) (take k postfix)) direct) 1) in
+    let dleft1 = (if same then dleft else wrapping-sub-i64 dleft 1) in
+    let most = (if op < far then op else far) in
+    let left = wrapping-sub-i64 stop op in
+    if bits < q then f-truncated
+    else if d < 1 then -16
+    else if d <= most then
+      if left < copy then -10
+      else
+        let _ = copy-match out ol olim op d copy in
+        let op1 = wrapping-add-i64 op copy in
+        let mark1 = shl (wrapping-add-i64 q op1) 1 in
+        if mark1 <= mark || end < mark1 then halted bits q
+        else if code == 0 then run src slim bits trees tlim maps aux alim room out ol olim far stop end plain commands distances postfix direct q op1 mark1 0 0 same lleft ltype mode ileft itype dleft1 dtype d1 d2 d3 d4
+        else run src slim bits trees tlim maps aux alim room out ol olim far stop end plain commands distances postfix direct q op1 mark1 0 0 same lleft ltype mode ileft itype dleft1 dtype d d1 d2 d3
+    else
+      let word = room.word in
+      let size = word-into word (last8 word) copy (wrapping-sub-i64 (wrapping-sub-i64 d most) 1) in
+      if size < 0 then size
+      else if left < size then -10
+      else
+        let _ = copy-run out op word 0 size in
+        let op1 = wrapping-add-i64 op size in
+        let mark1 = shl (wrapping-add-i64 q op1) 1 in
+        if mark1 <= mark || end < mark1 then halted bits q
+        else run src slim bits trees tlim maps aux alim room out ol olim far stop end plain commands distances postfix direct q op1 mark1 0 0 same lleft ltype mode ileft itype dleft1 dtype d1 d2 d3 d4
+
+-- | Where literal block type `t`'s contexts are in `aux`.
+mode-of: Bytes -> I64 -> I64
+mode-of maps t = shl (byte-at maps (wrapping-add-i64 modes t)) 9
+
+-- | The commands of the meta-block with header `h`, which makes the output from `op` to `stop`.
+commands-of: (src: Bytes) -> (slim: { l: I64 | l + 8 <= len-i64 src }) -> (bits: I64) -> (room: Room) -> (h: Header) -> (out: Bytes) -> (far: I64) -> (op: I64) -> (stop: I64) -> I64
+commands-of src slim bits room h out far op stop =
+  let trees = h.trees in
+  let tlim = last4 trees in
+  let maps = room.maps in
+  let aux = room.aux in
+  let alim = last4 aux in
+  let on = len out in
+  let p = h.after in
+  if 16 <= on then
+    let ol = on - 16 in
+    let end = wrapping-add-i64 (shl (wrapping-add-i64 bits stop) 1) 1 in
+    run src slim bits trees tlim maps aux alim room out ol (to-i64 ol) far stop end (h.commands == 1) h.commands h.distances h.postfix h.direct p op (shl (wrapping-add-i64 p op) 1) 0 0 False (state-get room 0 2) 0 (mode-of maps 0) (state-get room 1 2) 0 (state-get room 2 2) 0 (state-get room 3 0) (state-get room 3 1) (state-get room 3 2) (state-get room 3 3)
+  else f-stuck
+
+-- Meta-blocks ---------------------------------------------------------------------------
+
+-- | `out`, whose first `used` bytes are written, or a copy with room for `need`: twice what it had,
+-- if that is more and `limit` allows it, so that all the copies together are no longer than the
+-- output.
+grown: Bytes -> I64 -> I64 -> I64 -> Bytes
+grown out used need limit =
+  if need <= len-i64 out then out
+  else
+    let twice = shl (len-i64 out) 1 in
+    let most = (if twice < limit then twice else limit) in
+    let size = (if need < most then most else need) in
+    let bigger = new (to-nat (if size < 16 then 16 else size)) in
+    let _ = copy-run bigger 0 out 0 used in
+    bigger
+
+-- | The whole byte at or after `p`, or `bad` when a bit skipped to reach it is set. Reference:
+-- BrotliJumpToByteBoundary.
+aligned: (src: Bytes) -> (slim: { l: I64 | l + 8 <= len-i64 src }) -> (bits: I64) -> (p: I64) -> (bad: I64) -> I64
+aligned src slim bits p bad =
+  let n = bit-and-i64 (wrapping-sub-i64 0 p) 7 in
+  if bits-at src slim bits p n == 0 then wrapping-add-i64 p n else bad
+
+-- | Where a metadata block (9.2) whose reserved bit is at `p` ends. Its bytes are skipped.
+metadata: (src: Bytes) -> (slim: { l: I64 | l + 8 <= len-i64 src }) -> (bits: I64) -> (p: I64) -> I64
+metadata src slim bits p =
+  let reserved = bits-at src slim bits p 1 in
+  let count = bits-at src slim bits (wrapping-add-i64 p 1) 2 in
+  if reserved < 0 then f-truncated
+  else if reserved == 1 then -2
+  else if count < 0 then f-truncated
+  else
+    let width = shl count 3 in
+    let v = bits-at src slim bits (wrapping-add-i64 p 3) width in
+    if v < 0 then f-truncated
+    else if 1 < count && shr v (wrapping-sub-i64 width 8) == 0 then -3
+    else
+      let q = aligned src slim bits (wrapping-add-i64 (wrapping-add-i64 p 3) width) (-14) in
+      if q < 0 then q
+      else
+        let next = wrapping-add-i64 q (if count == 0 then 0 else shl (wrapping-add-i64 v 1) 3) in
+        if bits < next then f-truncated else next
+
+-- | The output so far, how many bytes of it are written, and where the stream ended or its fault.
+data Done = {
+  out: Bytes,
+  size: I64,
+  after: I64,
+}
+
+-- | The end of the stream, whose last meta-block ended at `p`.
+ended: (src: Bytes) -> (slim: { l: I64 | l + 8 <= len-i64 src }) -> (bits: I64) -> (p: I64) -> (out: Bytes) -> (size: I64) -> Done
+ended src slim bits p out size =
+  let q = aligned src slim bits p (-15) in
+  Done out size (if 0 <= q && q < bits then f-trailing else q)
+
+-- | The meta-blocks from `p` on, after `op` bytes of output. Reference: section 10, and
+-- DecodeMetaBlockLength.
+#[decreases(bits - p)]
+blocks: (src: Bytes) -> (slim: { l: I64 | l + 8 <= len-i64 src }) -> (bits: I64) -> (far: I64) -> (limit: I64) -> (room: Room) -> (trees: Bytes) -> (p: I64) -> (out: Bytes) -> (op: I64) -> Done
+blocks src slim bits far limit room trees p out op =
+  let last = bits-at src slim bits p 1 in
+  let empty = (if last == 1 then bits-at src slim bits (wrapping-add-i64 p 1) 1 else 0) in
+  if last < 0 || empty < 0 then Done out op f-truncated
+  else if empty == 1 then ended src slim bits (wrapping-add-i64 p 2) out op
+  else
+    let p1 = wrapping-add-i64 (wrapping-add-i64 p 1) last in
+    let nibbles = bits-at src slim bits p1 2 in
+    if nibbles < 0 then Done out op f-truncated
+    else if nibbles == 3 then
+      let next = metadata src slim bits (wrapping-add-i64 p1 2) in
+      if next < 0 then Done out op next
+      else if last == 1 then ended src slim bits next out op
+      else if next <= p || bits < next then Done out op f-stuck
+      else blocks src slim bits far limit room trees next out op
+    else
+      let width = shl (wrapping-add-i64 nibbles 4) 2 in
+      let v = bits-at src slim bits (wrapping-add-i64 p1 2) width in
+      let p2 = wrapping-add-i64 (wrapping-add-i64 p1 2) width in
+      let stored = (if last == 1 then 0 else bits-at src slim bits p2 1) in
+      if v < 0 then Done out op f-truncated
+      else if 0 < nibbles && shr v (wrapping-sub-i64 width 4) == 0 then Done out op (-1)
+      else if stored < 0 then Done out op f-truncated
+      else
+        let stop = wrapping-add-i64 (wrapping-add-i64 op v) 1 in
+        if stored == 1 then
+          let q = aligned src slim bits (wrapping-add-i64 p2 1) (-14) in
+          let next = wrapping-add-i64 q (shl (wrapping-add-i64 v 1) 3) in
+          if q < 0 then Done out op q
+          else if stop <= op || limit < stop then Done out op f-limit
+          else if bits < next then Done out op f-truncated
+          else if next <= p then Done out op f-stuck
+          else
+            let mine = grown out op stop limit in
+            let _ = copy-run mine op src (shr q 3) (wrapping-add-i64 v 1) in
+            blocks src slim bits far limit room trees next mine stop
+        else
+          let h = header src slim bits (if last == 1 then p2 else wrapping-add-i64 p2 1) room trees in
+          if h.after < 0 then Done out op h.after
+          else if stop <= op || limit < stop then Done out op f-limit
+          else
+            let mine = grown out op stop limit in
+            let next = commands-of src slim bits room h mine far op stop in
+            if next < 0 then Done mine op next
+            else if last == 1 then ended src slim bits next mine stop
+            else if next <= p || bits < next then Done mine op f-stuck
+            else blocks src slim bits far limit room h.trees next mine stop
+
+-- | The window's size and the position after it (9.1), or 0 and the fault. Reference:
+-- DecodeWindowBits.
+window-size: (src: Bytes) -> (slim: { l: I64 | l + 8 <= len-i64 src }) -> (bits: I64) -> (I64, I64)
+window-size src slim bits =
+  let one = bits-at src slim bits 0 1 in
+  if one < 0 then (0, f-truncated)
+  else if one == 0 then (far-of 16, 1)
+  else
+    let three = bits-at src slim bits 1 3 in
+    if three < 0 then (0, f-truncated)
+    else if 0 < three then (far-of (wrapping-add-i64 17 three), 4)
+    else
+      let more = bits-at src slim bits 4 3 in
+      if more < 0 then (0, f-truncated)
+      else if more == 1 then (0, -13)
+      else (far-of (if more == 0 then 17 else wrapping-add-i64 8 more), 7)
+
+-- | The furthest back a copy may reach in a window of `n` bits.
+far-of: I64 -> I64
+far-of n = wrapping-sub-i64 (shl 1 n) 16
+
+stream: Bytes -> I64 -> Done
+stream input limit =
+  let src = roomy input in
+  let slim = last8 src in
+  let bits = shl (len-i64 input) 3 in
+  let none = new 0 in
+  case window-size src slim bits of
+    (far, p) ->
+      if p < 0 then Done none 0 p
+      else
+        let room = new-room () in
+        let _ = keep-ring room 4 11 15 16 in
+        blocks src slim bits far limit room none p none 0
+
+-- | The first `n` bytes of `b`: itself when it has no more.
+exactly: Bytes -> I64 -> Bytes
+exactly b n =
+  if len-i64 b == n then b
+  else
+    let r = new (to-nat n) in
+    let _ = copy-run r 0 b 0 n in
+    r
+
+-- | The stream `src` decompressed, refused past `limit` bytes of output.
+decompress-limit: (limit: I64) -> (src: Bytes) -> Result BrotliError { b: Bytes | len-i64 b <= limit }
+decompress-limit limit src =
+  let d = stream src limit in
+  if d.after < 0 then Err (fault d.after)
+  else
+    let out = exactly d.out d.size in
+    if len-i64 out <= limit then Ok out else Err BrotliLimit
+
+-- | The stream `src` decompressed, refused past `default-limit` bytes of output. The type gives
+-- the number itself: the checker does not take the name there for its value.
+decompress: (src: Bytes) -> Result BrotliError { b: Bytes | len-i64 b <= 2147483647 }
+decompress src = case decompress-limit 2147483647 src of
+  Err e -> Err e
+  Ok b -> Ok b

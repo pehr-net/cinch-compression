@@ -1,0 +1,18 @@
+-- | False bounds: brotli/decompress.cinch's `run`, its write of one literal, without comparing
+-- the place with the output's last.
+import data/bytes (len, new, set-u8-at)
+import data/nat (to-i64)
+
+literal-write: (ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (op: I64) -> (v: I64) -> Unit
+literal-write out ol olim op v =
+  if 0 <= op then set-u8-at out op (wrapping-i64-to-u8 v) else ()
+
+main: [IO] Int
+main =
+  let out = new 24 in
+  let on = len out in
+  if 16 <= on then
+    let ol = on - 16 in
+    let _ = literal-write out ol (to-i64 ol) 0 7 in
+    0
+  else 1

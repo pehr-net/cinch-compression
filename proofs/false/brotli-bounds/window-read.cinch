@@ -1,0 +1,14 @@
+-- | False bounds: brotli/prefix.cinch's `window`, its 8-byte read of the input, without comparing
+-- the position with the last such place.
+import common/bytes (shr)
+import data/bytes (len-i64, load-le64-at, new)
+
+window-read: (src: Bytes) -> (lim: { l: I64 | l + 8 <= len-i64 src }) -> I64 -> U64
+window-read src lim p =
+  let i = shr p 3 in
+  if 0 <= i then load-le64-at src i else 0
+
+main: [IO] Int
+main =
+  let src = new 16 in
+  if 16 <= len-i64 src then (if window-read src 8 0 == 0 then 0 else 1) else 1

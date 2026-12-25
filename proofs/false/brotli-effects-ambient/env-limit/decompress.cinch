@@ -1,0 +1,17 @@
+-- | A brotli/decompress that breaks two effects claims: `decompress` takes its output limit from
+-- the environment, so it is not pure, and it reads there with no capability in its type.
+import brotli/decompress as brotli
+import data/result (Err, Ok, Result)
+import effect/env as env
+
+export decompress
+
+decompress: Bytes -> [IO] Result brotli/BrotliError Bytes
+decompress b = case env/get "BROTLI_LIMIT" of
+  Ok _ -> capped 65536 b
+  Err _ -> capped brotli/default-limit b
+
+capped: I64 -> Bytes -> Result brotli/BrotliError Bytes
+capped limit b = case brotli/decompress-limit limit b of
+  Ok out -> Ok out
+  Err e -> Err e
