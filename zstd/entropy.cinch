@@ -15,7 +15,7 @@ import data/bytes (len-i64, new)
 import data/machine (bit-and-i64, bit-and-u32, bit-or-i64, bit-or-u32)
 
 export le24, w-get, w-set, w-at, highbit
-export top-word, top-bits, skip-bits, stream-start
+export top-word, word-at, word-skip, top-bits, skip-bits, stream-start
 export Counts (..), read-counts, build-fse, fse-log-bits
 export Huff (..), read-huffman, huf-stream, huf-four-streams
 
@@ -57,9 +57,14 @@ highbit x =
 -- | The bits below position `p`, the nearest at the top; at least 57 of them. Zero when the
 -- word would lie outside the input, whose `last8` is `sl`. libzstd: BIT_reloadDStream.
 top-word: (src: Bytes) -> (sl: { l: I64 | l + 8 <= len-i64 src }) -> I64 -> U64
-top-word src sl p =
-  let k = wrapping-sub-i64 (wrapping-shr-i64 (wrapping-add-i64 p 7) 3) 8 in
-  wrapping-shl-u64 (load8 src sl k) (wrapping-i64-to-u32 (bit-and-i64 (wrapping-sub-i64 0 p) 7))
+top-word src sl p = wrapping-shl-u64 (load8 src sl (word-at p)) (word-skip p)
+
+-- | Where `top-word`'s eight bytes for position `p` start, and the bits of them above `p`.
+word-at: I64 -> I64
+word-at p = wrapping-sub-i64 (wrapping-shr-i64 (wrapping-add-i64 p 7) 3) 8
+
+word-skip: I64 -> U32
+word-skip p = wrapping-i64-to-u32 (bit-and-i64 (wrapping-sub-i64 0 p) 7)
 
 -- | The first `n` bits of a `top-word` (0 to 56), and the word past them.
 top-bits: U64 -> I64 -> I64

@@ -13,17 +13,17 @@
 -- libzstd's word for word. `ZstdLimit` is the caller's output limit, which libzstd has no
 -- counterpart for.
 
-import common/bytes (byte-at, byte-put, last4, last8, le16, le32, load8, shl, shr, store8, to-nat)
+import common/bytes (byte-at, byte-put, last16, last4, last8, le16, le32, shl, shr, store8, to-nat)
 import common/match (copy-run)
 import common/pieces (join)
-import data/bytes (len-i64, new)
+import data/bytes (len-i64, load-le64-at, load-u128-at, new, store-le64-at, store-u128-at)
 import data/list (Cons, List, Nil)
 import data/machine (bit-and-i64, bit-or-i64)
 import data/result (Err, Ok, Result)
 import text/xx-hash (xxh64)
 import zstd/entropy (
   Counts, CountsBad, Huff, HuffBad, build-fse, fse-log-bits, huf-four-streams, huf-stream, le24,
-  read-counts, read-huffman, skip-bits, stream-start, top-bits, top-word, w-at, w-get, w-set)
+  read-counts, read-huffman, skip-bits, stream-start, top-bits, top-word, w-get, w-set, word-at, word-skip)
 
 export ZstdError (..), zstd-error-message
 export zstd-decompress, zstd-decompress-limit, zstd-decompress-dict
@@ -228,15 +228,23 @@ data Dictionary = {
 
 -- Copies ------------------------------------------------------------------------------
 
--- | Copy `n` bytes 8 at a time, up to 7 past the end: `dst` and `src` have that room, and
--- where they are one buffer `d - s` is at least 8. `dl` and `sl` are their `last8`. libzstd:
+-- | Copy `n` bytes 16 at a time, up to 15 past the end: `dst` and `src` have that room, and
+-- where they are one buffer `d - s` is at least 16. `dl` and `sl` are their `last16`. libzstd:
 -- ZSTD_wildcopy.
-copy-words: (dst: Bytes) -> (dl: { l: I64 | l + 8 <= len-i64 dst }) -> I64 -> (src: Bytes) -> (sl: { l: I64 | l + 8 <= len-i64 src }) -> I64 -> I64 -> Unit
-copy-words dst dl d src sl s n =
+copy-wide: (dst: Bytes) -> (dl: { l: I64 | l + 16 <= len-i64 dst }) -> I64 -> (src: Bytes) -> (sl: { l: I64 | l + 16 <= len-i64 src }) -> I64 -> I64 -> Unit
+copy-wide dst dl d src sl s n =
   if le-i64 n 0 then ()
   else
-    let _ = store8 dst dl d (load8 src sl s) in
-    copy-words dst dl (wrapping-add-i64 d 8) src sl (wrapping-add-i64 s 8) (wrapping-sub-i64 n 8)
+    let _ = (if 0 <= s && s <= sl && 0 <= d && d <= dl then store-u128-at dst d (load-u128-at src s) else ()) in
+    copy-wide dst dl (wrapping-add-i64 d 16) src sl (wrapping-add-i64 s 16) (wrapping-sub-i64 n 16)
+
+-- | The same 8 at a time, in one buffer, `d - s` at least 8.
+copy-words: (out: Bytes) -> (ol: { l: I64 | l + 16 <= len-i64 out }) -> I64 -> I64 -> I64 -> Unit
+copy-words out ol d s n =
+  if le-i64 n 0 then ()
+  else
+    let _ = (if 0 <= s && s <= ol && 0 <= d && d <= ol then store-le64-at out d (load-le64-at out s) else ()) in
+    copy-words out ol (wrapping-add-i64 d 8) (wrapping-add-i64 s 8) (wrapping-sub-i64 n 8)
 
 copy-bytes: Bytes -> I64 -> I64 -> I64 -> Unit
 copy-bytes out d s n =
@@ -245,25 +253,25 @@ copy-bytes out d s n =
     let _ = byte-put out d (byte-at out s) in
     copy-bytes out (wrapping-add-i64 d 1) (wrapping-add-i64 s 1) (wrapping-sub-i64 n 1)
 
-splat: (out: Bytes) -> (ol: { l: I64 | l + 8 <= len-i64 out }) -> I64 -> U64 -> I64 -> Unit
+splat: (out: Bytes) -> (ol: { l: I64 | l + 16 <= len-i64 out }) -> I64 -> U64 -> I64 -> Unit
 splat out ol d w n =
   if le-i64 n 0 then ()
   else
-    let _ = store8 out ol d w in
+    let _ = (if 0 <= d && d <= ol then store-le64-at out d w else ()) in
     splat out ol (wrapping-add-i64 d 8) w (wrapping-sub-i64 n 8)
 
 -- | `n` bytes of value `v` from `d`, up to 7 more written past them.
 fill-bytes: Bytes -> I64 -> I64 -> I64 -> Unit
 fill-bytes out d v n =
-  let ol = last8 out in
+  let ol = last16 out in
   splat out ol d (wrapping-mul-u64 (wrapping-i64-to-u64 v) 72340172838076673) n
 
--- | A match of `n` bytes at distance `dist` copied to `op`; `ol` is `out`'s `last8`. libzstd:
--- the match copy of ZSTD_execSequence.
-copy-match: (out: Bytes) -> (ol: { l: I64 | l + 8 <= len-i64 out }) -> I64 -> I64 -> I64 -> Unit
-copy-match out ol op dist n =
+-- | A match of `n` bytes at a distance `dist` under 16, copied to `op`; `ol` is `out`'s
+-- `last16`. libzstd: ZSTD_overlapCopy8 and the short-offset copy of ZSTD_wildcopy.
+copy-near: (out: Bytes) -> (ol: { l: I64 | l + 16 <= len-i64 out }) -> I64 -> I64 -> I64 -> Unit
+copy-near out ol op dist n =
   let s = wrapping-sub-i64 op dist in
-  if ge-i64 dist 8 then copy-words out ol op out ol s n
+  if ge-i64 dist 8 then copy-words out ol op s n
   else if eq-i64 dist 1 then fill-bytes out op (byte-at out s) n
   else copy-bytes out op s n
 
@@ -412,29 +420,35 @@ cell-next c = bit-and-i64 c 65535
 -- | Decode and carry out `n` sequences. `p` is the bit position in `src`, `p-end` the
 -- stream's start, which the last sequence must reach exactly; `sl`, `so` and `sm` the states
 -- of the literal length, offset and match length codes, whose tables are `ll`, `off` and
--- `ml`; `lb[lp .. l-end)` the literals left; `floor` the first byte a match may reach and
--- `top` the most output the block may bring `op` to.
+-- `ml`; `lb[lp .. l-end)` the literals left; `top` the most output the block may bring `op` to.
 --
 -- One sequence reads two words: the offset's and match length's extra bits, at most 47, then
 -- the literal length's and the three next states', at most 42. libzstd: ZSTD_decodeSequence
 -- and ZSTD_execSequence, in ZSTD_decompressSequences_body.
 --
--- `srcl`, `lll`, `offl`, `mll`, `lbl` and `ol` are the `last8` of the buffers they follow.
-sequences: (src: Bytes) -> (srcl: { l: I64 | l + 8 <= len-i64 src }) -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> (ll: Bytes) -> (lll: { l: I64 | l + 8 <= len-i64 ll }) -> (off: Bytes) -> (offl: { l: I64 | l + 8 <= len-i64 off }) -> (ml: Bytes) -> (mll: { l: I64 | l + 8 <= len-i64 ml }) -> (lb: Bytes) -> (lbl: { l: I64 | l + 8 <= len-i64 lb }) -> I64 -> I64 -> (out: Bytes) -> (ol: { l: I64 | l + 8 <= len-i64 out }) -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> Run
-sequences src srcl p p-end sl so sm n ll lll off offl ml mll lb lbl lp l-end out ol op floor top r0 r1 r2 =
+-- `srcl`, `lll`, `offl` and `mll` are the `last8` of the buffers they follow, `lbl` and `ol`
+-- the `last16`. The loads and the first 16 bytes of each copy are made here rather than by a
+-- function: a buffer handed to one is counted up and down, even where the call is inlined.
+sequences: (src: Bytes) -> (srcl: { l: I64 | l + 8 <= len-i64 src }) -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> (ll: Bytes) -> (lll: { l: I64 | l + 8 <= len-i64 ll }) -> (off: Bytes) -> (offl: { l: I64 | l + 8 <= len-i64 off }) -> (ml: Bytes) -> (mll: { l: I64 | l + 8 <= len-i64 ml }) -> (lb: Bytes) -> (lbl: { l: I64 | l + 16 <= len-i64 lb }) -> I64 -> I64 -> (out: Bytes) -> (ol: { l: I64 | l + 16 <= len-i64 out }) -> I64 -> I64 -> I64 -> I64 -> I64 -> Run
+sequences src srcl p p-end sl so sm n ll lll off offl ml mll lb lbl lp l-end out ol op top r0 r1 r2 =
   if le-i64 n 0 then (if eq-i64 p p-end then Run op lp r0 r1 r2 else RunBad)
   else
-    let cl = w-at ll lll sl in
-    let co = w-at off offl so in
-    let cm = w-at ml mll sm in
+    let il = wrapping-shl-i64 sl 3 in
+    let io = wrapping-shl-i64 so 3 in
+    let im = wrapping-shl-i64 sm 3 in
+    let cl = wrapping-u64-to-i64 (if 0 <= il && il <= lll then load-le64-at ll il else 0) in
+    let co = wrapping-u64-to-i64 (if 0 <= io && io <= offl then load-le64-at off io else 0) in
+    let cm = wrapping-u64-to-i64 (if 0 <= im && im <= mll then load-le64-at ml im else 0) in
     let ob = cell-extra co in
     let mb = cell-extra cm in
     let lx = cell-extra cl in
-    let w1 = top-word src srcl p in
+    let k1 = word-at p in
+    let w1 = wrapping-shl-u64 (if 0 <= k1 && k1 <= srcl then load-le64-at src k1 else 0) (word-skip p) in
     let o-more = top-bits w1 ob in
     let m-len = wrapping-add-i64 (cell-value cm) (top-bits (skip-bits w1 ob) mb) in
     let p2 = wrapping-sub-i64 p (wrapping-add-i64 ob mb) in
-    let w2 = top-word src srcl p2 in
+    let k2 = word-at p2 in
+    let w2 = wrapping-shl-u64 (if 0 <= k2 && k2 <= srcl then load-le64-at src k2 else 0) (word-skip p2) in
     let l-len = wrapping-add-i64 (cell-value cl) (top-bits w2 lx) in
     -- The offset: a new one, or one of the last three. Which repeat `code` 0 or 1 names
     -- shifts by one after a sequence without literals.
@@ -452,12 +466,18 @@ sequences src srcl p p-end sl so sm n ll lll off offl ml mll lb lbl lp l-end out
     let lit-end = wrapping-add-i64 op l-len in
     let next = wrapping-add-i64 lit-end m-len in
     let lp2 = wrapping-add-i64 lp l-len in
-    if gt-i64 lp2 l-end || gt-i64 next top || le-i64 offset 0 || gt-i64 offset (wrapping-sub-i64 lit-end floor) then RunBad
+    if gt-i64 lp2 l-end || gt-i64 next top || le-i64 offset 0 || gt-i64 offset lit-end then RunBad
     else
-      let _ = copy-words out ol op lb lbl lp l-len in
-      let _ = copy-match out ol lit-end offset m-len in
+      let _ = (if 0 <= lp && lp <= lbl && 0 <= op && op <= ol then store-u128-at out op (load-u128-at lb lp) else ()) in
+      let _ = (if gt-i64 l-len 16 then copy-wide out ol (wrapping-add-i64 op 16) lb lbl (wrapping-add-i64 lp 16) (wrapping-sub-i64 l-len 16) else ()) in
+      let from = wrapping-sub-i64 lit-end offset in
+      let _ = (
+        if ge-i64 offset 16 then
+          let _ = (if 0 <= from && from <= ol && 0 <= lit-end && lit-end <= ol then store-u128-at out lit-end (load-u128-at out from) else ()) in
+          if gt-i64 m-len 16 then copy-wide out ol (wrapping-add-i64 lit-end 16) out ol (wrapping-add-i64 from 16) (wrapping-sub-i64 m-len 16) else ()
+        else copy-near out ol lit-end offset m-len) in
       if eq-i64 n 1 then
-        sequences src srcl (wrapping-sub-i64 p2 lx) p-end 0 0 0 (wrapping-sub-i64 n 1) ll lll off offl ml mll lb lbl lp2 l-end out ol next floor top n0 n1 n2
+        sequences src srcl (wrapping-sub-i64 p2 lx) p-end 0 0 0 (wrapping-sub-i64 n 1) ll lll off offl ml mll lb lbl lp2 l-end out ol next top n0 n1 n2
       else
         let w3 = skip-bits w2 lx in
         let lb2 = cell-bits cl in
@@ -470,7 +490,7 @@ sequences src srcl p p-end sl so sm n ll lll off offl ml mll lb lbl lp l-end out
           (wrapping-add-i64 (cell-next cl) (top-bits w3 lb2))
           (wrapping-add-i64 (cell-next co) (top-bits w5 ob2))
           (wrapping-add-i64 (cell-next cm) (top-bits w4 mb2))
-          (wrapping-sub-i64 n 1) ll lll off offl ml mll lb lbl lp2 l-end out ol next floor top n0 n1 n2
+          (wrapping-sub-i64 n 1) ll lll off offl ml mll lb lbl lp2 l-end out ol next top n0 n1 n2
 
 -- Blocks ------------------------------------------------------------------------------
 
@@ -481,8 +501,8 @@ data Block
 
 -- | The compressed block `src[at .. stop)`, whose output goes to `out` from `op`, reaching
 -- `top` at most. libzstd: ZSTD_decompressBlock_internal and ZSTD_decodeSeqHeaders.
-compressed: Codes -> Bytes -> I64 -> I64 -> Entropy -> Bytes -> Bytes -> I64 -> I64 -> I64 -> Block
-compressed cs src at stop ent room out op floor top =
+compressed: Codes -> Bytes -> I64 -> I64 -> Entropy -> Bytes -> Bytes -> I64 -> I64 -> Block
+compressed cs src at stop ent room out op top =
   case literals src at stop ent (wrapping-sub-i64 top op) room of
     LiteralsBad e -> BlockBad e
     Literals lb lp l-end at2 huf huf-log ->
@@ -519,13 +539,13 @@ compressed cs src at stop ent room out op floor top =
                   let lll = last8 ll in
                   let offl = last8 off in
                   let mll = last8 ml in
-                  let lbl = last8 lb in
-                  let ol = last8 out in
+                  let lbl = last16 lb in
+                  let ol = last16 out in
                   let w = top-word src srcl p in
                   let w2 = skip-bits w l-log in
                   let w3 = skip-bits w2 o-log in
                   let p2 = wrapping-sub-i64 p (wrapping-add-i64 l-log (wrapping-add-i64 o-log m-log)) in
-                  case sequences src srcl p2 (shl at6 3) (top-bits w l-log) (top-bits w2 o-log) (top-bits w3 m-log) n ll lll off offl ml mll lb lbl lp l-end out ol op floor top ent.rep0 ent.rep1 ent.rep2 of
+                  case sequences src srcl p2 (shl at6 3) (top-bits w l-log) (top-bits w2 o-log) (top-bits w3 m-log) n ll lll off offl ml mll lb lbl lp l-end out ol op top ent.rep0 ent.rep1 ent.rep2 of
                     RunBad -> BlockBad ZstdCorrupt
                     Run op2 lp2 r0 r1 r2 ->
                       rest-of lb lp2 l-end out op2 top
@@ -587,7 +607,7 @@ blocks cs src at ent room out op block-most limit left =
       else if eq-i64 kind 1 then
         let _ = fill-bytes bigger op (byte-at src from) size in
         Block (wrapping-add-i64 op size) ent
-      else compressed cs src from past ent room bigger op 0 top) in
+      else compressed cs src from past ent room bigger op top) in
     case done of
       BlockBad e -> BodyBad e
       Block op2 ent2 ->
