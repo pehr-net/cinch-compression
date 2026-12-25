@@ -1,4 +1,4 @@
-# Copied unchanged from portbench/record.py at f983d8fff; copy it again rather than edit it here.
+# Copied unchanged from portbench/record.py at 3e7075d; copy it again rather than edit it here.
 """The results record a Cinch port's bench run writes on the VM (portbench/README.md).
 
 Standard library only, since it runs in the VM's build sandbox beside the port's compare.py.
@@ -70,12 +70,13 @@ def git(tree, *args):
 def upstreams(path):
     """The port's upstream pins from its upstream.json (the kit's README, "upstream.json"):
     {name: {"repo", "tag", "commit", "roles"}}, so a record says which upstream it was measured
-    against. {} when the port has no upstream.json."""
+    against; one pinned as an archive has null for repo and commit, and its url and sha256. {} when
+    the port has no upstream.json."""
     try:
         doc = json.loads(Path(path).read_text())
     except FileNotFoundError:
         return {}
-    return {name: {k: u.get(k) for k in ("repo", "tag", "commit", "roles")}
+    return {name: {k: u.get(k) for k in ("repo", "tag", "commit", "roles")} | {k: u[k] for k in ("url", "sha256") if k in u}
             for name, u in doc["upstreams"].items()}
 
 
@@ -196,6 +197,18 @@ def place(host=None):
     }
 
 
+def scalar_imports(program):
+    """Whether cinch-project gave `program` the standard library's arithmetic at each call site
+    (`--scalar-imports`), from the note it writes beside a program, PROGRAM.build.json; None where
+    there is no note, or the note is another build's."""
+    try:
+        note = json.loads(Path(f"{program}.build.json").read_text())
+        mine = note["sha256"] == hashlib.sha256(Path(program).read_bytes()).hexdigest()
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return note.get("scalar_imports") if mine else None
+
+
 def context(port, machine, executable, compiler_info, build, implementations, warmup_rounds, clock, notes="",
             port_commit=None, sources=None, upstreams=None, host=None, subject=None, cases=None):
     """The record's `context`: Google Benchmark's keys first, then ours (portbench/README.md).
@@ -203,6 +216,7 @@ def context(port, machine, executable, compiler_info, build, implementations, wa
     appended when the shipped tree held uncommitted changes. `sources` maps each other
     repository the build read (the bindings, the patch series) to its commit, read the same way.
     `upstreams` is the port's pins, as `upstreams(path)` reads them from its upstream.json.
+    `build` gains `scalar_imports`, read from beside `executable`, a path the program is still at.
     `subject` says what the bench measures, in words a reader without the port's README follows
     ("verify and read an Arrow file footer"), and `cases` maps each case's name to a line saying
     what it times ("sum of 1 M int64 values"); a report's titles and rows are made from them.
@@ -235,7 +249,7 @@ def context(port, machine, executable, compiler_info, build, implementations, wa
         "kernel": platform.release(),
         "python": platform.python_version(),
         "compiler": compiler_info,
-        "build": build,
+        "build": {**build, "scalar_imports": scalar_imports(executable)},
         "implementations": implementations,
         "warmup_rounds": warmup_rounds,
         "clock": clock,
