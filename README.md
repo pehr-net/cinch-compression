@@ -181,6 +181,9 @@ changed bytes; random streams, good and bad; lengths that lie; the output cap; w
 files. libsnappy says only that a block is bad, never why, so a refusal agrees with it whatever
 its message. google/snappy describes the framing format and ships no code for it, so there the
 verdicts are the description's, and python-snappy's stream reader reads what we write.
+**No judge of Snappy is independent:** our code follows google/snappy, so agreeing with libsnappy
+shows that the port is faithful, not that both are right. The Rust crate `snap`, which the speed
+table compares with, is a port of the same code.
 python-snappy 0.5's CRC-32C crashes on Python 3.14; the driver lends it its own.
 
 The `snappy-guards` step asks what those cases would miss: it takes each check out of the codec
