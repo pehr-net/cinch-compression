@@ -1,0 +1,11 @@
+-- | False no-fault: bzip2/decompress.cinch's `read-symbols` taking 8 from the input's length, for
+-- the last place an 8-byte read may start, without testing that the length is 8 or more.
+import data/bytes (len, new)
+import data/nat (to-i64)
+
+short-buffer: Bytes -> I64
+short-buffer src = to-i64 (len src - 8)
+
+main: [IO] Int
+main =
+  if short-buffer (new 16) == 8 then 0 else 1
