@@ -1,7 +1,7 @@
 {
  "suite": "deflate",
- "passed": 19938,
- "total": 19938,
+ "passed": 21282,
+ "total": 21282,
  "date": "2026-12-25",
  "sections": {
   "s1-infcover": {
@@ -34,6 +34,10 @@
   },
   "s8-checks": {
    "cases": 1009,
+   "failed": 0
+  },
+  "s9-distances": {
+   "cases": 1344,
    "failed": 0
   }
  }

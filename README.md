@@ -9,10 +9,10 @@ is a release.** The table says how far each codec is.
 
 | Codec | Decompress | Compress | Directory |
 | --- | --- | --- | --- |
-| DEFLATE, zlib, gzip | passes conformance (19,938 cases) | not started | deflate/ |
-| Zstandard | passes conformance (29,442 cases) | the standard library's | zstd/ |
-| LZ4, block and frame, both ways | passes conformance (32,924 cases) | passes, the same run | lz4/ |
-| Snappy, block and framed | passes conformance (22,762 cases) | passes, the same run | snappy/ |
+| DEFLATE, zlib, gzip | passes conformance (21,282 cases) | not started | deflate/ |
+| Zstandard | passes conformance (31,380 cases) | the standard library's | zstd/ |
+| LZ4, block and frame, both ways | passes conformance (33,060 cases) | passes, the same run | lz4/ |
+| Snappy, block and framed | passes conformance (23,074 cases) | passes, the same run | snappy/ |
 | bzip2 | passes conformance (10,299 cases) | not started | bzip2/ |
 
 ### Shared code
@@ -126,23 +126,27 @@ was refused.
   instructions, which Snappy's framing calls.
 
 Snappy's false programs are written by `python3 proofs/snappy_false.py` from the modules' own
-functions, one fault each, and `--check` says when one no longer matches its module.
+functions, one fault each. The `test` step runs it with `--check`, which fails when one no longer matches
+its module. `--twins DIR` writes each without its fault, and those must build.
 
 ## Conformance
 
 The `conformance` step builds deflate/cli and judges it by zlib, through Python's zlib module, in
-seven sections (deflate/conformance.py says each in full): zlib's infcover
+nine sections (deflate/conformance.py says each in full): zlib's infcover
 vectors; every block type, level and strategy in all three framings on corpus slices; every
 prefix of small streams; every byte of small streams changed; the output cap, a 64 MiB bomb
 included; preset dictionaries; whole files of 10 to 41 MB, past the standard library's stack
-ceiling. A refusal must carry zlib's own message for the same fault. The newest run's counts are
-in conformance/deflate/result.json.
+ceiling; streams made by hand that each need one check of the decoder; and matches written by
+hand, every distance code at its least and greatest distance, reaching the output's first byte
+and one byte before it. A refusal must carry zlib's own message for the same fault. The newest
+run's counts are in conformance/deflate/result.json.
 
 The `zstd-conformance` step does the same for zstd/cli, judged by libzstd built at its pin, in
-nine sections (zstd/conformance.py says each in full): libzstd's own golden files; levels -7 to
+ten sections (zstd/conformance.py says each in full): libzstd's own golden files; levels -7 to
 22; frames its generator draws at random; prefixes; changed bytes; several frames and skippable
-ones; dictionaries; the output cap; whole Silesia files. A refusal must carry libzstd's own
-message. The judge is built without libzstd's fast literal loop, which accepts a Huffman stream
+ones; dictionaries; the output cap; whole Silesia files; and matches written by hand, their offsets
+fresh and repeated, reaching the output's first byte and one byte before it. A refusal must
+carry libzstd's own message. The judge is built without libzstd's fast literal loop, which accepts a Huffman stream
 with bits left over; its portable loop refuses one, as RFC 8878 requires and as we do.
 
 The `lz4-conformance` step judges lz4/cli by liblz4 and lz4_flex, both built at their pins, in
@@ -152,7 +156,7 @@ output cap and content sizes that lie; whole Silesia files. A frame's refusal mu
 liblz4's error name, and a raw block's lz4_flex's message. Where the two differ on a block, we
 read as lz4_flex does: one that breaks only the format's end conditions is read, and a match at
 distance 0, which liblz4 reads as zeros, is refused. What lz4/compress writes for a block, or for a
-frame with the default options, must be lz4_flex's own bytes; a frame with any other options must
+frame with the default options, must be lz4_flex's own bytes, matches at 65,535 and 65,536 back among them; a frame with any other options must
 carry them in its header and be read back by liblz4 and by us.
 
 The `bzip2-conformance` step does the same for bzip2/cli, judged by libbzip2 and bzip2(1) built at
@@ -174,12 +178,32 @@ verdicts are the description's, and python-snappy's stream reader reads what we 
 python-snappy 0.5's CRC-32C crashes on Python 3.14; the driver lends it its own.
 
 The `snappy-guards` step asks what those cases would miss: it takes each check out of the codec
-in turn and runs them again. Of 168 such versions, made before the compressor's present form, 127
-fail a case, 8 compress to correct output of another size, and 33 pass everything. By reading, most of the 33 change only which error is
-reported, repeat another check or choose between two right routes. Three are worth knowing: no
+in turn and runs them again. Of the 192 such versions that Stage 3 accepts, 142 fail a case, 9
+compress to correct output of another size, and 41 pass everything. By reading, most of the 41
+change only which error is reported, repeat another check or choose between two right routes.
+Three are worth knowing: no
 case covers the refusal to compress 4 GiB or more, which takes more memory than the runs have;
 none tells an output past the caller's limit from one inside it, which the bounded-output claim
 does; and nothing found reaches the framed reader's last check that the chunks filled the output.
+
+The compressor's own possible mistakes, seventeen of them, are planted one at a time from
+snappy/mistakes.json and put to the same cases. "Proved" means the program with the mistake does
+not build.
+
+| Mistake | What catches it |
+| --- | --- |
+| The 16-byte literal store runs past the end of the output | proved (`snappy:parser/bounds`): without its test it does not build |
+| That store is used for a literal of more than 16 bytes | round trips through libsnappy |
+| A match's length runs past the input's end | the longer search: round trips. The first eight bytes: nothing, and by reading it cannot, since a search starts 16 bytes or more before the end, so the test there repeats what holds |
+| A match's length is one byte too long | round trips |
+| The one-byte copy form is used past 11 bytes, or 2,048 bytes back; the two-byte form past 64 bytes | round trips, on matches made at exactly those lengths and distances |
+| A table position lies past the table's last word, or off a word | proved for memory (`load4` and `store4` take the limit in their type and test it); the output is still right, and only its size changes |
+| A match 65,536 bytes back or more, at or after its own position, or on bytes that differ | round trips |
+| A match before the block's start | nothing, and by reading it cannot be: a table entry is unsigned and counted from the start |
+| A match across a 64 KiB fragment | not a mistake: a copy may reach 65,535 bytes back whatever fragment it starts in. Taken while the search takes long steps, it costs time, not a wrong byte, and no case here tells the difference |
+
+Round trips are tests, not proofs: no claim says that what the compressor writes decompresses to
+its input.
 
 `compress` returns a `Result`: a block states its length in 32 bits, so a longer input is
 refused. A framed stream has no such limit.
