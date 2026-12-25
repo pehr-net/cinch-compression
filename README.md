@@ -11,7 +11,7 @@ is a release.** The table says how far each codec is.
 | --- | --- | --- | --- |
 | DEFLATE, zlib, gzip | passes conformance (18,929 cases); keeps memory when its output grows (below) | not started | deflate/ |
 | Zstandard | passes conformance (29,442 cases); not yet timed | the standard library's | zstd/ |
-| LZ4, block and frame, both ways | passes conformance (32,865 cases); not yet timed | passes, the same run; not yet timed | lz4/ |
+| LZ4, block and frame, both ways | passes conformance (32,915 cases); not yet timed | passes, the same run; not yet timed | lz4/ |
 | Snappy, block and framed | the standard library's, measured in the triage | the same | snappy/, planned |
 | bzip2 | the standard library's, measured in the triage | the same | bzip2/, planned |
 
@@ -121,7 +121,7 @@ message. The judge is built without libzstd's fast literal loop, which accepts a
 with bits left over; its portable loop refuses one, as RFC 8878 requires and as we do.
 
 The `lz4-conformance` step judges lz4/cli by liblz4 and lz4_flex, both built at their pins, in
-eleven sections (lz4/conformance.py says each in full): vectors and golden files; blocks and frames
+twelve sections (lz4/conformance.py says each in full): vectors and golden files; blocks and frames
 at fast and HC levels; prefixes; changed bytes; joined and skippable frames; dictionaries; the
 output cap and content sizes that lie; whole Silesia files. A frame's refusal must carry
 liblz4's error name, and a raw block's lz4_flex's message. Where the two differ on a block, we

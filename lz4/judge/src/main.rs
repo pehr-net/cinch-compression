@@ -58,8 +58,28 @@ fn block(data: &[u8], dict: Option<&[u8]>) -> String {
     }
 }
 
+/// `lz4-judge MODE TIMES FILE`: lz4_flex's side of lz4/count.cinch.
+fn count(mode: &str, times: usize, path: &str) -> io::Result<()> {
+    let data = std::fs::read(path)?;
+    let mut last = 0;
+    for _ in 0..times {
+        last = if mode == "compress" {
+            compress(&data).len()
+        } else {
+            let (size, block) = data.split_at(8);
+            let size = u64::from_le_bytes(size.try_into().unwrap()) as usize;
+            decompress(block, size).map_err(io::Error::other)?.len()
+        };
+    }
+    println!("{last}");
+    Ok(())
+}
+
 fn main() -> io::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if let [mode, times, path] = &args[..] {
+        return count(mode, times.parse().unwrap_or(0), path);
+    }
     let dict = args.get(1).map(std::fs::read).transpose()?;
     let mut input = io::stdin().lock();
     let mut said = io::stdout().lock();

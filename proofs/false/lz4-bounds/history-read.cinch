@@ -1,0 +1,15 @@
+-- | False bounds: lz4/block.cinch's `match-at` without its test against `low`, so a match returns
+-- bytes an earlier block, an earlier frame or the caller left in the buffer.
+import common/match (copy-match)
+import data/bytes (len, new)
+
+copy-history: (ol + 16 <= len out, low <= from, from < op) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (low: I64) -> (from: I64) -> (op: I64) -> (n: I64) -> Unit
+copy-history out ol olim low from op n = copy-match out ol olim op (wrapping-sub-i64 op from) n
+
+history-read: (ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (low: I64) -> (op: I64) -> (dist: I64) -> (n: I64) -> Unit
+history-read out ol olim low op dist n =
+  let from = wrapping-sub-i64 op dist in
+  if from < op then copy-history out ol olim low from op n else ()
+
+main: [IO] Int
+main = let _ = history-read (new 32) 16 16 8 8 4 4 in 0

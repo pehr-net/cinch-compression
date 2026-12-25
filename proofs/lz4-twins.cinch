@@ -3,7 +3,7 @@
 -- accepted where its false program is refused, which shows the refusal is for that fault.
 
 import common/bytes (byte-at, byte-put, le16, le32, shl, shr)
-import common/match (copy-run)
+import common/match (copy-match, copy-run)
 import data/bytes (
   copy-range, get-u8-at, len, len-i64, load-le32-at, load-le64-at, load-u128-at, new, set-u8-at,
   store-le32-at, store-le64-at, store-u128-at)
@@ -207,3 +207,11 @@ cut-length most out n =
     let _ = copy-run b 0 out 0 n in
     Some b
   else None
+
+copy-history: (ol + 16 <= len out, low <= from, from < op) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (low: I64) -> (from: I64) -> (op: I64) -> (n: I64) -> Unit
+copy-history out ol olim low from op n = copy-match out ol olim op (wrapping-sub-i64 op from) n
+
+history-read: (ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (low: I64) -> (op: I64) -> (dist: I64) -> (n: I64) -> Unit
+history-read out ol olim low op dist n =
+  let from = wrapping-sub-i64 op dist in
+  if low <= from && from < op then copy-history out ol olim low from op n else ()

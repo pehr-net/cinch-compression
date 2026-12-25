@@ -75,16 +75,24 @@ pair: (sl + 16 <= len src) => (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r =
 pair src sl slim i =
   if 0 <= i && i <= slim then bit-and-i64 (u32-to-i64 (load-le32-at src i)) 65535 else le16 src i
 
+-- | `copy-match` from `from`, no earlier than `low`, the first byte this block's matches may read:
+-- `out` can hold other blocks, other frames or a caller's own bytes before it.
+copy-history: (ol + 16 <= len out, low <= from, from < op) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (low: I64) -> (from: I64) -> (op: I64) -> (n: I64) -> Unit
+copy-history out ol olim low from op n = copy-match out ol olim op (wrapping-sub-i64 op from) n
+
 -- | A match of `n` bytes at `op`, whose first byte is `back` bytes from the end of `dict` when
--- that is more than 0; past the dictionary's end it goes on from the output's first byte.
+-- that is more than 0; past the dictionary's end it goes on from the output's byte `low`.
 -- lz4_flex: copy_from_dict and duplicate_slice.
-match-at: (ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (op: I64) -> (dist: I64) -> (n: I64) -> (dict: Bytes) -> (back: I64) -> Unit
-match-at out ol olim op dist n dict back =
-  if le-i64 back 0 then copy-match out ol olim op dist n
+match-at: (ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (low: I64) -> (op: I64) -> (dist: I64) -> (n: I64) -> (dict: Bytes) -> (back: I64) -> Unit
+match-at out ol olim low op dist n dict back =
+  let from = wrapping-sub-i64 op dist in
+  if low <= from && from < op then copy-history out ol olim low from op n
   else
     let m = if gt-i64 n back then back else n in
     let _ = copy-run out op dict (wrapping-sub-i64 (len-i64 dict) back) m in
-    if gt-i64 n m then copy-match out ol olim (wrapping-add-i64 op m) dist (wrapping-sub-i64 n m) else ()
+    let at = wrapping-add-i64 op m in
+    let start = wrapping-sub-i64 at dist in
+    if gt-i64 n m && low <= start && start < at then copy-history out ol olim low start at (wrapping-sub-i64 n m) else ()
 
 -- | Decode the block `src[ip .. stop)` into `out[op .. top)`. A match may reach back to `low`,
 -- and past it into `dict`. Copies may write past `top`, never past the end of `out`; `sl` and
@@ -112,7 +120,7 @@ sequences src sl slim ip stop out ol olim op low top dict =
       else if gt-i64 back (len-i64 dict) then BlockBad Lz4OffsetOutOfBounds
       else if next <= ip then BlockBad Lz4ExpectedAnotherByte
       else
-        let _ = match-at out ol olim op2 dist n dict back in
+        let _ = match-at out ol olim low op2 dist n dict back in
         sequences src sl slim next stop out ol olim (wrapping-add-i64 op2 n) low top dict
     else
       let from = if eq-i64 ll 15 then length-end src at stop else at in
@@ -137,7 +145,7 @@ sequences src sl slim ip stop out ol olim op low top dict =
           else if gt-i64 n (wrapping-sub-i64 top op2) then BlockBad (Lz4OutputTooSmall (wrapping-add-i64 op2 n) top)
           else if gt-i64 back (len-i64 dict) then BlockBad Lz4OffsetOutOfBounds
           else
-            let _ = match-at out ol olim op2 dist n dict back in
+            let _ = match-at out ol olim low op2 dist n dict back in
             sequences src sl slim next stop out ol olim (wrapping-add-i64 op2 n) low top dict
   else BlockBad Lz4ExpectedAnotherByte
 
