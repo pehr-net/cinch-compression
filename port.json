@@ -300,8 +300,7 @@
     "tested": "conformance, 19,938 of 19,938, on the test machines only"
    },
    "source-meaning": {
-    "relied_on_by": "every claim",
-    "note": "a text search of the port's own source, its proofs included, finds no inner let or pattern that reuses a name in scope (shadow_search.py in cinch-ports, 2026-12-24). The library modules it imports were searched the same way at dd48b4847, and each place found was read and is harmless; a text search is evidence, not a proof"
+    "relied_on_by": "every claim"
    },
    "termination-checker": {
     "relied_on_by": [
@@ -309,8 +308,7 @@
      "parser/no-fault",
      "parser/bounds",
      "kernel/bounded-output"
-    ],
-    "note": "the false fact needs two new buffers of different sizes in one measured function. One measured function here makes a buffer, `members` in deflate/gzip, and makes one; its measure falls because each member ends past its start"
+    ]
    },
    "new-buffer-is-zero": {
     "not_relied_on": "no claim is about the value of an output byte. The decoder does count in new tables that must start at zero, so correct output needs it; conformance tests that"
