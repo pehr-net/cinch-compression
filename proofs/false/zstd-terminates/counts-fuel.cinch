@@ -1,0 +1,14 @@
+-- | False terminates: zstd/entropy.cinch's `counts-from`, cut down, without the count of how many
+-- counts are left to read: the probability still to share out stays as it is after a zero count.
+import common/bytes (byte-at)
+import data/bytes (new)
+
+#[decreases(remaining)]
+counts-fuel: Bytes -> I64 -> I64 -> I64
+counts-fuel src p remaining =
+  if remaining <= 1 then p
+  else counts-fuel src (wrapping-add-i64 p 1) (wrapping-sub-i64 remaining (byte-at src p))
+
+main: [IO] Int
+main =
+  if counts-fuel (new 4) 0 1 == 0 then 0 else 1

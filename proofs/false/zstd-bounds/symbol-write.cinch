@@ -1,0 +1,11 @@
+-- | False bounds: zstd/entropy.cinch's `four-symbols`, cut down to its store, testing the
+-- output's limit for a two-byte store and not a four-byte one.
+import common/bytes (last4)
+import data/bytes (len-i64, new, store-le32-at)
+
+symbol-write: (out: Bytes) -> (ol: { l: I64 | l + 4 <= len-i64 out }) -> I64 -> U32 -> Unit
+symbol-write out ol o v = if 0 <= o && o <= wrapping-add-i64 ol 2 then store-le32-at out o v else ()
+
+main: [IO] Int
+main =
+  if let b = new 8 in let _ = symbol-write b (last4 b) 0 0 in len-i64 b == 8 then 0 else 1

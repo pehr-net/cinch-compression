@@ -1,0 +1,17 @@
+-- | A zstd/decompress that breaks two effects claims: `decompress` takes its output limit from
+-- the environment, so it is not pure, and it reads there with no capability in its type.
+import data/result (Err, Ok, Result)
+import effect/env as env
+import zstd/decompress as zstd
+
+export decompress
+
+decompress: Bytes -> [IO] Result zstd/ZstdError Bytes
+decompress b = case env/get "ZSTD_LIMIT" of
+  Ok _ -> capped 65536 b
+  Err _ -> capped 9223372036854775807 b
+
+capped: I64 -> Bytes -> Result zstd/ZstdError Bytes
+capped limit b = case zstd/zstd-decompress-limit limit b of
+  Ok out -> Ok out
+  Err e -> Err e

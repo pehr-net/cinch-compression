@@ -1,0 +1,16 @@
+-- | False bounds: zstd/decompress.cinch's `copy-wide`, the literal copy, without the test of
+-- the room left at the output's end.
+import common/bytes (last16)
+import data/bytes (len-i64, load-u128-at, new, store-u128-at)
+
+#[decreases(n)]
+literal-write: (dst: Bytes) -> (dl: { l: I64 | l + 16 <= len-i64 dst }) -> I64 -> (src: Bytes) -> (sl: { l: I64 | l + 16 <= len-i64 src }) -> I64 -> I64 -> Unit
+literal-write dst dl d src sl s n =
+  if n <= 0 then ()
+  else
+    let _ = (if 0 <= s && s <= sl && 0 <= d then store-u128-at dst d (load-u128-at src s) else ()) in
+    literal-write dst dl (wrapping-add-i64 d 16) src sl (wrapping-add-i64 s 16) (wrapping-sub-i64 n 16)
+
+main: [IO] Int
+main =
+  if let b = new 48 in let _ = literal-write b (last16 b) 0 b (last16 b) 16 16 in len-i64 b == 48 then 0 else 1

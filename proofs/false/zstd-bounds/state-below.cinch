@@ -1,0 +1,13 @@
+-- | False bounds: zstd/decompress.cinch's `sequences`, cut down to one table load, without
+-- the test that the state, a sum read from the file, is not negative.
+import common/bytes (last8)
+import data/bytes (len-i64, load-le64-at, new)
+
+state-below: (ll: Bytes) -> (lll: { l: I64 | l + 8 <= len-i64 ll }) -> I64 -> I64
+state-below ll lll sl =
+  let il = wrapping-shl-i64 sl 3 in
+  wrapping-u64-to-i64 (if il <= lll then load-le64-at ll il else 0)
+
+main: [IO] Int
+main =
+  if let t = new 16 in state-below t (last8 t) 0 == 0 then 0 else 1

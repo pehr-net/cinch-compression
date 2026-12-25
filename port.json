@@ -3,24 +3,36 @@
  "ship": [
   "port.json",
   "upstream.json",
+  "main.cinch",
   "steps",
   "deflate",
   "zstd",
   "lz4",
+  "snappy",
   "bzip2",
   "common",
   "proofs",
   "triage",
   "routes/crates/Cargo.toml",
   "routes/crates/Cargo.lock",
-  "competitors"
+  "competitors",
+  "cinch-compression.cinch",
+  "package.toml",
+  "docs/package-readme.md",
+  "LICENSE",
+  "NOTICE",
+  "conformance/routes"
  ],
  "sources": {
   "cinch-bindings": {
    "ship": [
-    "project/route"
+    "project"
    ]
   }
+ },
+ "exports": {
+  "module": "cinch-compression.cinch",
+  "cases": "conformance/routes"
  },
  "results": [
   "triage/results/",
@@ -31,6 +43,16 @@
    "help": "writes PORT_SRC and the cargo home: the Silesia corpus and every git upstream at its pin (upstream.json), and the crates routes/crates and lz4/judge lock, running none of them",
    "sandbox": "fetch",
    "script": "steps/fetch.sh"
+  },
+  "test": {
+   "help": "reads only: the test suite (main.cinch) built by Stage 3 and run, the same as stage3: the seed compiler refuses the shared modules' measures (README, Friction met); argument: the optimisation level (2)",
+   "sandbox": "build",
+   "script": "steps/suite.sh"
+  },
+  "stage3": {
+   "help": "reads only: the test suite (main.cinch) built by Stage 3 and run; argument: the optimisation level (2)",
+   "sandbox": "build",
+   "script": "steps/suite.sh"
   },
   "entry": {
    "help": "reads only: build a program given after -- with Stage 3 and both routes, and run it with the rest of the arguments",
@@ -105,6 +127,35 @@
    "help": "reads only: build deflate/leak.cinch with each Stage 3 given and report each mode's peak memory and leak count (FILE MODES STAGE3...)",
    "sandbox": "build",
    "script": "steps/leak.sh"
+  },
+  "snappy-conformance": {
+   "help": "writes conformance/snappy/result.json: snappy/cli judged by libsnappy through Python (snappy/conformance.py)",
+   "sandbox": "build",
+   "script": "steps/snappy-conformance.sh",
+   "bring_back": [
+    {
+     "from": "result.json",
+     "to": "conformance/snappy/result.json",
+     "as": "file"
+    }
+   ]
+  },
+  "snappy-count": {
+   "help": "reads only: count the instructions a byte of Snappy's block format, both directions, here, in the snap crate and in libsnappy, on four Silesia files (argument: one file)",
+   "sandbox": "build",
+   "script": "steps/snappy-count.sh"
+  },
+  "snappy-guards": {
+   "help": "writes scratch/snappy-guards.json: the small and malformed conformance cases over Snappy with one guard removed at a time (snappy/guards_conformance.py; arguments: the list of removals, then the part, as 2/4)",
+   "sandbox": "build",
+   "script": "steps/snappy-guards.sh",
+   "bring_back": [
+    {
+     "from": "result.json",
+     "to": "scratch/snappy-guards.json",
+     "as": "file"
+    }
+   ]
   },
   "bzip2-conformance": {
    "help": "writes conformance/bzip2/result.json: bzip2/cli judged by libbzip2 at its pin, built here (bzip2/conformance.py)",
@@ -230,6 +281,132 @@
   "deflate:effects/bounded-writes": {
    "excluded": "the decoder writes into output buffers it allocates itself and returns, not into buffers a caller lends; that every write is in bounds is parser/bounds, and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83)"
   },
+  "snappy:parser/bounds": {
+   "claim": "every byte read, write and copy in common/bytes, find, match and snappy/block, compress and frame is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site. It says where memory is touched, not that the output is right: a wrong element kind, length or distance test can pass it",
+   "check": "proofs/snappy-check.cinch",
+   "proved": [
+    "common/bytes.cinch",
+    "common/find.cinch",
+    "common/match.cinch",
+    "snappy/block.cinch",
+    "snappy/compress.cinch",
+    "snappy/frame.cinch"
+   ],
+   "false": "proofs/false/snappy-bounds"
+  },
+  "snappy:parser/no-fault": {
+   "claim": "no trap is reachable from any input in common/bytes, find, match and snappy/block, compress and frame: every nat/from-i64 carries its 0 <= x evidence, every Nat subtraction the test that keeps it from going below zero, both divisors are constants (6 and 65536), and every shift is a total wrapping form; running out of memory is outside the claim",
+   "check": "proofs/snappy-check.cinch",
+   "proved": [
+    "common/bytes.cinch",
+    "common/find.cinch",
+    "common/match.cinch",
+    "snappy/block.cinch",
+    "snappy/compress.cinch",
+    "snappy/frame.cinch"
+   ],
+   "false": "proofs/false/snappy-no-fault"
+  },
+  "snappy:parser/terminates": {
+   "claim": "every loop in common/bytes, find, match and snappy/block, compress and frame terminates on every input, by a measure the checker proves (input bytes left, bytes left to copy or compare, the bytes of a length left to read, the value of one left to write)",
+   "check": "proofs/snappy-check.cinch",
+   "proved": [
+    "common/bytes.cinch",
+    "common/find.cinch",
+    "common/match.cinch",
+    "snappy/block.cinch",
+    "snappy/compress.cinch",
+    "snappy/frame.cinch"
+   ],
+   "false": "proofs/false/snappy-terminates"
+  },
+  "snappy:kernel/bounded-output": {
+   "claim": "the buffer output-for makes is never longer than the limit it is given: its type says so, and its caller proves the length is within the limit. By reading, not by the checker: decompress-limit and frame-decompress-limit return no other buffer, and refuse a stated length of more than 64 bytes for every 3 of input before allocating it. Beside that buffer they may use two of 16 bytes, for an output and an input shorter than that. decompress passes the format's own limit, 2^32 - 1 bytes, and frame-decompress none",
+   "check": "proofs/snappy-check.cinch",
+   "proved": [
+    "snappy/block.cinch",
+    "snappy/frame.cinch"
+   ],
+   "false": "proofs/false/snappy-bounded-output"
+  },
+  "snappy:kernel/bounds": {
+   "claim": "every match the block decoder copies starts at or after the first byte of its own block's output, and before the byte it writes: copy-back's type asks for both, and elements proves them by the test it makes of each distance. So a match never repeats what a buffer held before the block: an earlier chunk's output in a framed stream, or a caller's own bytes when it hands decode a buffer and a start. By reading, not by the checker: elements calls common/match's copy-match only through copy-back, and copy-match copies upward from that start",
+   "check": "proofs/snappy-check.cinch",
+   "proved": [
+    "snappy/block.cinch"
+   ],
+   "false": "proofs/false/snappy-match-source"
+  },
+  "snappy:parser/verify-implies-safe-read": {
+   "excluded": "the block decoder checks as it reads. The framing reads its chunks' headers first (frame.cinch, measure) and fill relies on that for the output's length: memory safety does not rest on it, since every access has its own guard, and an output fill did not end exactly at that length is refused"
+  },
+  "snappy:parser/validator-matches-spec": {
+   "excluded": "no spec of the two formats written apart from the code; acceptance rests on conformance against libsnappy (conformance/snappy/result.json)"
+  },
+  "snappy:parser/round-trip": {
+   "excluded": "not proved: neither that what compress writes decompresses to its input, nor that max-compressed-length is room enough for it (compress-into drops what does not fit). Both are tested by libsnappy on every compression case (conformance/snappy/result.json). An input past the 2^32 - 1 bytes a block can state is refused"
+  },
+  "snappy:parser/non-malleable": {
+   "excluded": "Snappy claims no deterministic encoding: many blocks decompress to one output"
+  },
+  "snappy:parser/single-fetch": {
+   "excluded": "the input is a Bytes this process owns, never shared during a call"
+  },
+  "snappy:effects/pure-core": {
+   "claim": "no export of common/bytes, find, match and snappy/block, compress and frame has an effect in its type, and none of the modules declares a prim or an axiom or calls the raw layer directly but for the one trusted. decode, compress-into, common/bytes' byte-put, put-le32, store4 and store8 and common/match's copy-match, copy-run and copy-literal write into buffers their caller passes, which the type does not say (effects/bounded-writes). Trusted: prim/simd-ext, the standard library's CRC-32C instructions, for the frame checksum",
+   "entry": "proofs/snappy-check.cinch",
+   "surface": [
+    "common/bytes.cinch",
+    "common/find.cinch",
+    "common/match.cinch",
+    "snappy/block.cinch",
+    "snappy/compress.cinch",
+    "snappy/frame.cinch"
+   ],
+   "trusts": {
+    "prim/simd-ext": "the processor's CRC-32C instructions, for the frame checksum; conformance checks it against the driver's own CRC-32C, a table's, on every frame written"
+   },
+   "false": "proofs/false/snappy-effects-ambient"
+  },
+  "snappy:effects/capability-only": {
+   "claim": "no export of common/bytes, find, match and snappy/block, compress and frame does input or output, so none needs a capability or takes authority without one. Trusted: prim/simd-ext, the standard library's CRC-32C instructions, for the frame checksum",
+   "entry": "proofs/snappy-check.cinch",
+   "surface": [
+    "common/bytes.cinch",
+    "common/find.cinch",
+    "common/match.cinch",
+    "snappy/block.cinch",
+    "snappy/compress.cinch",
+    "snappy/frame.cinch"
+   ],
+   "trusts": {
+    "prim/simd-ext": "the processor's CRC-32C instructions, for the frame checksum; conformance checks it against the driver's own CRC-32C, a table's, on every frame written"
+   },
+   "false": "proofs/false/snappy-effects-ambient"
+  },
+  "snappy:effects/foreign-listed": {
+   "claim": "common/bytes, find, match and snappy/block, compress and frame call no C symbol of their own; what the standard library calls is the compiler's",
+   "entry": "proofs/snappy-check.cinch",
+   "surface": [
+    "common/bytes.cinch",
+    "common/find.cinch",
+    "common/match.cinch",
+    "snappy/block.cinch",
+    "snappy/compress.cinch",
+    "snappy/frame.cinch"
+   ],
+   "foreign": [],
+   "false": "proofs/false/snappy-effects-foreign"
+  },
+  "snappy:effects/bounded-writes": {
+   "excluded": "the exports meant for callers write into buffers they allocate and return; decode, compress-into, common/bytes' byte-put, put-le32, store4 and store8 and common/match's copies write into a buffer their caller hands them, within its bounds (parser/bounds), and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83)"
+  },
+  "snappy:parser/bounded-resources": {
+   "excluded": "by reading: every loop's recursion is a tail call, and the output is held to the caller's limit (kernel/bounded-output); decompress and frame-decompress pass none of the caller's, so their output is bounded only by the format's 64 bytes from 3"
+  },
+  "snappy:kernel/matches-reference": {
+   "excluded": "not proved: that the CRC-32C register steps, the copies and the element decoding equal a bytewise definition is tested by conformance against libsnappy alone"
+  },
   "lz4:parser/verify-implies-safe-read": {
    "excluded": "there is no separate validator whose verdict a reader relies on: a block is checked as it is read, and the walk over a frame's headers that comes first only sizes the output, every header being tested again as its blocks are read"
   },
@@ -252,7 +429,7 @@
    "excluded": "not proved: the wide copies in common/match and the 8-byte search in common/find are not shown equal to their byte-at-a-time forms; conformance tests both (conformance/lz4/result.json)"
   },
   "lz4:effects/pure-core": {
-   "claim": "no export of lz4/block, lz4/frame, lz4/compress, common/bytes, common/match and common/find has an effect in its type. Six of them write into a Bytes their caller passes, which the type does not say: byte-put and put-le32 in common/bytes, copy-literal, copy-match and copy-run in common/match, and decode in lz4/block; every other export's result depends on its arguments alone and it changes none of them",
+   "claim": "no export of lz4/block, lz4/frame, lz4/compress, common/bytes, common/match and common/find has an effect in its type. Eight of them write into a Bytes their caller passes, which the type does not say: byte-put, put-le32, store4 and store8 in common/bytes, copy-literal, copy-match and copy-run in common/match, and decode in lz4/block; every other export's result depends on its arguments alone and it changes none of them",
    "entry": "proofs/lz4-check.cinch",
    "surface": [
     "lz4/block.cinch",
@@ -292,7 +469,7 @@
    "false": "proofs/false/lz4-effects-foreign"
   },
   "lz4:effects/bounded-writes": {
-   "excluded": "six exports write into a Bytes their caller passes (byte-put and put-le32 in common/bytes, copy-literal, copy-match and copy-run in common/match, and decode in lz4/block), and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83); that every such write is in bounds is parser/bounds. The compressors and decompressors write only into buffers they allocate themselves"
+   "excluded": "eight exports write into a Bytes their caller passes (byte-put, put-le32, store4 and store8 in common/bytes, copy-literal, copy-match and copy-run in common/match, and decode in lz4/block), and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83); that every such write is in bounds is parser/bounds. The compressors and decompressors write only into buffers they allocate themselves"
   },
   "lz4:parser/bounds": {
    "claim": "every byte read, write and copy in lz4/block, lz4/frame, lz4/compress, common/bytes, common/match and common/find is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site. No match lz4/block copies starts before the first output byte its block may read (`low`: the frame's start for linked blocks, else the block's), so none returns bytes an earlier block or frame, or decode's caller, left in the buffer: copy-history, and reach for the matches copied in place, state it as a precondition, taking common/match's copy-match to read upward from op less the distance it is given, which is by reading. The standard library's xxHash-32, which the frame's checksums call on input and output bytes, is outside the claim",
@@ -432,7 +609,7 @@
    "excluded": "the port has no bzip2 encoder"
   },
   "bzip2:effects/pure-core": {
-   "claim": "no export of bzip2/decompress, bzip2/huffman, bzip2/crc, bzip2/randtable, common/bytes, common/match and common/pieces has an effect in its type. Six of them write into a Bytes their caller passes, which the type does not say: build-group in bzip2/huffman, byte-put and put-le32 in common/bytes, and copy-literal, copy-match and copy-run in common/match; every other export's result depends on its arguments alone and it changes none of them",
+   "claim": "no export of bzip2/decompress, bzip2/huffman, bzip2/crc, bzip2/randtable, common/bytes, common/match and common/pieces has an effect in its type. Eight of them write into a Bytes their caller passes, which the type does not say: build-group in bzip2/huffman, byte-put, put-le32, store4 and store8 in common/bytes, and copy-literal, copy-match and copy-run in common/match; every other export's result depends on its arguments alone and it changes none of them",
    "entry": "proofs/bzip2-check.cinch",
    "surface": [
     "bzip2/decompress.cinch",
@@ -475,7 +652,121 @@
    "false": "proofs/false/bzip2-effects-foreign"
   },
   "bzip2:effects/bounded-writes": {
-   "excluded": "six exports write into a Bytes their caller passes (build-group in bzip2/huffman, byte-put and put-le32 in common/bytes, and copy-literal, copy-match and copy-run in common/match), and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83); that every such write is in bounds is parser/bounds. decompress and decompress-limit write only into buffers they allocate themselves"
+   "excluded": "eight exports write into a Bytes their caller passes (build-group in bzip2/huffman, byte-put, put-le32, store4 and store8 in common/bytes, and copy-literal, copy-match and copy-run in common/match), and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83); that every such write is in bounds is parser/bounds. decompress and decompress-limit write only into buffers they allocate themselves"
+  },
+  "zstd:parser/bounds": {
+   "claim": "every byte read, write and copy in zstd/decompress, zstd/entropy, common/bytes, common/match and common/pieces is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site, most against a limit found once and passed in with its bound in its type. It says where memory is touched, not that the output is right: a load past its limit gives 0 and a store past it is dropped; the standard library's xxHash-64, which a frame's checksum calls on the output, is outside the claim",
+   "check": "proofs/zstd-check.cinch",
+   "proved": [
+    "zstd/decompress.cinch",
+    "zstd/entropy.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch",
+    "common/pieces.cinch"
+   ],
+   "false": "proofs/false/zstd-bounds"
+  },
+  "zstd:parser/no-fault": {
+   "claim": "no trap is reachable from any input in zstd/decompress, zstd/entropy, common/bytes, common/match and common/pieces: every nat/from-i64 carries its 0 <= x evidence, every Nat subtraction (a length less 16, 8, 4 or 1, for the last place an access may start) its evidence that the length is no smaller, nothing divides, and every shift is a total wrapping form; running out of memory is outside the claim, and the standard library's xxHash-64, which a frame's checksum calls on the output, is outside the claim",
+   "check": "proofs/zstd-check.cinch",
+   "proved": [
+    "zstd/decompress.cinch",
+    "zstd/entropy.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch",
+    "common/pieces.cinch"
+   ],
+   "false": "proofs/false/zstd-no-fault"
+  },
+  "zstd:parser/terminates": {
+   "claim": "every loop in zstd/decompress, zstd/entropy, common/bytes, common/match and common/pieces terminates on every input, by a measure the checker proves (input left, counts, sequences, symbols or cells left, bytes left to copy); a walk down a list needs no stated measure; the standard library's xxHash-64, which a frame's checksum calls on the output, is outside the claim",
+   "check": "proofs/zstd-check.cinch",
+   "proved": [
+    "zstd/decompress.cinch",
+    "zstd/entropy.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch",
+    "common/pieces.cinch"
+   ],
+   "false": "proofs/false/zstd-terminates"
+  },
+  "zstd:kernel/bounded-output": {
+   "claim": "the buffer zstd-decompress-limit or zstd-decompress-dict returns is never longer than the limit its caller gives, by their types. It is about the buffer returned, not the memory used on the way; zstd-decompress takes no limit and is outside it",
+   "check": "proofs/zstd-check.cinch",
+   "proved": [
+    "zstd/decompress.cinch"
+   ],
+   "false": "proofs/false/zstd-bounded-output"
+  },
+  "zstd:parser/verify-implies-safe-read": {
+   "excluded": "the decoder checks as it reads: there is no separate validator whose verdict a reader relies on"
+  },
+  "zstd:parser/validator-matches-spec": {
+   "excluded": "no spec of RFC 8878 written apart from the code; acceptance rests on conformance against libzstd (conformance/zstd/result.json)"
+  },
+  "zstd:parser/round-trip": {
+   "excluded": "the port has no Zstandard encoder"
+  },
+  "zstd:parser/non-malleable": {
+   "excluded": "Zstandard claims no deterministic encoding: many frames decompress to one output"
+  },
+  "zstd:parser/single-fetch": {
+   "excluded": "the input is a Bytes this process owns, never shared during a call; wide loads read overlapping bytes again, so a shared buffer would need this key"
+  },
+  "zstd:parser/bounded-resources": {
+   "excluded": "covered by kernel/bounded-output for what is returned. By reading, not proof: every recursion is a tail call; a frame's working output is sized by its content size, held to what its input can expand to, or doubles as it fills; and zstd-decompress passes no limit"
+  },
+  "zstd:kernel/matches-reference": {
+   "excluded": "not proved: that the word-wide copies and the table lookups equal their bytewise and bitwise definitions is tested by conformance against libzstd alone"
+  },
+  "zstd:effects/pure-core": {
+   "claim": "no export of zstd/decompress, zstd/entropy, common/bytes, common/match and common/pieces has an effect in its type. Ten of them write into a Bytes their caller passes, which the type does not say: w-set, huf-stream and huf-four-streams in zstd/entropy, byte-put, put-le32, store4 and store8 in common/bytes, and copy-literal, copy-match and copy-run in common/match; every other export's result depends on its arguments alone and it changes none of them",
+   "entry": "proofs/zstd-check.cinch",
+   "surface": [
+    "zstd/decompress.cinch",
+    "zstd/entropy.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch",
+    "common/pieces.cinch"
+   ],
+   "false": "proofs/false/zstd-effects-ambient"
+  },
+  "zstd:effects/capability-only": {
+   "claim": "no export of zstd/decompress, zstd/entropy, common/bytes, common/match and common/pieces does input or output, so none needs a capability or takes authority without one",
+   "entry": "proofs/zstd-check.cinch",
+   "surface": [
+    "zstd/decompress.cinch",
+    "zstd/entropy.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch",
+    "common/pieces.cinch"
+   ],
+   "false": "proofs/false/zstd-effects-ambient"
+  },
+  "zstd:effects/foreign-listed": {
+   "claim": "zstd/decompress, zstd/entropy, common/bytes, common/match and common/pieces call no C symbol of their own; what the standard library calls is the compiler's",
+   "entry": "proofs/zstd-check.cinch",
+   "surface": [
+    "zstd/decompress.cinch",
+    "zstd/entropy.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch",
+    "common/pieces.cinch"
+   ],
+   "foreign": [],
+   "false": "proofs/false/zstd-effects-foreign"
+  },
+  "zstd:effects/bounded-writes": {
+   "excluded": "ten exports write into a Bytes their caller passes (w-set, huf-stream and huf-four-streams in zstd/entropy, byte-put, put-le32, store4 and store8 in common/bytes, and copy-literal, copy-match and copy-run in common/match), and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83); that every such write is in bounds is parser/bounds. The exports meant for callers, zstd/decompress's, write only into buffers they allocate themselves"
+  },
+  "zstd:kernel/bounds": {
+   "excluded": "covered by parser/bounds: an index read from the file (a table state, a Huffman code, a match offset) is compared with its limit at the access"
+  },
+  "zstd:kernel/no-overflow": {
+   "excluded": "covered by parser/no-fault: positions are wrapping sums, each compared with its limit before use"
+  },
+  "zstd:kernel/round-trip": {
+   "excluded": "the port has no Zstandard encoder"
   }
  },
  "environment": {
@@ -619,6 +910,130 @@
    "input-changed-by-another-process": {
     "open": "a caller can lend a mapped file; a condition the bindings state",
     "not_shown": "the decoder reads some input bytes twice, so a change could give a wrong answer; each read is still tested against the length"
+   }
+  },
+  "snappy:trusted-base": {
+   "obligation-generation": {
+    "relied_on_by": "every claim"
+   },
+   "arithmetic-checker": {
+    "relied_on_by": "every claim"
+   },
+   "bit-vector-checker": {
+    "not_relied_on": "no claim here is proved by bit vectors"
+   },
+   "core-recheck": {
+    "relied_on_by": "every claim"
+   },
+   "runtime": {
+    "relied_on_by": [
+     "parser/bounds",
+     "parser/no-fault"
+    ]
+   },
+   "foreign-code": {
+    "not_relied_on": "effects/foreign-listed holds with an empty list; the one raw module used has its own row, crc32c-instructions"
+   },
+   "sat-checker": {
+    "not_relied_on": "the port has no primitive body of its own"
+   },
+   "compiler-build": {
+    "relied_on_by": "every claim"
+   },
+   "lowering": {
+    "relied_on_by": "every claim"
+   },
+   "declared-preconditions": {
+    "relied_on_by": [
+     "parser/bounds",
+     "parser/no-fault"
+    ]
+   },
+   "crc32c-instructions": {
+    "assumed": "prim/simd-ext's two CRC-32C steps are the processor's instructions, compute the checksum and do nothing else",
+    "relied_on_by": [
+     "effects/pure-core",
+     "effects/capability-only"
+    ],
+    "tested": "conformance: python-snappy reads the frames written here, checking each with the driver's own table CRC-32C, and frames with a changed checksum are refused"
+   },
+   "memory": {
+    "assumed": "memory suffices: running out is outside every claim",
+    "relied_on_by": "every claim",
+    "tested": "nothing",
+    "note": "a caller's limit bounds the output, not every allocation"
+   },
+   "platform": {
+    "assumed": "64-bit Linux on x86-64 with SSE4.2",
+    "relied_on_by": "every claim",
+    "tested": "conformance, 22,762 of 22,762, on the test machines only"
+   }
+  },
+  "snappy:isolation": {
+   "files": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "network": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "environment-variables": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "processes": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "clock": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "randomness": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "foreign-calls": {
+    "excluded_by": [
+     "effects/foreign-listed"
+    ],
+    "not_shown": "the runtime built-ins the library uses, which the list leaves out"
+   },
+   "caller-buffers": {
+    "used": "decode, compress-into, common/bytes' byte-put and common/match's copies write into a buffer their caller passes; decompress, compress and the frame functions write only to buffers they allocate",
+    "not_shown": "the types do not say which functions write: this is read from the source"
+   },
+   "input-changed-by-task": {
+    "open": "one Bytes can be handed to two tasks at once (cinch-patch-series friction 112)",
+    "not_shown": "the framing reads its chunk headers twice, so a change could give a wrong answer or a refusal; each access is still tested against the length"
+   },
+   "input-changed-by-foreign-code": {
+    "open": "no Cinch proof can see it: a condition the bindings state",
+    "not_shown": "the framing reads its chunk headers twice, so a change could give a wrong answer or a refusal; each access is still tested against the length"
+   },
+   "memory-exhaustion": {
+    "open": "the runtime stops the program with exit code 73",
+    "not_shown": "how much memory a call needs"
+   },
+   "standard-streams": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "raw-memory": {
+    "used": "prim/simd-ext is imported for its two CRC-32C steps, which take and give words and touch no memory",
+    "not_shown": "that the rest of that module is not reached: the import names only the two"
+   },
+   "input-changed-by-another-process": {
+    "open": "a caller can lend a mapped file; a condition the bindings state",
+    "not_shown": "the framing reads its chunk headers twice, so a change could give a wrong answer or a refusal; each access is still tested against the length"
    }
   }
  }

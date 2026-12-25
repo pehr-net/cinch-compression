@@ -1,0 +1,31 @@
+-- | The check of cinch-compression's Zstandard proof set (port.json "proofs"). Building it with
+-- Stage 3 checks zstd/decompress and zstd/entropy whole, and common/bytes, match and pieces:
+-- every byte access's bound, every partial operation's evidence, every loop's measure and the
+-- output limit in `zstd-decompress-limit`'s type. Run, it exits 0 when an empty frame gives no
+-- bytes, that frame cut short is refused, and a 168-byte text is read at a limit of 168 and
+-- refused at 167. It imports the false programs' true twins (proofs/zstd-twins).
+import data/bytes (from-list, len-i64)
+import data/result (Err, Ok)
+import proofs/zstd-twins (twins-end)
+import zstd/decompress (zstd-decompress, zstd-decompress-limit)
+
+-- | The length `src` decompresses to, or -1 where it is refused.
+made: Bytes -> I64
+made src = case zstd-decompress src of
+  Ok b -> len-i64 b
+  Err _ -> -1
+
+within: I64 -> Bytes -> I64
+within limit src = case zstd-decompress-limit limit src of
+  Ok b -> len-i64 b
+  Err _ -> -1
+
+main: [IO] Int
+main =
+  let empty = from-list [40, 181, 47, 253, 32, 0, 1, 0, 0] in
+  let cut = from-list [40, 181, 47, 253, 32, 0, 1, 0] in
+  let text = from-list [
+    40, 181, 47, 253, 36, 168, 69, 1, 0, 240, 67, 105, 110, 99, 104, 32, 99, 111, 100, 101,
+    99, 115, 58, 32, 97, 32, 114, 111, 117, 110, 100, 32, 116, 114, 105, 112, 44, 46, 32, 67,
+    2, 0, 108, 171, 116, 28, 225, 28, 3, 175, 8, 62, 108] in
+  if made empty == 0 && made cut == -1 && within 168 text == 168 && within 167 text == -1 && twins-end () then 0 else 1

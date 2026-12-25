@@ -6,7 +6,7 @@ import data/machine (bit-and-i64, bit-or-i64)
 import data/nat (from-i64, to-i64)
 
 export shl, shr, to-nat, byte-at, byte-put, le16, le32, le64, put-le32
-export last4, last8, load4, load8, store4, store8
+export last4, last8, last16, load4, load8, store4, store8
 
 -- | Shifts of an I64 by an I64 count (0 to 63); the machine's take a U32 count.
 shl: I64 -> I64 -> I64
@@ -27,7 +27,7 @@ byte-at b i = if 0 <= i && i < len-i64 b then u8-to-i64 (get-u8-at b i) else 0
 byte-put: Bytes -> I64 -> I64 -> Unit
 byte-put b i v = if 0 <= i && i < len-i64 b then set-u8-at b i (wrapping-i64-to-u8 v) else ()
 
--- | The last position a 4 or 8-byte access of `b` may start at, negative when it holds none.
+-- | The last position a 4, 8 or 16-byte access of `b` may start at, negative when it holds none.
 -- A loop takes it once and passes it on, so each access below is checked by two I64
 -- comparisons: finding it goes through Nat, which costs several times the access.
 last4: (b: Bytes) -> { lim: I64 | lim + 4 <= len-i64 b }
@@ -45,6 +45,14 @@ last8 b =
       let lim-n = from-i64 n - 8 in
       to-i64 lim-n
     else -8
+
+last16: (b: Bytes) -> { lim: I64 | lim + 16 <= len-i64 b }
+last16 b =
+  let n = len-i64 b in
+  if 16 <= n then
+      let lim-n = from-i64 n - 16 in
+      to-i64 lim-n
+    else -16
 
 -- | The 4 or 8 bytes at `i`, 0 unless all are inside `b`; a store does nothing then.
 load4: (b: Bytes) -> (lim: { l: I64 | l + 4 <= len-i64 b }) -> I64 -> U32

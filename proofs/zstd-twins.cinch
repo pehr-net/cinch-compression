@@ -1,0 +1,78 @@
+-- | The true twin of each program in proofs/false/zstd-* that the checker refuses: the same code
+-- with its one fault put right, under the program's name. Most are cut-down models of the code
+-- they name, not copies of it. proofs/zstd-check imports this module, so each twin is accepted
+-- where its false program is refused, which shows the refusal is for that fault.
+
+import common/bytes (byte-at)
+import data/bytes (len, len-i64, load-le64-at, load-u128-at, new, store-le32-at, store-u128-at)
+import data/nat (from-i64, to-i64)
+import data/option (None, Option, Some)
+
+export twins-end
+
+-- | The loops' twins on short inputs: True, once they end.
+twins-end: Unit -> Bool
+twins-end _ =
+  counts-fuel (new 4) 0 1 4 == 0
+    && sequence-step (new 4) 0 0 1 == 0
+    && block-step (new 4) 0 0 == 0
+
+word-read: (t: Bytes) -> (lim: { l: I64 | l + 8 <= len-i64 t }) -> I64 -> I64
+word-read t lim i =
+  let at = wrapping-shl-i64 i 3 in
+  if 0 <= at && at <= lim then wrapping-u64-to-i64 (load-le64-at t at) else 0
+
+state-below: (ll: Bytes) -> (lll: { l: I64 | l + 8 <= len-i64 ll }) -> I64 -> I64
+state-below ll lll sl =
+  let il = wrapping-shl-i64 sl 3 in
+  wrapping-u64-to-i64 (if 0 <= il && il <= lll then load-le64-at ll il else 0)
+
+match-source: (out: Bytes) -> (ol: { l: I64 | l + 16 <= len-i64 out }) -> I64 -> I64 -> Unit
+match-source out ol to from =
+  if 0 <= from && from <= ol && 0 <= to && to <= ol then store-u128-at out to (load-u128-at out from) else ()
+
+#[decreases(n)]
+literal-write: (dst: Bytes) -> (dl: { l: I64 | l + 16 <= len-i64 dst }) -> I64 -> (src: Bytes) -> (sl: { l: I64 | l + 16 <= len-i64 src }) -> I64 -> I64 -> Unit
+literal-write dst dl d src sl s n =
+  if n <= 0 then ()
+  else
+    let _ = (if 0 <= s && s <= sl && 0 <= d && d <= dl then store-u128-at dst d (load-u128-at src s) else ()) in
+    literal-write dst dl (wrapping-add-i64 d 16) src sl (wrapping-add-i64 s 16) (wrapping-sub-i64 n 16)
+
+symbol-write: (out: Bytes) -> (ol: { l: I64 | l + 4 <= len-i64 out }) -> I64 -> U32 -> Unit
+symbol-write out ol o v = if 0 <= o && o <= ol then store-le32-at out o v else ()
+
+short-limit: Bytes -> I64
+short-limit b =
+  let n = len b in
+  if 16 <= n then to-i64 (n - 16) else -16
+
+table-size: I64 -> Nat
+table-size log =
+  let size = wrapping-shl-i64 1 (wrapping-i64-to-u32 log) in
+  if 0 <= size then from-i64 size else 0
+
+#[decreases(fuel)]
+counts-fuel: Bytes -> I64 -> I64 -> I64 -> I64
+counts-fuel src p remaining fuel =
+  if remaining <= 1 || fuel <= 0 then p
+  else counts-fuel src (wrapping-add-i64 p 1) (wrapping-sub-i64 remaining (byte-at src p)) (wrapping-sub-i64 fuel 1)
+
+#[decreases(n)]
+sequence-step: Bytes -> I64 -> I64 -> I64 -> I64
+sequence-step table p p-end n =
+  if n <= 0 then p
+  else sequence-step table (wrapping-sub-i64 p (byte-at table p)) p-end (wrapping-sub-i64 n 1)
+
+#[decreases(left)]
+block-step: Bytes -> I64 -> I64 -> I64
+block-step src at left =
+  let past = wrapping-add-i64 at (byte-at src at) in
+  let left2 = wrapping-sub-i64 (len-i64 src) past in
+  if left <= 0 || left2 < 0 || left <= left2 then at else block-step src past left2
+
+frame-unchecked: (limit: I64) -> (made: Bytes) -> Option { b: Bytes | len-i64 b <= limit }
+frame-unchecked limit made = if len-i64 made <= limit then Some made else None
+
+other-limit: (limit: I64) -> (size: I64) -> (made: Bytes) -> Option { b: Bytes | len-i64 b <= limit }
+other-limit limit size made = if len-i64 made <= size && len-i64 made <= limit then Some made else None

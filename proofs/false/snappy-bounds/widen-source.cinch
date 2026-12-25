@@ -1,0 +1,49 @@
+-- | False bounds: common/match.cinch's `widen` with one fault:
+-- a match that starts before the buffer is read there.
+-- Written by proofs/snappy_false.py.
+import data/bytes (get-u8-at, len, len-i64, load-le64-at, new, set-u8-at, store-le64-at)
+import data/machine (wrapping-add-i64, wrapping-sub-i64)
+import data/nat (to-i64)
+
+#[decreases(n)]
+copy-bytes: Bytes -> I64 -> Bytes -> I64 -> I64 -> Unit
+copy-bytes out d src s n =
+  if 0 < n && 0 <= s && s < len-i64 src && 0 <= d && d < len-i64 out then
+    let v = get-u8-at src s in
+    let _ = set-u8-at out d v in
+    copy-bytes out (wrapping-add-i64 d 1) src (wrapping-add-i64 s 1) (wrapping-sub-i64 n 1)
+  else ()
+
+#[decreases(n)]
+copy-words: (ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (d: I64) -> (s: I64) -> (n: I64) -> Unit
+copy-words out ol olim d s n =
+  if 0 < n then
+    if 0 <= s && s <= olim && 0 <= d && d <= olim then
+      let w = load-le64-at out s in
+      let _ = store-le64-at out d w in
+      copy-words out ol olim (wrapping-add-i64 d 8) (wrapping-add-i64 s 8) (wrapping-sub-i64 n 8)
+    else copy-bytes out d out s n
+  else ()
+
+#[decreases(n)]
+widen: (ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (d: I64) -> (s: I64) -> (n: I64) -> Unit
+widen out ol olim d s n =
+  let gap = wrapping-sub-i64 d s in
+  if 8 <= gap then copy-words out ol olim d s n
+  else if 0 < n && 1 <= gap then
+    if s <= olim && 0 <= d && d <= olim then
+      let w = load-le64-at out s in
+      let _ = store-le64-at out d w in
+      widen out ol olim (wrapping-add-i64 d gap) s (wrapping-sub-i64 n gap)
+    else copy-bytes out d out s n
+  else ()
+
+main: [IO] Int
+main =
+  let b = new 32 in
+  let c = new 32 in
+  if 16 <= len b && 16 <= len c then
+    let sl = len b - 16 in
+    let ol = len c - 16 in
+    let _ = widen c ol (to-i64 ol) 0 (-1) 4 in 0
+  else 1

@@ -48,6 +48,18 @@ said crc r = case r of
     ZstdLimit -> "limit"
     _ -> concat "refused " (zstd-error-message e)
 
+-- The two below give the plain result type, which `each` takes.
+
+capped: Bytes -> Result ZstdError Bytes
+capped src = case zstd-decompress-limit cap src of
+  Ok b -> Ok b
+  Err e -> Err e
+
+with-dict: Bytes -> Bytes -> Result ZstdError Bytes
+with-dict dict src = case zstd-decompress-dict dict no-limit src of
+  Ok b -> Ok b
+  Err e -> Err e
+
 each: Bytes -> (Bytes -> Result ZstdError Bytes) -> List String -> Int -> [IO] Int
 each crc f paths worst = case paths of
   Nil -> worst
@@ -68,15 +80,15 @@ main = do
   case words of
     Ok ws -> case ws of
       Cons mode paths ->
-        if mode == "plain" then each crc (\s -> zstd-decompress s) paths 0
-        else if mode == "cap" then each crc (\s -> zstd-decompress-limit cap s) paths 0
+        if mode == "plain" then each crc zstd-decompress paths 0
+        else if mode == "cap" then each crc capped paths 0
         else if mode == "dict" then
           (case paths of
             Cons d rest -> do
               got <- read-all d
               case got of
                 None -> 2
-                Some dict -> each crc (\s -> zstd-decompress-dict dict no-limit s) rest 0
+                Some dict -> each crc (with-dict dict) rest 0
             Nil -> 64)
         else 64
       Nil -> 64

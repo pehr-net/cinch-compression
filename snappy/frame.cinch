@@ -1,0 +1,203 @@
+-- Upstream (upstream.json): google/snappy 1.3.1 at 9c28114a3, framing_format.txt.
+-- | Snappy's framing format (google/snappy, framing_format.txt): a stream identifier, then
+-- chunks of at most 65,536 bytes of output, compressed or not, each with a masked CRC-32C of its
+-- output; padding and the reserved chunks a reader may skip.
+--
+-- The chunks' sizes come first, so a first pass over their headers finds the output's length
+-- and every fault of structure, the output is allocated once, and a second pass fills it. The
+-- reference ships the format's description and no code for it.
+
+import common/bytes (byte-at, byte-put, le32, shl)
+import common/match (copy-run, roomy)
+import data/bytes (copy-range, get-u8-at, len, len-i64, load-le64-at, new)
+import data/machine (
+  bit-and-i64, bit-or-i64, bit-xor-u32, ne-i64, u32-to-i64, wrapping-add-i64, wrapping-shr-i64,
+  wrapping-sub-i64)
+import data/nat (div, from-i64)
+import data/result (Err, Ok, Result)
+import prim/simd-ext (hw-crc32c-u64, hw-crc32c-u8)
+import snappy/block (
+  SnappyCorrupt, SnappyError, SnappyLimit, SnappyTruncated, decode, output-for, reachable, varint,
+  verdict)
+import snappy/compress as c
+
+export frame-compress, frame-decompress, frame-decompress-limit
+
+-- | Three bytes at `i`, low byte first.
+le24: Bytes -> I64 -> I64
+le24 b i = bit-or-i64 (byte-at b i) (bit-or-i64 (shl (byte-at b (wrapping-add-i64 i 1)) 8) (shl (byte-at b (wrapping-add-i64 i 2)) 16))
+
+put-le24: Bytes -> I64 -> I64 -> Unit
+put-le24 b i v =
+  let _ = byte-put b i v in
+  let _ = byte-put b (wrapping-add-i64 i 1) (wrapping-shr-i64 v 8) in
+  byte-put b (wrapping-add-i64 i 2) (wrapping-shr-i64 v 16)
+
+-- | The CRC-32C register `crc` after `b[at .. stop)`, eight bytes at a time and then one.
+#[decreases(stop - at)]
+crc32c: Bytes -> I64 -> I64 -> U32 -> U32
+crc32c b at stop crc =
+  let bn = len-i64 b in
+  if at < stop && 0 <= at && at < bn then
+    if 8 <= wrapping-sub-i64 stop at && 8 <= bn && from-i64 at <= from-i64 bn - 8 then
+      crc32c b (wrapping-add-i64 at 8) stop (hw-crc32c-u64 crc (load-le64-at b at))
+    else crc32c b (wrapping-add-i64 at 1) stop (hw-crc32c-u8 crc (get-u8-at b at))
+  else crc
+
+-- | The masked CRC-32C of `b[at .. at + n)` (framing_format.txt, section 3).
+checksum: Bytes -> I64 -> I64 -> I64
+checksum b at n =
+  let c = u32-to-i64 (bit-xor-u32 (crc32c b at (wrapping-add-i64 at n) 4294967295) 4294967295) in
+  let turned = bit-or-i64 (wrapping-shr-i64 c 15) (bit-and-i64 (shl c 17) 4294967295) in
+  bit-and-i64 (wrapping-add-i64 turned 2726488792) 4294967295
+
+-- | The most output a chunk may hold.
+chunk-most: I64
+chunk-most = 65536
+
+-- | Whether the chunk body at `i` is the stream identifier's, "sNaPpY".
+identifier: Bytes -> I64 -> Bool
+identifier b i = le24 b i == 6377075 && le24 b (wrapping-add-i64 i 3) == 5861456
+
+-- | The output's length a chunk of data in `src[held .. next)` states, and the length of that
+-- statement: a stored chunk states it by its own size.
+chunk-size: Bytes -> I64 -> I64 -> I64 -> (I64, I64)
+chunk-size src kind held next =
+  if kind == 1 then (wrapping-sub-i64 next held, 0) else varint src held next 0 0
+
+-- | The error of a block that did not decode.
+undecoded: Result SnappyError Bytes -> Result SnappyError I64
+undecoded r = case r of
+  Err e -> Err e
+  Ok _ -> Err (SnappyCorrupt "invalid block")
+
+-- | The output's length, when the chunks from `ip` on are sound as far as their headers say;
+-- `total` is what the chunks before hold.
+#[decreases(len-i64 src - ip)]
+measure: Bytes -> I64 -> I64 -> Result SnappyError I64
+measure src ip total =
+  let sn = len-i64 src in
+  if sn <= ip then Ok total
+  else
+    let kind = byte-at src ip in
+    let n = le24 src (wrapping-add-i64 ip 1) in
+    let body = wrapping-add-i64 ip 4 in
+    let next = wrapping-add-i64 body n in
+    if ip == 0 && ne-i64 kind 255 then Err (SnappyCorrupt "missing stream identifier")
+    else if next <= ip || sn < next then Err SnappyTruncated
+    else if kind == 255 then
+      if n == 6 && identifier src body then measure src next total else Err (SnappyCorrupt "invalid stream identifier")
+    else if 128 <= kind then measure src next total
+    else if 1 < kind then Err (SnappyCorrupt "unknown chunk type")
+    else if n < 4 then Err (SnappyCorrupt "chunk without a checksum")
+    else
+      let held = wrapping-add-i64 body 4 in
+      case chunk-size src kind held next of
+        (size, at) ->
+          if at == -1 then Err SnappyTruncated
+          else if at < 0 || size < 0 then Err (SnappyCorrupt "invalid length")
+          else if chunk-most < size then Err (SnappyCorrupt "chunk past 65536 bytes")
+          else if kind == 1 || reachable (wrapping-sub-i64 (wrapping-sub-i64 n 4) at) size then
+            measure src next (wrapping-add-i64 total size)
+          else Err (SnappyCorrupt "length past what the input can hold")
+
+-- | Fill `out` from `op` with the chunks in `src[ip .. sn)`, which `measure` has read.
+#[decreases(sn - ip)]
+fill: Bytes -> I64 -> I64 -> Bytes -> I64 -> Result SnappyError I64
+fill src sn ip out op =
+  if sn <= ip then Ok op
+  else
+    let kind = byte-at src ip in
+    let n = le24 src (wrapping-add-i64 ip 1) in
+    let body = wrapping-add-i64 ip 4 in
+    let next = wrapping-add-i64 body n in
+    if next <= ip then Err SnappyTruncated
+    else if 1 < kind then fill src sn next out op
+    else
+      let held = wrapping-add-i64 body 4 in
+      let want = le32 src body in
+      if kind == 1 then
+        let size = wrapping-sub-i64 n 4 in
+        let _ = copy-run out op src held size in
+        if checksum out op size == want then fill src sn next out (wrapping-add-i64 op size)
+        else Err (SnappyCorrupt "checksum mismatch")
+      else case varint src held next 0 0 of
+        (size, at) ->
+          let end = wrapping-add-i64 op size in
+          let code = decode src (wrapping-add-i64 held at) next out op end in
+          if ne-i64 code 0 then undecoded (verdict code out)
+          else if checksum out op size == want then fill src sn next out end
+          else Err (SnappyCorrupt "checksum mismatch")
+
+-- | What a stream whose chunks do not fill the length `measure` found is refused with.
+unfilled: SnappyError
+unfilled = SnappyCorrupt "chunks do not fill the output"
+
+-- | The framed stream `src` decompressed, refused past `limit` bytes of output.
+frame-decompress-limit: I64 -> Bytes -> Result SnappyError Bytes
+frame-decompress-limit limit src =
+  if len-i64 src < 1 then Err SnappyTruncated
+  else case measure src 0 0 of
+    Err e -> Err e
+    Ok n ->
+      if limit < n then Err SnappyLimit
+      else if n < 0 then Err (SnappyCorrupt "invalid length")
+      else
+        let size = from-i64 n in
+        let room = roomy src in
+        if 16 <= size then
+          let out = output-for limit n in
+          case fill room (len-i64 src) 0 out 0 of
+            Err e -> Err e
+            Ok op -> if op == n then Ok out else Err unfilled
+        else
+          let wide = new 16 in
+          case fill room (len-i64 src) 0 wide 0 of
+            Err e -> Err e
+            Ok op ->
+              let out = output-for limit n in
+              let _ = (if size <= len wide && size <= len out then copy-range out wide 0 0 size else ()) in
+              if op == n then Ok out else Err unfilled
+
+-- | The framed stream `src` decompressed.
+frame-decompress: Bytes -> Result SnappyError Bytes
+frame-decompress src = frame-decompress-limit 9223372036854775807 src
+
+-- | The chunks for `src[ip .. sn)`, written at `op`; the position after them. A block that
+-- saves less than an eighth is stored as it is, as the snap crate does.
+#[decreases(sn - ip)]
+chunks: Bytes -> I64 -> I64 -> Bytes -> Bytes -> I64 -> I64
+chunks src sn ip t out op =
+  if sn <= ip then op
+  else
+    let left = wrapping-sub-i64 sn ip in
+    let n = (if chunk-most < left then chunk-most else left) in
+    let stop = wrapping-add-i64 ip n in
+    let held = wrapping-add-i64 op 8 in
+    let end = c/compress-into src ip stop t out held in
+    let small = end < wrapping-sub-i64 (wrapping-add-i64 held n) (wrapping-shr-i64 n 3) in
+    let _ = (if small then () else copy-run out held src ip n) in
+    let last = (if small then end else wrapping-add-i64 held n) in
+    let _ = byte-put out op (if small then 0 else 1) in
+    let _ = put-le24 out (wrapping-add-i64 op 1) (wrapping-sub-i64 last (wrapping-add-i64 op 4)) in
+    let sum = checksum src ip n in
+    let _ = put-le24 out (wrapping-add-i64 op 4) sum in
+    let _ = byte-put out (wrapping-add-i64 op 7) (wrapping-shr-i64 sum 24) in
+    if stop <= ip then op else chunks src sn stop t out last
+
+-- | `src` compressed as a framed stream.
+frame-compress: Bytes -> Bytes
+frame-compress src =
+  let n = len src in
+  let wide = new (76600 + n + 8 * (div n 65536 + 1)) in
+  let _ = put-le24 wide 0 1791 in
+  let _ = byte-put wide 3 0 in
+  let _ = put-le24 wide 4 6377075 in
+  let _ = put-le24 wide 7 5861456 in
+  let end = chunks (roomy src) (len-i64 src) 0 (c/new-table ()) wide 10 in
+  if 0 <= end then
+    let size = from-i64 end in
+    let out = new size in
+    let _ = (if size <= len wide then copy-range out wide 0 0 size else ()) in
+    out
+  else new 0
