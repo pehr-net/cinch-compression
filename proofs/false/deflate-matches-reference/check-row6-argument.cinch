@@ -1,0 +1,27 @@
+-- | False matches-reference: row6 with 56 for 48 in the last argument it reads. The same law is proved as the port has it.
+
+import data/machine (bit-and-i64)
+
+shr: I64 -> I64 -> I64
+shr x n = wrapping-shr-i64 x (wrapping-i64-to-u32 n)
+
+low: I64 -> I64
+low x = bit-and-i64 x 255
+
+add-a: I64 -> I64 -> I64
+add-a x y = wrapping-add-i64 x y
+
+add-c: I64 -> I64 -> I64
+add-c x y = wrapping-add-i64 x y
+
+proof assoc: (x: I64) -> (y: I64) -> (z: I64) -> wrapping-add-i64 x (wrapping-add-i64 y z) == wrapping-add-i64 (wrapping-add-i64 x y) z
+assoc x y z = by bv_decide
+proof add-a-open: (x: I64) -> (y: I64) -> add-a x y == (wrapping-add-i64 x y)
+add-a-open x y = by bv_decide
+proof add-c-open: (x: I64) -> (y: I64) -> add-c x y == (wrapping-add-i64 x y)
+add-c-open x y = by bv_decide
+proof row6: (p: I64) -> (a: I64) -> (w: I64) -> (add-c (add-a p a) (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (low (shr w 0)) (low (shr w 8))) (low (shr w 16))) (low (shr w 24))) (low (shr w 32))) (low (shr w 40))) (low (shr w 48)))) == (wrapping-add-i64 p (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 a (low (shr w 0))) (low (shr w 8))) (low (shr w 16))) (low (shr w 24))) (low (shr w 32))) (low (shr w 40))) (low (shr w 56))))
+row6 p a w = by simp [add-c-open, add-a-open, assoc]
+
+main: Unit -> Int
+main _ = 0

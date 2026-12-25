@@ -1,0 +1,22 @@
+-- | False matches-reference: word-a-by with byte 6 summed twice and byte 7 never. The same law is proved as the port has it.
+
+import data/machine (bit-and-i64)
+import deflate/check (adler-word-a)
+
+shr: I64 -> I64 -> I64
+shr x n = wrapping-shr-i64 x (wrapping-i64-to-u32 n)
+
+shl: I64 -> I64 -> I64
+shl x n = wrapping-shl-i64 x (wrapping-i64-to-u32 n)
+
+low: I64 -> I64
+low x = bit-and-i64 x 255
+
+pack8: I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64
+pack8 x0 x1 x2 x3 x4 x5 x6 x7 = bit-or-i64 (bit-or-i64 (bit-or-i64 (bit-or-i64 (bit-or-i64 (bit-or-i64 (bit-or-i64 (low x0) (shl (low x1) 8)) (shl (low x2) 16)) (shl (low x3) 24)) (shl (low x4) 32)) (shl (low x5) 40)) (shl (low x6) 48)) (shl (low x7) 56)
+
+proof word-a-by: (a: I64) -> (w: I64) -> (h0: w == pack8 (shr w 0) (shr w 8) (shr w 16) (shr w 24) (shr w 32) (shr w 40) (shr w 48) (shr w 56)) -> (h1: adler-word-a a (pack8 (shr w 0) (shr w 8) (shr w 16) (shr w 24) (shr w 32) (shr w 40) (shr w 48) (shr w 56)) == (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 a (low (shr w 0))) (low (shr w 8))) (low (shr w 16))) (low (shr w 24))) (low (shr w 32))) (low (shr w 40))) (low (shr w 48))) (low (shr w 56)))) -> adler-word-a a w == (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 a (low (shr w 0))) (low (shr w 8))) (low (shr w 16))) (low (shr w 24))) (low (shr w 32))) (low (shr w 40))) (low (shr w 48))) (low (shr w 48)))
+word-a-by a w h0 h1 = by grind
+
+main: Unit -> Int
+main _ = 0

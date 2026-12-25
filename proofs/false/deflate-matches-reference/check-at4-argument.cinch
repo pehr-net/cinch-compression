@@ -1,0 +1,21 @@
+-- | False matches-reference: at4 with 7 for 8191 in the last argument it reads. The same law is proved as the port has it.
+
+import data/machine (bit-and-i64)
+import deflate/check (top-lane)
+
+shr: I64 -> I64 -> I64
+shr x n = wrapping-shr-i64 x (wrapping-i64-to-u32 n)
+
+shl: I64 -> I64 -> I64
+shl x n = wrapping-shl-i64 x (wrapping-i64-to-u32 n)
+
+low: I64 -> I64
+low x = bit-and-i64 x 255
+
+proof join: (r: I64) -> (u: I64) -> (q: I64) -> (v: I64) -> top-lane (wrapping-add-i64 (wrapping-add-i64 (bit-and-i64 r 140737488355327) (shl (bit-and-i64 u 8191) 48)) (wrapping-add-i64 (bit-and-i64 q 140737488355327) (shl (bit-and-i64 v 8191) 48))) == (wrapping-add-i64 (bit-and-i64 u 8191) (bit-and-i64 v 8191))
+join r u q v = by bv_decide
+proof at4: (w: I64) -> top-lane (wrapping-add-i64 (wrapping-add-i64 (bit-and-i64 (bit-or-i64 (bit-or-i64 (wrapping-mul-i64 (low (shr w 0)) 2) (shl (wrapping-add-i64 (wrapping-mul-i64 (low (shr w 0)) 4) (wrapping-mul-i64 (low (shr w 16)) 2)) 16)) (shl (wrapping-add-i64 (wrapping-add-i64 (wrapping-mul-i64 (low (shr w 0)) 6) (wrapping-mul-i64 (low (shr w 16)) 4)) (wrapping-mul-i64 (low (shr w 32)) 2)) 32)) 140737488355327) (shl (bit-and-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-mul-i64 (low (shr w 0)) 8) (wrapping-mul-i64 (low (shr w 16)) 6)) (wrapping-mul-i64 (low (shr w 32)) 4)) (wrapping-mul-i64 (low (shr w 48)) 2)) 8191) 48)) (wrapping-add-i64 (bit-and-i64 (bit-or-i64 (bit-or-i64 (low (shr w 8)) (shl (wrapping-add-i64 (wrapping-mul-i64 (low (shr w 8)) 3) (low (shr w 24))) 16)) (shl (wrapping-add-i64 (wrapping-add-i64 (wrapping-mul-i64 (low (shr w 8)) 5) (wrapping-mul-i64 (low (shr w 24)) 3)) (low (shr w 40))) 32)) 140737488355327) (shl (bit-and-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-mul-i64 (low (shr w 8)) 7) (wrapping-mul-i64 (low (shr w 24)) 5)) (wrapping-mul-i64 (low (shr w 40)) 3)) (low (shr w 56))) 8191) 48))) == (wrapping-add-i64 (bit-and-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-mul-i64 (low (shr w 0)) 8) (wrapping-mul-i64 (low (shr w 16)) 6)) (wrapping-mul-i64 (low (shr w 32)) 4)) (wrapping-mul-i64 (low (shr w 48)) 2)) 8191) (bit-and-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-mul-i64 (low (shr w 8)) 7) (wrapping-mul-i64 (low (shr w 24)) 5)) (wrapping-mul-i64 (low (shr w 40)) 3)) (low (shr w 56))) 7))
+at4 w = by simp [join]
+
+main: Unit -> Int
+main _ = 0
