@@ -178,9 +178,10 @@ verdicts are the description's, and python-snappy's stream reader reads what we 
 python-snappy 0.5's CRC-32C crashes on Python 3.14; the driver lends it its own.
 
 The `snappy-guards` step asks what those cases would miss: it takes each check out of the codec
-in turn and runs them again. Of 168 such versions, made before the compressor's present form, 127
-fail a case, 8 compress to correct output of another size, and 33 pass everything. By reading, most of the 33 change only which error is
-reported, repeat another check or choose between two right routes. Three are worth knowing: no
+in turn and runs them again. Of the 192 such versions that Stage 3 accepts, 142 fail a case, 9
+compress to correct output of another size, and 41 pass everything. By reading, most of the 41
+change only which error is reported, repeat another check or choose between two right routes.
+Three are worth knowing: no
 case covers the refusal to compress 4 GiB or more, which takes more memory than the runs have;
 none tells an output past the caller's limit from one inside it, which the bounded-output claim
 does; and nothing found reaches the framed reader's last check that the chunks filled the output.
