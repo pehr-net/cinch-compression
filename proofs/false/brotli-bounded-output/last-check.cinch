@@ -1,0 +1,12 @@
+-- | False bounded-output: brotli/decompress.cinch's `decompress-limit`, cut down, handing back
+-- the output without comparing its length with the limit.
+import data/bytes (len-i64, new)
+import data/option (None, Option, Some)
+
+last-check: (limit: I64) -> (out: Bytes) -> Option { b: Bytes | len-i64 b <= limit }
+last-check limit out = if 0 <= limit then Some out else None
+
+main: [IO] Int
+main = case last-check 4 (new 4) of
+  Some _ -> 0
+  None -> 1

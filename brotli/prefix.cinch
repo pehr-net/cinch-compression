@@ -1,0 +1,360 @@
+-- Upstream (upstream.json): google/brotli v1.2.1 at db24a98ae, decode.c, huffman.c.
+-- | brotli's bits and prefix codes (RFC 7932, sections 1.5 and 3): the bits at a position, and a
+-- code read from its description into a lookup table.
+--
+-- A position is a count of bits from the input's start, the lowest bit of a byte first. A
+-- function that reads returns the position after what it read, or, when the stream ends or breaks
+-- there, a fault: a negative number, the reference decoder's own code for it
+-- (BrotliDecoderErrorCode in google/brotli's decode.h) wherever it has one.
+--
+-- What is refused is what the reference refuses, in the order it looks. A code is complete or
+-- refused, so a table has an entry for every run of bits.
+
+import common/bytes (byte-at, byte-put, load4, shl, shr, store4)
+import data/bytes (len-i64, load-le64-at)
+import data/machine (leading-zeros-u64, reverse-bits-u32)
+import data/string as string
+
+export bits-at, window, take, number-at
+export f-truncated, f-limit, f-trailing, f-stuck
+export table-words, word-get, word-put, lookup, read-prefix, fill-bytes
+
+f-truncated: I64
+f-truncated = -40
+
+f-limit: I64
+f-limit = -41
+
+f-trailing: I64
+f-trailing = -42
+
+-- | A step that used no input and made no output, which no stream can cause.
+f-stuck: I64
+f-stuck = -43
+
+-- Bits ---------------------------------------------------------------------------------
+
+-- | The bits from position `p`, lowest first, 57 of them or more; zeros past the end.
+window: (src: Bytes) -> (lim: { l: I64 | l + 8 <= len-i64 src }) -> I64 -> I64
+window src lim p =
+  let i = shr p 3 in
+  let w = (if 0 <= i && i <= lim then load-le64-at src i else tail-word src i 0 0) in
+  wrapping-u64-to-i64 (wrapping-shr-u64 w (wrapping-i64-to-u32 (bit-and-i64 p 7)))
+
+-- | The 8 bytes at `i`, first byte lowest, zeros past the end.
+#[decreases(8 - k)]
+tail-word: Bytes -> I64 -> I64 -> I64 -> U64
+tail-word src i k acc =
+  if k < 8 then
+    tail-word src i (wrapping-add-i64 k 1) (bit-or-i64 acc (shl (byte-at src (wrapping-add-i64 i k)) (shl k 3)))
+  else wrapping-i64-to-u64 acc
+
+-- | The low `n` bits (0 to 24) of `w`.
+take: I64 -> I64 -> I64
+take w n = bit-and-i64 w (wrapping-sub-i64 (shl 1 n) 1)
+
+-- | The `n` bits (0 to 24) at `p` as a number, or f-truncated when the input ends before the
+-- last of them.
+bits-at: (src: Bytes) -> (lim: { l: I64 | l + 8 <= len-i64 src }) -> (bits: I64) -> (p: I64) -> (n: I64) -> I64
+bits-at src lim bits p n =
+  if bits < wrapping-add-i64 p n then f-truncated else take (window src lim p) n
+
+-- | A number from 1 to 256 in the code of section 9.2 (NBLTYPES, NTREES), and the position after
+-- it.
+number-at: (src: Bytes) -> (lim: { l: I64 | l + 8 <= len-i64 src }) -> (bits: I64) -> (p: I64) -> (I64, I64)
+number-at src lim bits p =
+  let more = bits-at src lim bits p 1 in
+  if more < 0 then (0, f-truncated)
+  else if more == 0 then (1, wrapping-add-i64 p 1)
+  else
+    let k = bits-at src lim bits (wrapping-add-i64 p 1) 3 in
+    if k < 0 then (0, f-truncated)
+    else
+      let v = bits-at src lim bits (wrapping-add-i64 p 4) k in
+      if v < 0 then (0, f-truncated)
+      else (wrapping-add-i64 (wrapping-add-i64 1 (shl 1 k)) v, wrapping-add-i64 (wrapping-add-i64 p 4) k)
+
+-- Tables --------------------------------------------------------------------------------
+--
+-- A table is 32-bit words. Its first 256 are looked up by the next 8 bits: `symbol << 8 | length`
+-- for a code of up to 8 bits; for longer ones, `at << 8 | 128 | b`, and the word is `at` past the
+-- table's start and the `b` bits after those 8 further. A code of one symbol has length 0.
+
+-- | The most words a table takes, for the largest alphabet, 704 symbols of up to 15 bits: the
+-- largest over every complete code, by exhaustive search. The same search gives the reference's
+-- own figures for its smaller alphabets (BROTLI_HUFFMAN_MAX_SIZE_26, 258 and 272).
+table-words: I64
+table-words = 1080
+
+word-get: (t: Bytes) -> (lim: { l: I64 | l + 4 <= len-i64 t }) -> I64 -> I64
+word-get t lim i = u32-to-i64 (load4 t lim (shl i 2))
+
+word-put: (t: Bytes) -> (lim: { l: I64 | l + 4 <= len-i64 t }) -> I64 -> I64 -> Unit
+word-put t lim i v = store4 t lim (shl i 2) (wrapping-i64-to-u32 v)
+
+-- | The word of the code at the front of `w`, in the table at `base`: `symbol << 8 | length`.
+lookup: (t: Bytes) -> (lim: { l: I64 | l + 4 <= len-i64 t }) -> I64 -> I64 -> I64
+lookup t lim base w =
+  let e = word-get t lim (wrapping-add-i64 base (bit-and-i64 w 255)) in
+  if bit-and-i64 e 128 == 0 then e
+  else word-get t lim (wrapping-add-i64 (wrapping-add-i64 base (shr e 8)) (take (shr w 8) (bit-and-i64 e 127)))
+
+-- | Bytes `i` to `stop` set to `v`.
+#[decreases(stop - i)]
+fill-bytes: Bytes -> I64 -> I64 -> I64 -> Unit
+fill-bytes b i stop v =
+  if i < stop then
+    let _ = byte-put b i v in
+    fill-bytes b (wrapping-add-i64 i 1) stop v
+  else ()
+
+-- | Every `step`th word from `i`, up to `stop`, set to `v`.
+#[decreases(stop - i)]
+stripe: (t: Bytes) -> (lim: { l: I64 | l + 4 <= len-i64 t }) -> (i: I64) -> (stop: I64) -> (step: I64) -> (v: I64) -> Unit
+stripe t lim i stop step v =
+  if i < stop then
+    let _ = word-put t lim i v in
+    let next = wrapping-add-i64 i step in
+    if next <= i || stop <= next then () else stripe t lim next stop step v
+  else ()
+
+-- The words of `work`, where a table is made: 0 to 15, how many codes there are of each length;
+-- 16 to 31, where each length's symbols start among those from 32 on, which are the symbols that
+-- have a code, by length and then in order.
+
+starts-at: I64
+starts-at = 16
+
+sorted-at: I64
+sorted-at = 32
+
+-- | Each symbol's length counted.
+#[decreases(n - s)]
+tally: (lens: Bytes) -> (n: I64) -> (s: I64) -> (work: Bytes) -> (wlim: { l: I64 | l + 4 <= len-i64 work }) -> Unit
+tally lens n s work wlim =
+  if s < n then
+    let l = byte-at lens s in
+    let _ = (if 0 < l then word-put work wlim l (wrapping-add-i64 (word-get work wlim l) 1) else ()) in
+    tally lens n (wrapping-add-i64 s 1) work wlim
+  else ()
+
+-- | Where each length's symbols start, from length `l`; the number of symbols with a code.
+#[decreases(16 - l)]
+starts: (work: Bytes) -> (wlim: { l: I64 | l + 4 <= len-i64 work }) -> (l: I64) -> (sum: I64) -> I64
+starts work wlim l sum =
+  if l < 16 then
+    let _ = word-put work wlim (wrapping-add-i64 starts-at l) sum in
+    starts work wlim (wrapping-add-i64 l 1) (wrapping-add-i64 sum (word-get work wlim l))
+  else sum
+
+#[decreases(n - s)]
+sort: (lens: Bytes) -> (n: I64) -> (s: I64) -> (work: Bytes) -> (wlim: { l: I64 | l + 4 <= len-i64 work }) -> Unit
+sort lens n s work wlim =
+  if s < n then
+    let l = byte-at lens s in
+    let _ = (if 0 < l then
+               let at = word-get work wlim (wrapping-add-i64 starts-at l) in
+               let _ = word-put work wlim (wrapping-add-i64 sorted-at at) s in
+               word-put work wlim (wrapping-add-i64 starts-at l) (wrapping-add-i64 at 1)
+             else ()) in
+    sort lens n (wrapping-add-i64 s 1) work wlim
+  else ()
+
+-- | The low `n` bits (1 to 15) of `c` in the opposite order.
+reversed: I64 -> I64 -> I64
+reversed c n = shr (u32-to-i64 (reverse-bits-u32 (wrapping-i64-to-u32 c))) (wrapping-sub-i64 32 n)
+
+-- | How many bits past the first 8 the codes sharing them need, the shortest having `l`: `room`
+-- is what is left, at length `l`, of the space those 8 bits lead. Reference: NextTableBitSize.
+#[decreases(15 - l)]
+sub-bits: (work: Bytes) -> (wlim: { l: I64 | l + 4 <= len-i64 work }) -> (l: I64) -> (room: I64) -> I64
+sub-bits work wlim l room =
+  if l < 15 then
+    let left = wrapping-sub-i64 room (word-get work wlim l) in
+    if left <= 0 then wrapping-sub-i64 l 8
+    else sub-bits work wlim (wrapping-add-i64 l 1) (shl left 1)
+  else 7
+
+-- | The codes of the sorted symbols from the `k`th of `n` on: `code` is the next, counted at
+-- length `last`. The codes over 8 bits now being placed begin with the 8 bits `lead`, and have
+-- `b` bits more at `at`; `free` is the first word no code has.
+#[decreases(n - k)]
+place: (t: Bytes) -> (lim: { l: I64 | l + 4 <= len-i64 t }) -> (base: I64) -> (lens: Bytes) -> (work: Bytes) -> (wlim: { l: I64 | l + 4 <= len-i64 work }) -> (n: I64) -> (k: I64) -> (code: I64) -> (last: I64) -> (lead: I64) -> (at: I64) -> (b: I64) -> (free: I64) -> Unit
+place t lim base lens work wlim n k code last lead at b free =
+  if k < n then
+    let s = word-get work wlim (wrapping-add-i64 sorted-at k) in
+    let l = byte-at lens s in
+    let c = shl code (wrapping-sub-i64 l last) in
+    let r = reversed c l in
+    let e = bit-or-i64 (shl s 8) l in
+    let k1 = wrapping-add-i64 k 1 in
+    let c1 = wrapping-add-i64 c 1 in
+    if l <= 8 then
+      let _ = stripe t lim (wrapping-add-i64 base r) (wrapping-add-i64 base 256) (shl 1 l) e in
+      let _ = word-put work wlim l (wrapping-sub-i64 (word-get work wlim l) 1) in
+      place t lim base lens work wlim n k1 c1 l lead at b free
+    else
+      let low = bit-and-i64 r 255 in
+      let fresh = low /= lead in
+      let b1 = (if fresh then sub-bits work wlim l (shl 1 (wrapping-sub-i64 l 8)) else b) in
+      let at1 = (if fresh then free else at) in
+      let free1 = (if fresh then wrapping-add-i64 free (shl 1 b1) else free) in
+      let _ = (if fresh then word-put t lim (wrapping-add-i64 base low) (bit-or-i64 (shl at1 8) (bit-or-i64 128 b1)) else ()) in
+      let from = wrapping-add-i64 base at1 in
+      let _ = stripe t lim (wrapping-add-i64 from (shr r 8)) (wrapping-add-i64 from (shl 1 b1)) (shl 1 (wrapping-sub-i64 l 8)) e in
+      let _ = word-put work wlim l (wrapping-sub-i64 (word-get work wlim l) 1) in
+      place t lim base lens work wlim n k1 c1 l low at1 b1 free1
+  else ()
+
+-- | The table at `base` for the complete code whose lengths, for symbols under `n`, are `lens`
+-- (section 3.2).
+build: (t: Bytes) -> (lim: { l: I64 | l + 4 <= len-i64 t }) -> (base: I64) -> (lens: Bytes) -> (n: I64) -> (work: Bytes) -> (wlim: { l: I64 | l + 4 <= len-i64 work }) -> Unit
+build t lim base lens n work wlim =
+  let _ = stripe work wlim 0 32 1 0 in
+  let _ = tally lens n 0 work wlim in
+  let count = starts work wlim 1 0 in
+  let _ = sort lens n 0 work wlim in
+  place t lim base lens work wlim count 0 0 0 (-1) 0 0 256
+
+-- | The table at `base` of a code whose one symbol is `s`, sent in no bits.
+one-symbol: (t: Bytes) -> (lim: { l: I64 | l + 4 <= len-i64 t }) -> (base: I64) -> (s: I64) -> Unit
+one-symbol t lim base s = stripe t lim base (wrapping-add-i64 base 256) 1 (shl s 8)
+
+-- Descriptions --------------------------------------------------------------------------
+
+-- | A simple code's symbols (section 3.4) from the `i`th of `count`, `width` bits each, into
+-- `work` from word 0. Reference: ReadSimpleHuffmanSymbols.
+#[decreases(count - i)]
+symbols: (src: Bytes) -> (slim: { l: I64 | l + 8 <= len-i64 src }) -> (bits: I64) -> (p: I64) -> (n: I64) -> (width: I64) -> (count: I64) -> (i: I64) -> (work: Bytes) -> (wlim: { l: I64 | l + 4 <= len-i64 work }) -> I64
+symbols src slim bits p n width count i work wlim =
+  if i < count then
+    let s = bits-at src slim bits p width in
+    if s < 0 then f-truncated
+    else if n <= s then -4
+    else
+      let _ = word-put work wlim i s in
+      symbols src slim bits (wrapping-add-i64 p width) n width count (wrapping-add-i64 i 1) work wlim
+  else p
+
+simple: (src: Bytes) -> (slim: { l: I64 | l + 8 <= len-i64 src }) -> (bits: I64) -> (p: I64) -> (n: I64) -> (t: Bytes) -> (lim: { l: I64 | l + 4 <= len-i64 t }) -> (base: I64) -> (lens: Bytes) -> (work: Bytes) -> (wlim: { l: I64 | l + 4 <= len-i64 work }) -> I64
+simple src slim bits p n t lim base lens work wlim =
+  let two = bits-at src slim bits p 2 in
+  if two < 0 then f-truncated
+  else
+    let count = wrapping-add-i64 two 1 in
+    let width = wrapping-sub-i64 64 (u32-to-i64 (leading-zeros-u64 (wrapping-i64-to-u64 (wrapping-sub-i64 n 1)))) in
+    let q = symbols src slim bits (wrapping-add-i64 p 2) n width count 0 work wlim in
+    if q < 0 then q
+    else
+      let a = word-get work wlim 0 in
+      let b = word-get work wlim 1 in
+      let c = word-get work wlim 2 in
+      let d = word-get work wlim 3 in
+      if (2 <= count && a == b) || (3 <= count && (a == c || b == c)) || (count == 4 && (a == d || b == d || c == d)) then -5
+      else if count == 1 then
+        let _ = one-symbol t lim base a in
+        q
+      else
+        let skew = (if count == 4 then bits-at src slim bits q 1 else 0) in
+        if skew < 0 then f-truncated
+        else
+          let _ = fill-bytes lens 0 n 0 in
+          let _ = byte-put lens a (if count == 3 || skew == 1 then 1 else if count == 2 then 1 else 2) in
+          let _ = byte-put lens b (if count == 2 then 1 else 2) in
+          let _ = (if 3 <= count then byte-put lens c (if skew == 1 then 3 else 2) else ()) in
+          let _ = (if count == 4 then byte-put lens d (if skew == 1 then 3 else 2) else ()) in
+          let _ = build t lim base lens n work wlim in
+          if count == 4 then wrapping-add-i64 q 1 else q
+
+-- | The symbols of the code for code lengths, in the order their own lengths are sent (section
+-- 3.5), each as a letter, A for 0.
+order: String
+order = "BCDEAFRGQHIJKLMNOP"
+
+-- | Those lengths, from the `i`th on, into `lens`: the position after them, and how many are not
+-- 0. They end once the space they leave, `space` of 32, is used up. Reference:
+-- ReadCodeLengthCodeLengths.
+#[decreases(18 - i)]
+length-code: (src: Bytes) -> (slim: { l: I64 | l + 8 <= len-i64 src }) -> (bits: I64) -> (p: I64) -> (i: I64) -> (space: I64) -> (used: I64) -> (lens: Bytes) -> (I64, I64)
+length-code src slim bits p i space used lens =
+  if i < 18 && 0 < space then
+    let w = window src slim p in
+    let two = bit-and-i64 w 3 in
+    let three = bit-and-i64 w 4 == 0 in
+    let four = bit-and-i64 w 8 == 0 in
+    let v = (if two == 0 then 0 else if two == 1 then 4 else if two == 2 then 3 else if three then 2 else if four then 1 else 5) in
+    let q = wrapping-add-i64 p (if two < 3 then 2 else if three then 3 else 4) in
+    if bits < q then (f-truncated, 0)
+    else
+      let _ = byte-put lens (wrapping-sub-i64 (u8-to-i64 (string/get-u8-at order i)) 65) v in
+      if v == 0 then length-code src slim bits q (wrapping-add-i64 i 1) space used lens
+      else length-code src slim bits q (wrapping-add-i64 i 1) (wrapping-sub-i64 space (shr 32 v)) (wrapping-add-i64 used 1) lens
+  else if used == 1 || space == 0 then (p, used)
+  else (-6, 0)
+
+-- | The lengths of symbols `s` to `n`, read with the code at `base`, into `lens`. `prev` is the
+-- last length that was not 0; `rep` symbols were given by the repeat code `kind` just before,
+-- 0 when a length was. The lengths end once the space they leave, `space` of 32768, is used up;
+-- one that overshoots it is read on from, as the reference does, and refused at the end.
+-- Reference: ReadSymbolCodeLengths, ProcessRepeatedCodeLength.
+#[decreases(n - s)]
+code-lengths: (src: Bytes) -> (slim: { l: I64 | l + 8 <= len-i64 src }) -> (bits: I64) -> (p: I64) -> (t: Bytes) -> (lim: { l: I64 | l + 4 <= len-i64 t }) -> (base: I64) -> (n: I64) -> (s: I64) -> (prev: I64) -> (rep: I64) -> (kind: I64) -> (space: I64) -> (lens: Bytes) -> I64
+code-lengths src slim bits p t lim base n s prev rep kind space lens =
+  if s < n && space /= 0 then
+    let w = window src slim p in
+    let e = lookup t lim base w in
+    let c = shr e 8 in
+    let l = bit-and-i64 e 127 in
+    let q = wrapping-add-i64 p l in
+    if bits < q then f-truncated
+    else if c < 16 then
+      let _ = byte-put lens s c in
+      if c == 0 then code-lengths src slim bits q t lim base n (wrapping-add-i64 s 1) prev 0 0 space lens
+      else code-lengths src slim bits q t lim base n (wrapping-add-i64 s 1) c 0 0 (wrapping-sub-i64 space (shr 32768 c)) lens
+    else
+      let extra = wrapping-sub-i64 c 14 in
+      let q1 = wrapping-add-i64 q extra in
+      if bits < q1 then f-truncated
+      else
+        let v = (if c == 16 then prev else 0) in
+        let old = (if kind == c then rep else 0) in
+        let more = wrapping-add-i64 (take (shr w l) extra) 3 in
+        let rep1 = (if 0 < old then wrapping-add-i64 (shl (wrapping-sub-i64 old 2) extra) more else more) in
+        let span = wrapping-sub-i64 rep1 old in
+        let next = wrapping-add-i64 s span in
+        if next <= s || n < next then -7
+        else
+          let _ = fill-bytes lens s next v in
+          let space1 = (if v == 0 then space else wrapping-sub-i64 space (shl span (wrapping-sub-i64 15 v))) in
+          code-lengths src slim bits q1 t lim base n next prev rep1 c space1 lens
+  else if space == 0 then p
+  else -7
+
+-- | The prefix code described at `p`, for an alphabet of `n` symbols (2 to 704), into the table at
+-- `base` of `t` (sections 3.4 and 3.5). `lens`, 704 bytes, and `work`, 736 words, are for its use.
+-- Reference: ReadHuffmanCode.
+read-prefix: (src: Bytes) -> (slim: { l: I64 | l + 8 <= len-i64 src }) -> (bits: I64) -> (p: I64) -> (n: I64) -> (t: Bytes) -> (lim: { l: I64 | l + 4 <= len-i64 t }) -> (base: I64) -> (lens: Bytes) -> (work: Bytes) -> (wlim: { l: I64 | l + 4 <= len-i64 work }) -> I64
+read-prefix src slim bits p n t lim base lens work wlim =
+  let skip = bits-at src slim bits p 2 in
+  let p1 = wrapping-add-i64 p 2 in
+  if skip < 0 then f-truncated
+  else if skip == 1 then simple src slim bits p1 n t lim base lens work wlim
+  else
+    let _ = fill-bytes lens 0 18 0 in
+    case length-code src slim bits p1 skip 32 0 lens of
+      (q, used) ->
+        if q < 0 then q
+        else
+          let _ = (if used == 1 then one-symbol t lim base (only lens 0) else build t lim base lens 18 work wlim) in
+          let _ = fill-bytes lens 0 n 0 in
+          let r = code-lengths src slim bits q t lim base n 0 8 0 0 32768 lens in
+          if r < 0 then r
+          else
+            let _ = build t lim base lens n work wlim in
+            r
+
+-- | The first of the 18 symbols from `s` on that has a length.
+#[decreases(18 - s)]
+only: Bytes -> I64 -> I64
+only lens s =
+  if s < 18 then (if byte-at lens s == 0 then only lens (wrapping-add-i64 s 1) else s) else 0

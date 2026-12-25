@@ -45,9 +45,16 @@ bzip2/ (bzip2)
     The decompressor follows it, the format having no other definition. bzip2/randtable.cinch
     holds the numbers of its randtable.c.
 
+brotli/ (Brotli)
+  google/brotli v1.2.1, MIT, brotli/LICENSE.brotli
+    Copyright (c) 2009, 2010, 2013-2016 by the Brotli Authors.
+    The decompressor is written from RFC 7932. Which input is refused, in what order and under
+    what name, and the layout of the decoding tables, follow decode.c and huffman.c.
+    brotli/tables.cinch holds the format's static dictionary, copied from its dictionary.bin.
+
 Fetched at a pin to test or measure with, and never copied into this repository: the reference
 libraries' test files, the Silesia corpus, and the crates and packages the codecs are compared with.
 
-Not affiliated with or endorsed by the libdeflate, zlib, Zstandard, lz4_flex, LZ4, Snappy, bzip2 or
-Cinch projects, their authors, Meta Platforms or Google, or the authors of any library this is
+Not affiliated with or endorsed by the libdeflate, zlib, Zstandard, lz4_flex, LZ4, Snappy, bzip2,
+Brotli or Cinch projects, their authors, Meta Platforms or Google, or the authors of any library this is
 measured against.

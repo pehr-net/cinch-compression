@@ -1,0 +1,16 @@
+-- | False terminates: brotli/decompress.cinch's `run`, cut down, without the test that a step
+-- moved the mark on: a command that takes no bits and writes nothing goes round for ever.
+import common/bytes (byte-at, shl)
+import data/bytes (new)
+import data/machine (bit-and-i64)
+
+#[decreases(end - mark)]
+command-step: (tabs: Bytes) -> (end: I64) -> (p: I64) -> (op: I64) -> (mark: I64) -> I64
+command-step tabs end p op mark =
+  let q = wrapping-add-i64 p (bit-and-i64 (byte-at tabs p) 127) in
+  let mark1 = shl (wrapping-add-i64 q op) 1 in
+  if end < mark1 then -43 else command-step tabs end q op mark1
+
+main: [IO] Int
+main =
+  if command-step (new 4) 8 9 0 0 == -43 then 0 else 1

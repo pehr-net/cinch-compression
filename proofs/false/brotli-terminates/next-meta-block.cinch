@@ -1,0 +1,14 @@
+-- | False terminates: brotli/decompress.cinch's `blocks`, cut down, going on from where a
+-- meta-block says it ended without the test that this is past where it began.
+import common/bytes (byte-at)
+import data/bytes (new)
+
+#[decreases(bits - p)]
+next-meta-block: (ends: Bytes) -> (bits: I64) -> (p: I64) -> I64
+next-meta-block ends bits p =
+  let next = wrapping-add-i64 p (byte-at ends p) in
+  if bits < next then p else next-meta-block ends bits next
+
+main: [IO] Int
+main =
+  if next-meta-block (new 4) 8 9 == 9 then 0 else 1

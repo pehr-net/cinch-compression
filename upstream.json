@@ -252,6 +252,63 @@
     "randtable.c": "steps/bzip2-conformance.sh, built as the judge; bzip2/conformance.py, compared with bzip2/randtable.cinch",
     "sample1.bz2": "bzip2/conformance.py, with sample2, sample3 and their .ref files"
    }
+  },
+  "brotli": {
+   "repo": "https://github.com/google/brotli",
+   "tag": "v1.2.1",
+   "commit": "db24a98aed38a16de78cc05ca15cdd8dc2a0d92d",
+   "licence": "MIT",
+   "licence_file": "LICENSE",
+   "roles": [
+    "reference",
+    "conformance-suite"
+   ],
+   "stable": "^v(\\d+)\\.(\\d+)\\.(\\d+)$",
+   "note": "The reference implementation. brotli/ is written from RFC 7932 and its errata; which input is refused, in what order and under what name, and the two-level layout of the decoding tables, follow this decoder. The conformance step builds the library at this pin and judges by it, and its encoder makes most of the streams. The static dictionary, which the format fixes, is copied as string constants by brotli/tables.py, under brotli/LICENSE.brotli. One refusal is ours: bytes after the stream, which its one-call function leaves unread.",
+   "modules": {
+    "brotli/decompress.cinch": [
+     "c/dec/decode.c",
+     "c/include/brotli/decode.h"
+    ],
+    "brotli/prefix.cinch": [
+     "c/dec/decode.c",
+     "c/dec/huffman.c"
+    ],
+    "brotli/words.cinch": [
+     "c/common/transform.c"
+    ],
+    "brotli/tables.cinch": [
+     "c/common/dictionary.bin"
+    ]
+   },
+   "reads": {
+    "c/common": "steps/brotli-conformance.sh, built as the judge; brotli/conformance.py reads dictionary.bin",
+    "c/dec": "steps/brotli-conformance.sh, built as the judge",
+    "c/enc": "steps/brotli-conformance.sh, built to make streams",
+    "c/include": "steps/brotli-conformance.sh, built as the judge",
+    "tests/testdata": "brotli/conformance.py, section c1"
+   }
+  },
+  "yeast": {
+   "repo": "https://github.com/madler/brotli",
+   "tag": null,
+   "commit": "1d428d3a9baade233ebc3ac108293256bcb813d1",
+   "licence": "Apache-2.0",
+   "licence_file": "LICENSE",
+   "roles": [
+    "conformance-suite"
+   ],
+   "branch": "master",
+   "note": "Mark Adler's decoder (yeast.c), written from the format's draft apart from the reference: the second judge of brotli's conformance. Its stream writer (brogen) makes the streams of good/ and bad/ there. Built in the conformance step; nothing of it is copied here.",
+   "reads": {
+    "yeast.c": "steps/brotli-conformance.sh, built as the second judge",
+    "try.c": "steps/brotli-conformance.sh, built with it",
+    "brogen.cc": "steps/brotli-conformance.sh, built to write the streams of good and bad",
+    "huff.c": "steps/brotli-conformance.sh, built with brogen",
+    "flatten.c": "steps/brotli-conformance.sh, built with brogen",
+    "good": "brotli/conformance.py, section c1",
+    "bad": "brotli/conformance.py, section c1"
+   }
   }
  }
 }

@@ -2,7 +2,7 @@
 
 Compression codecs for Cinch, written in Cinch and judged against the Rust crates and Python
 packages a program would otherwise call: DEFLATE (with the zlib and gzip framings) first, then
-LZ4, Snappy, Zstandard and bzip2, a directory each. None has been timed yet (Speed, below). **Status: in development; nothing here
+LZ4, Snappy, Zstandard, bzip2 and Brotli, a directory each. None has been timed yet (Speed, below). **Status: in development; nothing here
 is a release.** The table says how far each codec is.
 
 ## What works
@@ -14,6 +14,7 @@ is a release.** The table says how far each codec is.
 | LZ4, block and frame, both ways | passes conformance (33,060 cases) | passes, the same run | lz4/ |
 | Snappy, block and framed | passes conformance (23,074 cases) | passes, the same run | snappy/ |
 | bzip2 | passes conformance (10,299 cases) | not started | bzip2/ |
+| Brotli | passes conformance (12,224 cases) | not started | brotli/ |
 
 ### Shared code
 
@@ -32,8 +33,8 @@ A codec's directory holds what belongs to its format. What a second codec needs 
 A codec leaves a shared function for one of its own only on a measurement, and says so beside
 it. A format that states its output's size, or allows measuring it, allocates once. Reading bits
 stays with the codec, because each format's order is its own: DEFLATE reads from the low bit up,
-bzip2 from the top bit down, Zstandard backwards from the stream's end, and LZ4 and Snappy read
-whole bytes.
+as does Brotli, bzip2 from the top bit down, Zstandard backwards from the stream's end, and LZ4
+and Snappy read whole bytes.
 
 A new codec adds its own row to the table above, its own section below, and its own keys in
 port.json, upstream.json and upstream-ledger.json, and changes no other codec's.
@@ -117,6 +118,7 @@ was refused.
 | Snappy | proved | proved | every match stays in its own block's output |
 | bzip2 | proved | proved | every index read from the file is in bounds |
 | Zstandard | proved, except in the standard library's xxHash-64 | proved | |
+| Brotli | proved | proved | |
 
 - a. **Out of memory is outside every claim.**
 - b. **The claims are about memory, not about the output being correct.** A decoder that wrote the
@@ -172,6 +174,25 @@ among them; prefixes; changed bytes; several streams and trailing bytes; streams
 wrong and the checksums right; the output cap; whole Silesia files. A refusal must carry
 libbzip2's own name for the fault.
 
+The `brotli-conformance` step judges brotli/cli by two decoders that share no code, google/brotli's
+and Mark Adler's yeast, both built at their pins, in eight sections (brotli/conformance.py says
+each in full): both projects' test files; streams from google's encoder at every quality; 1,500
+streams written at random to use what encoders seldom do; every word of the dictionary and every
+transform; prefixes; changed bytes; trailing bytes; the output cap. A refusal must carry
+google/brotli's own name for the fault, and the run fails if any of those names was never reached,
+one apart: it takes a stream past 20 MB. Bytes after the stream are refused here; google/brotli's
+one-call function returns the output and says nothing of them. Two rules are google/brotli's and the
+RFC's alone to judge: yeast takes a simple prefix code that lists a symbol twice, and a distance of
+zero, where RFC 7932 (sections 3.4 and 4) has a decoder reject the stream. yeast is built here with one
+assertion corrected, which stopped it on a valid code that uses all 704 insert-and-copy symbols.
+
+**Brotli's memory beside the output.** Every call makes about 50 KB of working memory, however short
+the stream. The decoding tables come on top: 4,320 bytes for each prefix code the stream declares, kept
+for the largest block of the stream and used again. A stream may declare 768, so the most is
+3.4 MB in all, or 6.7 MB for a moment when a block with more codes takes over from one with
+nearly as many. A caller of many small streams pays the 50 KB each time. These are sums from the
+buffers' sizes in the code, not measurements.
+
 ### Snappy
 
 The `snappy-conformance` step builds snappy/cli and judges it by libsnappy, through Python
@@ -224,15 +245,15 @@ count says how much work a codec does, not how long it takes: it leaves out memo
 instructions the processor runs at once. All are for Cinch as upstream ships it (dd48b4847,
 `--opt 2`), counted by callgrind.
 
-**Every codec takes more instructions than its Rust crate**, by the counts there are. DEFLATE and
-bzip2 have not been counted beside a crate.
+**Every codec takes more instructions than its Rust crate**, by the counts there are. DEFLATE,
+bzip2 and Brotli have not been counted beside a crate.
 
 | Codec | Against | Decompress | Compress |
 | --- | --- | --- | --- |
 | LZ4, one block | lz4_flex | 4.2 to 6.7 times as many | 7.1 to 7.5 |
 | Snappy, one block | snap | 1.8 to 9.4 | 3.9 to 11.7 |
 | Zstandard, a level 3 frame | ruzstd | 2.5 to 2.8 | no compressor here |
-| DEFLATE, bzip2 | | not counted | no compressor here |
+| DEFLATE, bzip2, Brotli | | not counted | no compressor here |
 
 Zstandard, millions of instructions for one decompression:
 
@@ -292,7 +313,8 @@ python3 ../cinch-ports/run.py zstd-conformance             # zstd judged by libz
 python3 ../cinch-ports/run.py lz4-conformance              # lz4 judged by liblz4 and lz4_flex
 python3 ../cinch-ports/run.py snappy-conformance           # snappy judged by libsnappy
 python3 ../cinch-ports/run.py bzip2-conformance            # bzip2 judged by libbzip2
-python3 ../cinch-ports/run.py all-conformance              # the five above and the test suite, as one job
+python3 ../cinch-ports/run.py brotli-conformance           # brotli judged by google/brotli and yeast
+python3 ../cinch-ports/run.py all-conformance              # all but brotli-conformance, and the test suite, as one job
 python3 ../cinch-ports/run.py entry -- deflate/probe.cinch FILE
 python3 ../cinch-ports/run.py compare --target girdwood    # timing: chatg, in a window; the five codecs beside their Rust crates and Python packages, about 25 minutes
 python3 ../cinch-ports/run.py triage --target girdwood     # timing: chatg, in a window
@@ -334,6 +356,8 @@ another test in each hot loop.
 - `zstd/`: Zstandard frames, blocks and sequences; the FSE and Huffman tables; the conformance driver.
 - `snappy/`: Snappy's block and framing formats, read and written; the conformance driver.
 - `bzip2/`: the bzip2 decoder, its Huffman tables and checksum; the conformance driver.
+- `brotli/`: the Brotli decoder, its prefix codes, dictionary words and constant tables;
+  `tables.py`, which writes the last from the pinned dictionary; the conformance driver.
 - `deflate/`: inflate, the zlib and gzip framings, CRC-32 and Adler-32, the conformance driver.
 - `lz4/`: LZ4 blocks and frames; the conformance driver, and in `judge/` lz4_flex's side of it.
 - `common/`: what two codecs share (Shared code, above).

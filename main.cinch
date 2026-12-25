@@ -1,14 +1,15 @@
 -- | The test suite, with no file or library beside it: each codec reads
 -- short streams its reference library wrote, refuses a damaged one, and holds to an output
--- limit; LZ4 and Snappy also read back what they write. It says in seconds that all five
+-- limit; LZ4 and Snappy also read back what they write. It says in seconds that all six
 -- codecs build and work. What the port accepts and refuses is judged by the conformance steps.
 --
 -- zlib, gzip and bzip2 streams are from Python 3.14's zlib and bz2, Zstandard's from its
 -- compression.zstd at level 19 with a checksum; LZ4's and Snappy's are written by hand from
--- their format descriptions.
+-- their format descriptions, and Brotli's by brotli/conformance.py's `Writer`.
 --
 -- One line per failure and a count. Exit status: 0 every test passed; 1 one did not.
 
+import brotli/decompress as brotli
 import bzip2/decompress as bzip2
 import common/bytes (byte-at, byte-put, shl, shr, to-nat)
 import data/bytes (len-i64, new)
@@ -51,6 +52,12 @@ gzip-text = "1f8b08000000000002ff73cecc4bce5048ce4f494d2eb652485428ca2fcd4b51282
 
 bzip2-text: String
 bzip2-text = "425a6839314159265359973731da0000179d804005001008002e61de00200050a699189898822a349a686d4d34ab0c0f4dd0c212869c032d1cb543d6ecb2e90d3b42cc21086d0ed0b3443087e2ee48a70a1212e6e63b40"
+
+brotli-text: String
+brotli-text = "1ba7000082f8ff5f4ccf39e798738cbae79c735ccf17e29d73ce39e75429cefe9cf3f788fff6fcdda9c8b82aea92febff7b572f5fcbbdeca2fa7ed99efdccf3fa9462e"
+
+brotli-letters: String
+brotli-letters = "1b2501001a0df1f679d565999f35cb8ecf33f65b3ecff3d9e7e7ffeff3f0acafb1f7de7ba7c3bcf7de7befbdebb10fac8519fd5bff5c5fbf5355df5f6f8fbb9d5a1405b631000000008004001800000000004e96c5fcefd4fffbbedf7ff57ebfdffdbe7ebffeeff5b5fffdbe9379f75db7bfdffff77d79f7fc9fdcf7fedfffdb97f4d7eb77effd77bfef72fd7effffeb7dffffeffdeefdbfe6e2f6e3f7ffd6c99b6497edffffbfbfdfbef77576fd7efd7df9e5ffbeebfd7ff7fbdef75bfa1b5bbee577bffebbdfd7a75fff7fdfeeffbd6fbff4e57d9defdefd5ffd24b9eeddde7bd67fe7fd3e5ff27caef676fef3dbefe7f36bbff803"
 
 zstd-text: String
 zstd-text = "28b52ffd24a8450100f043696e636820636f646563733a206120726f756e6420747269702c2e204302006cab741ce11c03af083e6c"
@@ -125,6 +132,11 @@ bz2 b = case bzip2/decompress b of
   Ok r -> Some r
   Err _ -> None
 
+bro: Bytes -> Option Bytes
+bro b = case brotli/decompress b of
+  Ok r -> Some r
+  Err _ -> None
+
 zst: Bytes -> Option Bytes
 zst b = case zstd-decompress b of
   Ok r -> Some r
@@ -196,6 +208,12 @@ tests _ =
   , reads "bzip2 text" t (bz2 (unhex bzip2-text))
   , refuses "bzip2 damaged checksum" (bz2 (damaged (unhex bzip2-text) 10))
   , refuses "bzip2 limit" (case bzip2/decompress-limit 167 (unhex bzip2-text) of
+      Ok b -> Some b
+      Err _ -> None)
+  , reads "brotli text" t (bro (unhex brotli-text))
+  , reads "brotli letters" u (bro (unhex brotli-letters))
+  , refuses "brotli damaged window" (bro (damaged (unhex brotli-text) 0))
+  , refuses "brotli limit" (case brotli/decompress-limit 167 (unhex brotli-text) of
       Ok b -> Some b
       Err _ -> None)
   , reads "zstd text" t (zst (unhex zstd-text))

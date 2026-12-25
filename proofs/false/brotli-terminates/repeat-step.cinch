@@ -1,0 +1,16 @@
+-- | False terminates: brotli/prefix.cinch's `code-lengths`, cut down, going on after a repeat
+-- code without the test that it gave a symbol a length.
+import common/bytes (byte-at)
+import data/bytes (new)
+
+#[decreases(n - s)]
+repeat-step: (reps: Bytes) -> (n: I64) -> (s: I64) -> I64
+repeat-step reps n s =
+  if s < n then
+    let next = wrapping-add-i64 s (byte-at reps s) in
+    if n < next then -7 else repeat-step reps n next
+  else s
+
+main: [IO] Int
+main =
+  if repeat-step (new 4) 0 0 == 0 then 0 else 1

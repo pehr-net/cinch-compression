@@ -1,0 +1,109 @@
+-- | The true twin of each program in proofs/false/brotli-* that the checker refuses: the same code
+-- with its one fault put right, under the program's name. Most are cut-down models of the code
+-- they name, not copies of it. proofs/brotli-check imports this module, so each twin is accepted
+-- where its false program is refused, which shows the refusal is for that fault.
+
+import common/bytes (byte-at, shl, shr)
+import data/bytes (
+  copy-range, len, len-i64, load-le64-at, new, set-u8-at,
+  store-le32-at, store-le64-at)
+import data/machine (bit-and-i64)
+import data/nat (from-i64, to-i64)
+import data/option (None, Option, Some)
+
+export twins-end
+
+-- | The loops' twins on the inputs their false programs never leave: True, once they end.
+twins-end: Unit -> Bool
+twins-end _ =
+  command-step (new 4) 8 0 0 0 == -43 && next-meta-block (new 4) 8 0 == 0
+    && repeat-step (new 4) 4 0 == -7 && map-step (new 4) 4 0 == -8
+
+window-read: (src: Bytes) -> (lim: { l: I64 | l + 8 <= len-i64 src }) -> I64 -> U64
+window-read src lim p =
+  let i = shr p 3 in
+  if 0 <= i && i <= lim then load-le64-at src i else 0
+
+literal-write: (ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (op: I64) -> (v: I64) -> Unit
+literal-write out ol olim op v =
+  if 0 <= op && op <= olim then set-u8-at out op (wrapping-i64-to-u8 v) else ()
+
+table-write: Bytes -> I64 -> I64 -> Unit
+table-write t i v =
+  let n = len-i64 t in
+  let j = shl i 2 in
+  if 0 <= j && 4 <= n && from-i64 j <= from-i64 n - 4 then store-le32-at t j (wrapping-i64-to-u32 v) else ()
+
+match-read: (ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (op: I64) -> (dist: I64) -> Unit
+match-read out ol olim op dist =
+  let s = wrapping-sub-i64 op dist in
+  if 0 <= s && s <= olim && 0 <= op && op <= olim then
+    let w = load-le64-at out s in
+    store-le64-at out op w
+  else ()
+
+run-copy: Bytes -> I64 -> Bytes -> I64 -> I64 -> Unit
+run-copy dst di src si n =
+  if 0 <= di && 0 <= si && 0 <= n then
+    let din = from-i64 di in
+    let sin = from-i64 si in
+    let cn = from-i64 n in
+    if din + cn <= len dst && sin + cn <= len src then copy-range dst src din sin cn else ()
+  else ()
+
+run-length: Bytes -> I64 -> Bytes -> I64 -> I64 -> Unit
+run-length dst di src si n =
+  if 0 <= di && 0 <= si && 0 <= n then
+    let din = from-i64 di in
+    let sin = from-i64 si in
+    let cn = from-i64 n in
+    if din + cn <= len dst && sin + cn <= len src then copy-range dst src din sin cn else ()
+  else ()
+
+short-output: Bytes -> I64
+short-output out =
+  let on = len out in
+  if 16 <= on then to-i64 (on - 16) else -1
+
+size-to-nat: I64 -> Nat
+size-to-nat x = if 0 <= x then from-i64 x else 0
+
+#[decreases(end - mark)]
+command-step: (tabs: Bytes) -> (end: I64) -> (p: I64) -> (op: I64) -> (mark: I64) -> I64
+command-step tabs end p op mark =
+  let q = wrapping-add-i64 p (bit-and-i64 (byte-at tabs p) 127) in
+  let mark1 = shl (wrapping-add-i64 q op) 1 in
+  if mark1 <= mark || end < mark1 then -43 else command-step tabs end q op mark1
+
+#[decreases(bits - p)]
+next-meta-block: (ends: Bytes) -> (bits: I64) -> (p: I64) -> I64
+next-meta-block ends bits p =
+  let next = wrapping-add-i64 p (byte-at ends p) in
+  if next <= p || bits < next then p else next-meta-block ends bits next
+
+#[decreases(n - s)]
+repeat-step: (reps: Bytes) -> (n: I64) -> (s: I64) -> I64
+repeat-step reps n s =
+  if s < n then
+    let next = wrapping-add-i64 s (byte-at reps s) in
+    if next <= s || n < next then -7 else repeat-step reps n next
+  else s
+
+#[decreases(stop - i)]
+map-step: (runs: Bytes) -> (stop: I64) -> (i: I64) -> I64
+map-step runs stop i =
+  if i < stop then
+    let next = wrapping-add-i64 i (byte-at runs i) in
+    if next <= i || stop < next then -8 else map-step runs stop next
+  else i
+
+last-check: (limit: I64) -> (out: Bytes) -> Option { b: Bytes | len-i64 b <= limit }
+last-check limit out = if len-i64 out <= limit then Some out else None
+
+within: (limit: I64) -> (src: Bytes) -> Option { b: Bytes | len-i64 b <= limit }
+within limit src = if len-i64 src <= limit then Some src else None
+
+no-default: (src: Bytes) -> Option { b: Bytes | len-i64 b <= 2147483647 }
+no-default src = case within 2147483647 src of
+  Some b -> Some b
+  None -> None

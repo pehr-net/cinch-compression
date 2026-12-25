@@ -1,0 +1,131 @@
+-- Upstream (upstream.json): google/brotli v1.2.1 at db24a98ae, transform.c.
+-- | A word of brotli's static dictionary, transformed (RFC 7932, section 8 and appendix B). The
+-- words and the transforms are string constants (brotli/tables), read in place.
+
+import brotli/tables (
+  lost, transforms, words4, words5, words6, words7, words8, words9, words10, words11, words12,
+  words13, words14, words15, words16, words17, words18, words19, words20, words21, words22, words23,
+  words24)
+import common/bytes (byte-at, byte-put, load8, shl, shr, store8)
+import data/bytes (len-i64)
+import data/machine (bit-not-i64, bit-xor-i64)
+import data/string as string
+
+export word-room, word-into
+
+-- | The bytes `word-into` works in.
+word-room: I64
+word-room = 96
+
+-- | Where in them the bare word goes, before it is put together at the start.
+bare: I64
+bare = 48
+
+of-length: I64 -> String
+of-length n =
+  if n <= 10 then
+    (if n <= 6 then (if n == 4 then words4 else if n == 5 then words5 else words6)
+     else if n <= 8 then (if n == 7 then words7 else words8)
+     else if n == 9 then words9 else words10)
+  else if n <= 17 then
+    (if n <= 13 then (if n == 11 then words11 else if n == 12 then words12 else words13)
+     else if n <= 15 then (if n == 14 then words14 else words15)
+     else if n == 16 then words16 else words17)
+  else if n <= 20 then (if n == 18 then words18 else if n == 19 then words19 else words20)
+  else if n <= 22 then (if n == 21 then words21 else words22)
+  else if n == 23 then words23
+  else words24
+
+-- | How many bits number the words of `n` bytes, 4 to 24 (NDBITS): a digit each, the first for 4.
+index-bits: I64 -> I64
+index-bits n = digit "::;;:::::998778776655" (wrapping-sub-i64 n 4)
+
+-- | Character `i` of `s` as a number, "0" being 0.
+digit: String -> I64 -> I64
+digit s i = wrapping-sub-i64 (u8-to-i64 (string/get-u8-at s i)) 48
+
+-- | The number written in `n` digits from `i`.
+#[decreases(n)]
+decimal: String -> I64 -> I64 -> I64 -> I64
+decimal s i n acc =
+  if 0 < n then decimal s (wrapping-add-i64 i 1) (wrapping-sub-i64 n 1) (wrapping-add-i64 (wrapping-mul-i64 acc 10) (digit s i))
+  else acc
+
+-- | The byte that `lost` has for `key`, a word's length less 4 and then its place in five digits;
+-- the stand-in itself when there is none.
+#[decreases(207 - i)]
+true-byte: I64 -> I64 -> I64
+true-byte key i =
+  if i < 199 then
+    (if decimal lost i 6 0 == key then decimal lost (wrapping-add-i64 i 6) 3 0
+     else true-byte key (wrapping-add-i64 i 9))
+  else 127
+
+-- | Each stand-in among bytes `k` to `n` of the bare word replaced by the byte it stands for;
+-- `key` is the first byte's.
+#[decreases(n - k)]
+mend: Bytes -> I64 -> I64 -> I64 -> Unit
+mend b key k n =
+  if k < n then
+    let _ = (if byte-at b (wrapping-add-i64 bare k) == 127 then byte-put b (wrapping-add-i64 bare k) (true-byte (wrapping-add-i64 key k) 0) else ()) in
+    mend b key (wrapping-add-i64 k 1) n
+  else ()
+
+-- | Whether one of the 8 bytes of `w` is the stand-in, 7F.
+marked: U64 -> Bool
+marked w =
+  let x = bit-xor-i64 (wrapping-u64-to-i64 w) 9187201950435737471 in
+  bit-and-i64 (bit-and-i64 (wrapping-sub-i64 x 72340172838076673) (bit-not-i64 x)) (-9187201950435737472) /= 0
+
+-- | The characters of the bare word, `n` bytes, fermented from byte `i` on, or only the one there:
+-- a small letter made a capital, and other scripts' letters by the same rule of thumb.
+-- Reference: Ferment, FermentFirst and FermentAll of section 8.
+#[decreases(n - i)]
+ferment: Bytes -> I64 -> I64 -> Bool -> Unit
+ferment b n i all =
+  if i < n then
+    let c = byte-at b (wrapping-add-i64 bare i) in
+    let size = (if c < 192 then 1 else if c < 224 then 2 else 3) in
+    let j = wrapping-sub-i64 (wrapping-add-i64 i size) 1 in
+    let flip = (if size == 3 then 5 else if size == 2 || (97 <= c && c <= 122) then 32 else 0) in
+    let at = wrapping-add-i64 bare j in
+    let _ = (if j < n then byte-put b at (bit-xor-i64 (byte-at b at) flip) else ()) in
+    let next = wrapping-add-i64 i size in
+    if all && i < next && next < n then ferment b n next all else ()
+  else ()
+
+-- | Word `id` of those of `n` bytes, counted through every transform, put at the start of `b`: how
+-- many bytes it comes to, up to 37, or the fault: -12 for a length no word has, -11 for a transform
+-- there is not.
+word-into: (b: Bytes) -> (lim: { l: I64 | l + 8 <= len-i64 b }) -> (n: I64) -> (id: I64) -> I64
+word-into b lim n id =
+  if n < 4 || 24 < n then -12
+  else
+    let nb = index-bits n in
+    let which = shr id nb in
+    if id < 0 || 120 < which then -11
+    else
+      let words = of-length n in
+      let at = wrapping-mul-i64 (bit-and-i64 id (wrapping-sub-i64 (shl 1 nb) 1)) n in
+      let first = string/load-le64-at words at in
+      let _ = store8 b lim bare first in
+      let _ = (if 8 < n then store8 b lim 56 (string/load-le64-at words (wrapping-add-i64 at 8)) else ()) in
+      let _ = (if 16 < n then store8 b lim 64 (string/load-le64-at words (wrapping-add-i64 at 16)) else ()) in
+      let _ = (if n <= 8 && marked first then mend b (wrapping-add-i64 (wrapping-mul-i64 (wrapping-sub-i64 n 4) 100000) at) 0 n else ()) in
+      let rule = shl which 4 in
+      let before = digit transforms rule in
+      let kind = u8-to-i64 (string/get-u8-at transforms (wrapping-add-i64 rule 6)) in
+      let after = digit transforms (wrapping-add-i64 rule 7) in
+      -- a to i and r to z leave bytes out; F and A ferment; I is the word as it is.
+      let skip = (if 97 <= kind && kind <= 105 then wrapping-sub-i64 kind 96 else 0) in
+      let cut = (if 114 <= kind then wrapping-sub-i64 kind 113 else skip) in
+      let kept = (if n <= cut then 0 else wrapping-sub-i64 n cut) in
+      let _ = (if kind == 70 || kind == 65 then ferment b n 0 (kind == 65) else ()) in
+      let from = wrapping-add-i64 bare skip in
+      let _ = store8 b lim 0 (string/load-le64-at transforms (wrapping-add-i64 rule 1)) in
+      let _ = store8 b lim before (load8 b lim from) in
+      let _ = store8 b lim (wrapping-add-i64 before 8) (load8 b lim (wrapping-add-i64 from 8)) in
+      let _ = store8 b lim (wrapping-add-i64 before 16) (load8 b lim (wrapping-add-i64 from 16)) in
+      let end = wrapping-add-i64 before kept in
+      let _ = store8 b lim end (string/load-le64-at transforms (wrapping-add-i64 rule 8)) in
+      wrapping-add-i64 end after

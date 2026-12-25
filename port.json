@@ -10,6 +10,7 @@
   "lz4",
   "snappy",
   "bzip2",
+  "brotli",
   "common",
   "proofs",
   "triage",
@@ -201,6 +202,18 @@
     {
      "from": "result.json",
      "to": "conformance/bzip2/result.json",
+     "as": "file"
+    }
+   ]
+  },
+  "brotli-conformance": {
+   "help": "writes conformance/brotli/result.json: brotli/cli judged by google/brotli's decoder and Mark Adler's, two that share no code, both built here at their pins (brotli/conformance.py)",
+   "sandbox": "build",
+   "script": "steps/brotli-conformance.sh",
+   "bring_back": [
+    {
+     "from": "result.json",
+     "to": "conformance/brotli/result.json",
      "as": "file"
     }
    ]
@@ -832,6 +845,136 @@
   },
   "zstd:kernel/round-trip": {
    "excluded": "the port has no Zstandard encoder"
+  },
+  "brotli:parser/bounds": {
+   "claim": "every byte read, write and copy in brotli/decompress, brotli/prefix, brotli/words, brotli/tables, common/bytes and common/match is in bounds: each on a Bytes carries its bound as a data/bytes precondition, discharged by the guard at its site; a read of a string constant (the dictionary, the transforms, the contexts) goes through data/string, which gives 0 out of range",
+   "check": "proofs/brotli-check.cinch",
+   "proved": [
+    "brotli/decompress.cinch",
+    "brotli/prefix.cinch",
+    "brotli/words.cinch",
+    "brotli/tables.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch"
+   ],
+   "false": "proofs/false/brotli-bounds"
+  },
+  "brotli:parser/no-fault": {
+   "claim": "no trap is reachable from any input in brotli/decompress, brotli/prefix, brotli/words, brotli/tables, common/bytes and common/match: every nat/from-i64 carries its 0 <= x evidence, every Nat subtraction (a length less 16, 8 or 4, for the last place an access may start) its evidence that the length is no smaller, nothing divides, and every shift is a total wrapping form; running out of memory is outside the claim",
+   "check": "proofs/brotli-check.cinch",
+   "proved": [
+    "brotli/decompress.cinch",
+    "brotli/prefix.cinch",
+    "brotli/words.cinch",
+    "brotli/tables.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch"
+   ],
+   "false": "proofs/false/brotli-no-fault"
+  },
+  "brotli:parser/terminates": {
+   "claim": "every loop in brotli/decompress, brotli/prefix, brotli/words, brotli/tables, common/bytes and common/match terminates on every input, by a measure the checker proves: input bits left for the meta-blocks, twice the input bits and output bytes left for the commands, symbols, map entries, table words or bytes left for the rest",
+   "check": "proofs/brotli-check.cinch",
+   "proved": [
+    "brotli/decompress.cinch",
+    "brotli/prefix.cinch",
+    "brotli/words.cinch",
+    "brotli/tables.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch"
+   ],
+   "false": "proofs/false/brotli-terminates"
+  },
+  "brotli:kernel/bounds": {
+   "claim": "every gather and scatter whose index comes from the stream is in bounds: the decoding tables' words, read and written, the context maps, the move-to-front list, each literal's place in the output, a copy's source and a dictionary word's place. Past its buffer's end a read gives 0, a write does nothing, and a copy stops",
+   "check": "proofs/brotli-check.cinch",
+   "proved": [
+    "brotli/decompress.cinch",
+    "brotli/prefix.cinch",
+    "brotli/words.cinch",
+    "brotli/tables.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch"
+   ],
+   "false": "proofs/false/brotli-bounds"
+  },
+  "brotli:kernel/bounded-output": {
+   "claim": "the buffer decompress returns is never longer than 2,147,483,647 bytes, and decompress-limit's never longer than the caller's limit, by their types. It is about the buffer returned, not the memory used on the way",
+   "check": "proofs/brotli-check.cinch",
+   "proved": [
+    "brotli/decompress.cinch"
+   ],
+   "false": "proofs/false/brotli-bounded-output"
+  },
+  "brotli:parser/verify-implies-safe-read": {
+   "excluded": "the decoder checks as it reads: there is no separate validator whose verdict a reader relies on"
+  },
+  "brotli:parser/validator-matches-spec": {
+   "excluded": "not proved: that what is accepted is what RFC 7932 allows rests on conformance against google/brotli and Mark Adler's decoder (conformance/brotli/result.json)"
+  },
+  "brotli:parser/round-trip": {
+   "excluded": "the port has no brotli encoder"
+  },
+  "brotli:parser/non-malleable": {
+   "excluded": "brotli claims no deterministic encoding: many streams decompress to one output"
+  },
+  "brotli:parser/single-fetch": {
+   "excluded": "the input is a Bytes this process owns, never shared during a call"
+  },
+  "brotli:parser/bounded-resources": {
+   "excluded": "covered by kernel/bounded-output for what is returned. By reading, not proof: every recursion is a tail call; the working buffers come to about 50 KB and the decoding tables to at most 3.4 MB, or 6.7 MB while a larger set takes a smaller one's place; the output's buffer doubles as it grows, within the limit, so the old and the new together are at most three times the output; and a meta-block's output, up to 16 MiB within the limit, is allocated once its header has been read, before its bytes are known to be there"
+  },
+  "brotli:kernel/no-overflow": {
+   "excluded": "covered by parser/no-fault: positions are wrapping sums, each compared with its buffer before use"
+  },
+  "brotli:kernel/matches-reference": {
+   "excluded": "not proved: tested by conformance against google/brotli and Mark Adler's decoder alone"
+  },
+  "brotli:kernel/round-trip": {
+   "excluded": "the port has no brotli encoder"
+  },
+  "brotli:effects/pure-core": {
+   "claim": "no export of brotli/decompress, brotli/prefix, brotli/words, brotli/tables, common/bytes and common/match has an effect in its type. Eleven of them write into a Bytes their caller passes, which the type does not say: word-put, read-prefix and fill-bytes in brotli/prefix, word-into in brotli/words, byte-put, put-le32, store4 and store8 in common/bytes, and copy-literal, copy-match and copy-run in common/match; every other export's result depends on its arguments alone and it changes none of them",
+   "entry": "proofs/brotli-check.cinch",
+   "surface": [
+    "brotli/decompress.cinch",
+    "brotli/prefix.cinch",
+    "brotli/words.cinch",
+    "brotli/tables.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch"
+   ],
+   "false": "proofs/false/brotli-effects-ambient"
+  },
+  "brotli:effects/capability-only": {
+   "claim": "no export of brotli/decompress, brotli/prefix, brotli/words, brotli/tables, common/bytes and common/match does input or output, so none needs a capability or takes authority without one",
+   "entry": "proofs/brotli-check.cinch",
+   "surface": [
+    "brotli/decompress.cinch",
+    "brotli/prefix.cinch",
+    "brotli/words.cinch",
+    "brotli/tables.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch"
+   ],
+   "false": "proofs/false/brotli-effects-ambient"
+  },
+  "brotli:effects/foreign-listed": {
+   "claim": "brotli/decompress, brotli/prefix, brotli/words, brotli/tables, common/bytes and common/match call no C symbol of their own; what the standard library calls is the compiler's",
+   "entry": "proofs/brotli-check.cinch",
+   "surface": [
+    "brotli/decompress.cinch",
+    "brotli/prefix.cinch",
+    "brotli/words.cinch",
+    "brotli/tables.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch"
+   ],
+   "foreign": [],
+   "false": "proofs/false/brotli-effects-foreign"
+  },
+  "brotli:effects/bounded-writes": {
+   "excluded": "eleven exports write into a Bytes their caller passes (word-put, read-prefix and fill-bytes in brotli/prefix, word-into in brotli/words, byte-put, put-le32, store4 and store8 in common/bytes, and copy-literal, copy-match and copy-run in common/match), and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83); that every such write is in bounds is parser/bounds. decompress and decompress-limit write only into buffers they allocate themselves"
   }
  },
  "environment": {

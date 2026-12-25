@@ -1707,6 +1707,70 @@
     }
    ],
    "pin_checked": "6a8690fc8d26c815e798c588f796eabe9d684cf0"
+  },
+  "brotli": {
+   "since": "db24a98aed38a16de78cc05ca15cdd8dc2a0d92d",
+   "commits": [],
+   "at_pin": [
+    {
+     "id": "brotli-streaming",
+     "what": "Decoding a stream in pieces, input and output as they come, in a window's worth of memory (BrotliDecoderDecompressStream).",
+     "paths": ["c/dec/decode.c"],
+     "ours": ["brotli/decompress.cinch"],
+     "class": "feature",
+     "disposition": "pending",
+     "why": "The whole-buffer API comes first, as for every codec here.",
+     "recorded": "2026-12-25"
+    },
+    {
+     "id": "brotli-literal-run",
+     "what": "Literals of one code decoded in a loop of their own, the next one's bits looked up while the last is stored (BrotliCopyPreloadedSymbolsToU8, PreloadSymbol).",
+     "paths": ["c/dec/decode.c"],
+     "ours": ["brotli/decompress.cinch"],
+     "class": "speed",
+     "disposition": "pending",
+     "why": "Waits for a count of what a literal costs here; the decoder is not measured yet.",
+     "recorded": "2026-12-25"
+    },
+    {
+     "id": "brotli-command-table",
+     "what": "A command's lengths and extra bits read from one table of 704 rows rather than worked out from its cell (kCmdLut).",
+     "paths": ["c/dec/prefix.c", "c/dec/prefix.h"],
+     "ours": ["brotli/decompress.cinch"],
+     "class": "speed",
+     "disposition": "pending",
+     "why": "Waits for the same count.",
+     "recorded": "2026-12-25"
+    },
+    {
+     "id": "brotli-shared-dictionaries",
+     "what": "Dictionaries the caller gives, and the large window of up to 30 bits (shared_dictionary.c, BROTLI_DECODER_PARAM_LARGE_WINDOW).",
+     "paths": ["c/common/shared_dictionary.c", "c/dec/decode.c"],
+     "ours": [],
+     "class": "feature",
+     "disposition": "not-applicable",
+     "why": "Neither is in RFC 7932. A large window is refused, as the reference refuses it unless asked.",
+     "recorded": "2026-12-25",
+     "decided": "2026-12-25"
+    },
+    {
+     "id": "brotli-compress",
+     "what": "Compression, at qualities 0 to 11 (c/enc).",
+     "paths": ["c/enc/encode.c"],
+     "ours": [],
+     "class": "feature",
+     "disposition": "pending",
+     "why": "Decompression first; Parquet's reader needs only that.",
+     "recorded": "2026-12-25"
+    }
+   ],
+   "pin_checked": "db24a98aed38a16de78cc05ca15cdd8dc2a0d92d"
+  },
+  "yeast": {
+   "since": "1d428d3a9baade233ebc3ac108293256bcb813d1",
+   "commits": [],
+   "at_pin": [],
+   "pin_checked": "1d428d3a9baade233ebc3ac108293256bcb813d1"
   }
  }
 }

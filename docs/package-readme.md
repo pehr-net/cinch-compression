@@ -1,9 +1,9 @@
 # cinch-compression
 
-DEFLATE, zlib, gzip, Snappy, Zstandard, LZ4 and bzip2 decompression, and Snappy and LZ4
+DEFLATE, zlib, gzip, Snappy, Zstandard, LZ4, bzip2 and Brotli decompression, and Snappy and LZ4
 compression, from a library written in [Cinch](https://github.com/iand675/cinch) and called from Python or Rust as an
 ordinary package. The package carries the compiled library, so calling it needs no Cinch
-compiler and none of zlib, libsnappy, libzstd, liblz4 or libbz2.
+compiler and none of zlib, libsnappy, libzstd, liblz4, libbz2 or libbrotli.
 
 Each decompressor takes the compressed bytes and the most bytes to give back, negative for no
 limit. Set a limit for input you do not trust: a few bytes of DEFLATE can expand about a
@@ -33,6 +33,7 @@ data = cinch_compression.gzip_decompress(packed, 1 << 20)   # bytes, at most 1 M
 | `lz4_frame_compress(input)` | bytes to compress as one LZ4 frame |
 | `lz4_block_compress(input)` | bytes to compress as a raw LZ4 block |
 | `bzip2_decompress(input, max_out)` | a bzip2 file of one or more streams; bytes after the last are ignored, as bzip2 does |
+| `brotli_decompress(input, max_out)` | a Brotli stream (RFC 7932); bytes after it are refused |
 
 A raw LZ4 block carries neither its size nor a checksum: keep the size beside it, give it as the
 limit and compare the length that comes back. `lz4_frame_decompress` checks the size and the

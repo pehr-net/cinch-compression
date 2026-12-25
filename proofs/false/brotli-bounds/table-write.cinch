@@ -1,0 +1,15 @@
+-- | False bounds: brotli/prefix.cinch's `word-put`, a table's word written at a place a code
+-- gives, with the last place taken one byte too far.
+import common/bytes (shl)
+import data/bytes (len-i64, new, store-le32-at)
+import data/nat (from-i64)
+
+table-write: Bytes -> I64 -> I64 -> Unit
+table-write t i v =
+  let n = len-i64 t in
+  let j = shl i 2 in
+  if 0 <= j && 4 <= n && from-i64 j <= from-i64 n - 3 then store-le32-at t j (wrapping-i64-to-u32 v) else ()
+
+main: [IO] Int
+main =
+  let _ = table-write (new 16) 1 7 in 0
