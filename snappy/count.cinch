@@ -11,6 +11,9 @@
 -- Exit status: 0 done; 2 the file could not be read; 64 a bad command line.
 
 import data/bytes (len-i64)
+import data/list (Cons, Nil)
+import data/option (None, Some)
+import data/result (Err, Ok)
 import data/string (concat, from-i64, to-bytes)
 import effect/process (args)
 import route/held (Held, held-ok, release, with-bytes)
@@ -86,7 +89,7 @@ main: [IO] Int
 main = do
   got <- args
   case got of
-    Cons lib (Cons way (Cons path (Cons n Nil))) -> do
+    Ok (Cons lib (Cons way (Cons path (Cons n Nil)))) -> do
       file <- slurp path
       case file of
         None -> 2
