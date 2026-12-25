@@ -1,7 +1,7 @@
 {
- "date": "2026-12-24T23:55:57-0600",
- "port_commit": "8f6d61322",
- "machine": "cinchb",
+ "date": "2026-12-25T06:32:04-0600",
+ "port_commit": "d0b70f4a3",
+ "machine": "cincha",
  "opt": 2,
  "compiler": {
   "name": "Cinch Stage 3",
@@ -9,9 +9,9 @@
   "upstream_date": "2026-12-24",
   "patches": [],
   "tree_diff_sha256": null,
-  "stage3_sha256": "34daddd195625ed613a2c95cbb310ffd1e82a20e470bc2080ffb42f0abe835b3",
-  "driver_sha256": "a1f0111214f118e663c5e3d472311a776853ca21f3df5e56fec8ca1401028ef3",
-  "driver_key": "96879264c7e8c297",
+  "stage3_sha256": "f8eb992e6eb09eedbdcd7b552e421fa644b514d3fac741a731e42035c51b7a5d",
+  "driver_sha256": "e0c6a619f9597c76fcfa28d2a11e910ae8a1117cac18b691be8d116ee14ed50c",
+  "driver_key": "b70a627fa3773d2a",
   "target": "x86_64-pc-linux-gnu",
   "llvm": "Ubuntu clang version 21.1.8 (6ubuntu1)",
   "os": "Ubuntu 26.04.1 LTS"
@@ -1042,6 +1042,222 @@
    },
    "false": {
     "proofs/false/zstd-effects-foreign/libc-move.cinch": "refused"
+   }
+  },
+  "brotli:parser/bounds": {
+   "claim": "every byte read, write and copy in brotli/decompress, brotli/prefix, brotli/words, brotli/tables, common/bytes and common/match is in bounds: each on a Bytes carries its bound as a data/bytes precondition, discharged by the guard at its site; a read of a string constant (the dictionary, the transforms, the contexts) goes through data/string, which gives 0 out of range",
+   "check": "proofs/brotli-check.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "brotli/decompress.cinch": "6588e7f4313de292a14088630a57d327229ae319",
+    "brotli/prefix.cinch": "cd50dba5260ca4601cd1ecda35b53d90f66c0bff",
+    "brotli/tables.cinch": "0203621f810510bd843495755fc8d62209386455",
+    "brotli/words.cinch": "08358d316b34dcbb2e450b7b69ebd16910891a7a",
+    "common/bytes.cinch": "06b76dd8df6d18dc1a244e37771704a585bfe6d2",
+    "common/match.cinch": "65668ba12eb701406c53f6f7c1f1c035c3cf60a6",
+    "proofs/brotli-check.cinch": "ab8d76978a70e45e964150b22fb759fe677d2e7c",
+    "proofs/false/brotli-bounds/literal-write.cinch": "7eb158b4ef6366e102257490e5e445e1106439fd",
+    "proofs/false/brotli-bounds/match-read.cinch": "8767cb6dcc8f6133dd5c13e9e69339a04042d5f2",
+    "proofs/false/brotli-bounds/run-copy.cinch": "67fb90aac389d13cf3bb042400f1d69176d526b9",
+    "proofs/false/brotli-bounds/table-write.cinch": "f089186404b67595df63dd12aa638678fe32a83f",
+    "proofs/false/brotli-bounds/window-read.cinch": "14d85e83470740b1aeb35d3fdf3144f72c575ba2"
+   },
+   "false": {
+    "proofs/false/brotli-bounds/literal-write.cinch": "refused",
+    "proofs/false/brotli-bounds/match-read.cinch": "refused",
+    "proofs/false/brotli-bounds/run-copy.cinch": "refused",
+    "proofs/false/brotli-bounds/table-write.cinch": "refused",
+    "proofs/false/brotli-bounds/window-read.cinch": "refused"
+   },
+   "assumed": []
+  },
+  "brotli:parser/no-fault": {
+   "claim": "no trap is reachable from any input in brotli/decompress, brotli/prefix, brotli/words, brotli/tables, common/bytes and common/match: every nat/from-i64 carries its 0 <= x evidence, every Nat subtraction (a length less 16, 8 or 4, for the last place an access may start) its evidence that the length is no smaller, nothing divides, and every shift is a total wrapping form; running out of memory is outside the claim",
+   "check": "proofs/brotli-check.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "brotli/decompress.cinch": "6588e7f4313de292a14088630a57d327229ae319",
+    "brotli/prefix.cinch": "cd50dba5260ca4601cd1ecda35b53d90f66c0bff",
+    "brotli/tables.cinch": "0203621f810510bd843495755fc8d62209386455",
+    "brotli/words.cinch": "08358d316b34dcbb2e450b7b69ebd16910891a7a",
+    "common/bytes.cinch": "06b76dd8df6d18dc1a244e37771704a585bfe6d2",
+    "common/match.cinch": "65668ba12eb701406c53f6f7c1f1c035c3cf60a6",
+    "proofs/brotli-check.cinch": "ab8d76978a70e45e964150b22fb759fe677d2e7c",
+    "proofs/false/brotli-no-fault/run-length.cinch": "1a9f94f95b303a14ec46f26d10595181f12510c6",
+    "proofs/false/brotli-no-fault/short-output.cinch": "97c9c52ff6a8f8cbaf2a6411bc04617f5dd1d457",
+    "proofs/false/brotli-no-fault/size-to-nat.cinch": "20771c2e1bd8aaab324990db51c1f44e3d90ddf4"
+   },
+   "false": {
+    "proofs/false/brotli-no-fault/run-length.cinch": "refused",
+    "proofs/false/brotli-no-fault/short-output.cinch": "refused",
+    "proofs/false/brotli-no-fault/size-to-nat.cinch": "refused"
+   },
+   "assumed": []
+  },
+  "brotli:parser/terminates": {
+   "claim": "every loop in brotli/decompress, brotli/prefix, brotli/words, brotli/tables, common/bytes and common/match terminates on every input, by a measure the checker proves: input bits left for the meta-blocks, twice the input bits and output bytes left for the commands, symbols, map entries, table words or bytes left for the rest",
+   "check": "proofs/brotli-check.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "brotli/decompress.cinch": "6588e7f4313de292a14088630a57d327229ae319",
+    "brotli/prefix.cinch": "cd50dba5260ca4601cd1ecda35b53d90f66c0bff",
+    "brotli/tables.cinch": "0203621f810510bd843495755fc8d62209386455",
+    "brotli/words.cinch": "08358d316b34dcbb2e450b7b69ebd16910891a7a",
+    "common/bytes.cinch": "06b76dd8df6d18dc1a244e37771704a585bfe6d2",
+    "common/match.cinch": "65668ba12eb701406c53f6f7c1f1c035c3cf60a6",
+    "proofs/brotli-check.cinch": "ab8d76978a70e45e964150b22fb759fe677d2e7c",
+    "proofs/false/brotli-terminates/command-step.cinch": "94fc2555e777ba9f2fa300f68bc3203487634cd3",
+    "proofs/false/brotli-terminates/map-step.cinch": "cd51991f83559039eafd75821e51973f3b9ece28",
+    "proofs/false/brotli-terminates/next-meta-block.cinch": "09159793d7180349d95212a2b7f4d19e44467afd",
+    "proofs/false/brotli-terminates/repeat-step.cinch": "840f87c771d7624218d04f5c813c00fcebfa488b"
+   },
+   "false": {
+    "proofs/false/brotli-terminates/command-step.cinch": "refused",
+    "proofs/false/brotli-terminates/map-step.cinch": "refused",
+    "proofs/false/brotli-terminates/next-meta-block.cinch": "refused",
+    "proofs/false/brotli-terminates/repeat-step.cinch": "refused"
+   },
+   "assumed": []
+  },
+  "brotli:kernel/bounds": {
+   "claim": "every gather and scatter whose index comes from the stream is in bounds: the decoding tables' words, read and written, the context maps, the move-to-front list, each literal's place in the output, a copy's source and a dictionary word's place. Past its buffer's end a read gives 0, a write does nothing, and a copy stops",
+   "check": "proofs/brotli-check.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "brotli/decompress.cinch": "6588e7f4313de292a14088630a57d327229ae319",
+    "brotli/prefix.cinch": "cd50dba5260ca4601cd1ecda35b53d90f66c0bff",
+    "brotli/tables.cinch": "0203621f810510bd843495755fc8d62209386455",
+    "brotli/words.cinch": "08358d316b34dcbb2e450b7b69ebd16910891a7a",
+    "common/bytes.cinch": "06b76dd8df6d18dc1a244e37771704a585bfe6d2",
+    "common/match.cinch": "65668ba12eb701406c53f6f7c1f1c035c3cf60a6",
+    "proofs/brotli-check.cinch": "ab8d76978a70e45e964150b22fb759fe677d2e7c",
+    "proofs/false/brotli-bounds/literal-write.cinch": "7eb158b4ef6366e102257490e5e445e1106439fd",
+    "proofs/false/brotli-bounds/match-read.cinch": "8767cb6dcc8f6133dd5c13e9e69339a04042d5f2",
+    "proofs/false/brotli-bounds/run-copy.cinch": "67fb90aac389d13cf3bb042400f1d69176d526b9",
+    "proofs/false/brotli-bounds/table-write.cinch": "f089186404b67595df63dd12aa638678fe32a83f",
+    "proofs/false/brotli-bounds/window-read.cinch": "14d85e83470740b1aeb35d3fdf3144f72c575ba2"
+   },
+   "false": {
+    "proofs/false/brotli-bounds/literal-write.cinch": "refused",
+    "proofs/false/brotli-bounds/match-read.cinch": "refused",
+    "proofs/false/brotli-bounds/run-copy.cinch": "refused",
+    "proofs/false/brotli-bounds/table-write.cinch": "refused",
+    "proofs/false/brotli-bounds/window-read.cinch": "refused"
+   },
+   "assumed": []
+  },
+  "brotli:kernel/bounded-output": {
+   "claim": "the buffer decompress returns is never longer than 2,147,483,647 bytes, and decompress-limit's never longer than the caller's limit, by their types. It is about the buffer returned, not the memory used on the way",
+   "check": "proofs/brotli-check.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "brotli/decompress.cinch": "6588e7f4313de292a14088630a57d327229ae319",
+    "proofs/brotli-check.cinch": "ab8d76978a70e45e964150b22fb759fe677d2e7c",
+    "proofs/false/brotli-bounded-output/last-check.cinch": "ec07a2270308ff6dfc858b6157362169541256df",
+    "proofs/false/brotli-bounded-output/no-default.cinch": "811cb6faa05439294ae27fc5c3d7b3c30a8b2672"
+   },
+   "false": {
+    "proofs/false/brotli-bounded-output/last-check.cinch": "refused",
+    "proofs/false/brotli-bounded-output/no-default.cinch": "refused"
+   },
+   "assumed": []
+  },
+  "brotli:effects/pure-core": {
+   "claim": "no export of brotli/decompress, brotli/prefix, brotli/words, brotli/tables, common/bytes and common/match has an effect in its type. Eleven of them write into a Bytes their caller passes, which the type does not say: word-put, read-prefix and fill-bytes in brotli/prefix, word-into in brotli/words, byte-put, put-le32, store4 and store8 in common/bytes, and copy-literal, copy-match and copy-run in common/match; every other export's result depends on its arguments alone and it changes none of them",
+   "entry": "proofs/brotli-check.cinch",
+   "surface": [
+    "brotli/decompress.cinch",
+    "brotli/prefix.cinch",
+    "brotli/words.cinch",
+    "brotli/tables.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch"
+   ],
+   "foreign": null,
+   "trusts": null,
+   "outcome": "proved",
+   "reasons": [],
+   "files": {
+    "brotli/decompress.cinch": "6588e7f4313de292a14088630a57d327229ae319",
+    "brotli/prefix.cinch": "cd50dba5260ca4601cd1ecda35b53d90f66c0bff",
+    "brotli/tables.cinch": "0203621f810510bd843495755fc8d62209386455",
+    "brotli/words.cinch": "08358d316b34dcbb2e450b7b69ebd16910891a7a",
+    "common/bytes.cinch": "06b76dd8df6d18dc1a244e37771704a585bfe6d2",
+    "common/match.cinch": "65668ba12eb701406c53f6f7c1f1c035c3cf60a6",
+    "proofs/brotli-check.cinch": "ab8d76978a70e45e964150b22fb759fe677d2e7c",
+    "proofs/brotli-twins.cinch": "44f407dc7af59f4c2719b19ddc8a1c9c5f0edce5",
+    "proofs/false/brotli-effects-ambient/env-limit.cinch": "7b62d09a88939d7554feb1bfc216c208a8e8c016",
+    "proofs/false/brotli-effects-ambient/env-limit/decompress.cinch": "5411009c59eb015af2820d082c2af8e26865ec6b"
+   },
+   "false": {
+    "proofs/false/brotli-effects-ambient/env-limit.cinch": "refused"
+   }
+  },
+  "brotli:effects/capability-only": {
+   "claim": "no export of brotli/decompress, brotli/prefix, brotli/words, brotli/tables, common/bytes and common/match does input or output, so none needs a capability or takes authority without one",
+   "entry": "proofs/brotli-check.cinch",
+   "surface": [
+    "brotli/decompress.cinch",
+    "brotli/prefix.cinch",
+    "brotli/words.cinch",
+    "brotli/tables.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch"
+   ],
+   "foreign": null,
+   "trusts": null,
+   "outcome": "proved",
+   "reasons": [],
+   "files": {
+    "brotli/decompress.cinch": "6588e7f4313de292a14088630a57d327229ae319",
+    "brotli/prefix.cinch": "cd50dba5260ca4601cd1ecda35b53d90f66c0bff",
+    "brotli/tables.cinch": "0203621f810510bd843495755fc8d62209386455",
+    "brotli/words.cinch": "08358d316b34dcbb2e450b7b69ebd16910891a7a",
+    "common/bytes.cinch": "06b76dd8df6d18dc1a244e37771704a585bfe6d2",
+    "common/match.cinch": "65668ba12eb701406c53f6f7c1f1c035c3cf60a6",
+    "proofs/brotli-check.cinch": "ab8d76978a70e45e964150b22fb759fe677d2e7c",
+    "proofs/brotli-twins.cinch": "44f407dc7af59f4c2719b19ddc8a1c9c5f0edce5",
+    "proofs/false/brotli-effects-ambient/env-limit.cinch": "7b62d09a88939d7554feb1bfc216c208a8e8c016",
+    "proofs/false/brotli-effects-ambient/env-limit/decompress.cinch": "5411009c59eb015af2820d082c2af8e26865ec6b"
+   },
+   "false": {
+    "proofs/false/brotli-effects-ambient/env-limit.cinch": "refused"
+   }
+  },
+  "brotli:effects/foreign-listed": {
+   "claim": "brotli/decompress, brotli/prefix, brotli/words, brotli/tables, common/bytes and common/match call no C symbol of their own; what the standard library calls is the compiler's",
+   "entry": "proofs/brotli-check.cinch",
+   "surface": [
+    "brotli/decompress.cinch",
+    "brotli/prefix.cinch",
+    "brotli/words.cinch",
+    "brotli/tables.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch"
+   ],
+   "foreign": [],
+   "trusts": null,
+   "outcome": "proved",
+   "reasons": [],
+   "files": {
+    "brotli/decompress.cinch": "6588e7f4313de292a14088630a57d327229ae319",
+    "brotli/prefix.cinch": "cd50dba5260ca4601cd1ecda35b53d90f66c0bff",
+    "brotli/tables.cinch": "0203621f810510bd843495755fc8d62209386455",
+    "brotli/words.cinch": "08358d316b34dcbb2e450b7b69ebd16910891a7a",
+    "common/bytes.cinch": "06b76dd8df6d18dc1a244e37771704a585bfe6d2",
+    "common/match.cinch": "65668ba12eb701406c53f6f7c1f1c035c3cf60a6",
+    "proofs/brotli-check.cinch": "ab8d76978a70e45e964150b22fb759fe677d2e7c",
+    "proofs/brotli-twins.cinch": "44f407dc7af59f4c2719b19ddc8a1c9c5f0edce5",
+    "proofs/false/brotli-effects-foreign/libc-move.cinch": "0e7a43c90949bb82966503c72e3f135000ce955f",
+    "proofs/false/brotli-effects-foreign/libc-move/copy.cinch": "765adb37a80f0b143d12a3443afdbf24df753164"
+   },
+   "false": {
+    "proofs/false/brotli-effects-foreign/libc-move.cinch": "refused"
    }
   }
  }

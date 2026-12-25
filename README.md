@@ -122,7 +122,7 @@ was refused.
 | Snappy | proved | proved | every match stays in its own block's output |
 | bzip2 | proved | proved | every index read from the file is in bounds |
 | Zstandard | proved, except in the standard library's xxHash-64 | proved | |
-| Brotli | claims written, not yet checked | the same | |
+| Brotli | proved | proved | |
 
 - a. **Out of memory is outside every claim.**
 - b. **The claims are about memory, not about the output being correct.** A decoder that wrote the
