@@ -11,7 +11,7 @@ kit's `brotli-conformance` step.
 
 Every case is a stream, the mode CLI reads it in, and the verdict expected: `ok` with the output's
 length and CRC-32, `refused` with google/brotli's name for the fault, `truncated`, or `limit`. The
-verdict is google/brotli's. yeast must accept the same streams (but see TWICE) and give the same bytes, and where
+verdict is google/brotli's. yeast must accept the same streams (but see UNCHECKED) and give the same bytes, and where
 the bytes are known beforehand both must give those. Where google/brotli stops reading at the end
 of the stream, bytes after it are expected to be refused (`TRAILING`).
 
@@ -107,9 +107,10 @@ class Google:
         return out.raw[:size.value]
 
 
-# A simple prefix code that lists a symbol twice: "the stream should be rejected as invalid" (RFC 7932,
-# section 3.4). yeast has no such check, so on this rule google/brotli judges alone.
-TWICE = ('refused', 'SIMPLE_HUFFMAN_SAME')
+# Two faults for which RFC 7932 says "the stream should be rejected as invalid" and yeast has no check,
+# so that google/brotli judges them alone: a simple prefix code that lists a symbol twice (section 3.4),
+# and a distance of zero from one of the last four (section 4). A negative one yeast does refuse.
+UNCHECKED = {('refused', 'SIMPLE_HUFFMAN_SAME'), ('refused', 'DISTANCE')}
 
 
 class Yeast:
@@ -137,12 +138,12 @@ class Judges:
     def __init__(self, judge):
         self.google, self.yeast = Google(judge), Yeast(judge)
         self.seen, self.differ = collections.Counter(), collections.Counter()
-        self.unseen, self.split = 0, []  # streams yeast took in spite of TWICE; other disagreements
+        self.unseen, self.split = collections.Counter(), []  # what yeast took of UNCHECKED; other disagreements
 
     def verdict(self, name, data, raw=None):
         (g, a), (y, b) = self.google.decode(data), self.yeast.decode(data)
-        if g == TWICE and (y[0] == 'ok' or y == TRAILING):
-            self.unseen += 1
+        if g in UNCHECKED and (y[0] == 'ok' or y == TRAILING):
+            self.unseen[g[1]] += 1
         elif (g[0] == 'ok', g == TRAILING, a) != (y[0] == 'ok', y == TRAILING, b):
             self.split.append(f'{name}: google/brotli says {g}, yeast {y}: {data[:64].hex()}')
         if raw is not None and g != ok(raw):
@@ -730,7 +731,7 @@ def main():
     limit(run, j, words, text)
     print('expected:', dict(j.seen.most_common()))
     print('where yeast gives another reason to refuse:', {f'{g[-1]} / {y}': n for (g, y), n in j.differ.items()})
-    print(f'streams with a symbol listed twice that yeast took: {j.unseen}')
+    print('streams yeast took that google/brotli and the RFC refuse:', dict(j.unseen))
     if j.split:
         sys.exit(f'the judges disagree on {len(j.split)} streams:\n' + '\n'.join(j.split[:40]))
     missing = [n for n in NAMES if not j.seen[n]]
