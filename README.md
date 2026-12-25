@@ -231,6 +231,16 @@ program on xml, 0011 alone takes 33 to 60% fewer instructions, depending on the 
 together 39 to 82% (sources at 351fb11, 0074 in its first form). The figures above are without
 them.
 
+With both patches Zstandard takes fewer instructions than ruzstd, in millions for one
+decompression, measured as in the table above (0074 in its first form):
+
+| File | Ours, 0011 and 0074 | ruzstd | libzstd |
+| --- | --- | --- | --- |
+| xml | 108 | 116 | 27 |
+| ooffice | 327 | 379 | 76 |
+| dickens | 440 | 566 | 139 |
+| x-ray | 493 | 623 | 124 |
+
 ## Working here
 
 Cinch runs only on the private-runner VMs, through the Cinch Ports kit (cinch-ports, beside this

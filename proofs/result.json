@@ -1,6 +1,6 @@
 {
- "date": "2026-12-24T23:37:57-0600",
- "port_commit": "5e589877d-dirty",
+ "date": "2026-12-24T23:55:57-0600",
+ "port_commit": "8f6d61322",
  "machine": "cinchb",
  "opt": 2,
  "compiler": {
@@ -881,8 +881,8 @@
     "proofs/false/zstd-bounds/literal-write.cinch": "6245d73eae7e5684da08e96300193708fbbd6ddd",
     "proofs/false/zstd-bounds/match-source.cinch": "83487ad1a9c08c063c8beebfa5e26fcad02e30a5",
     "proofs/false/zstd-bounds/state-below.cinch": "2da32be82ad167434d1d1b28deef4921f3c4ae86",
-    "proofs/false/zstd-bounds/symbol-write.cinch": "b8b7fe5a9502fe7cb9b31a309e38b1acc2427217",
-    "proofs/false/zstd-bounds/word-read.cinch": "63abca42abe5dcae9915ef4b06039878e090e0b5",
+    "proofs/false/zstd-bounds/symbol-write.cinch": "5f449445ebbe2017b69e3f724fd79eaa4653112f",
+    "proofs/false/zstd-bounds/word-read.cinch": "fa234c2741d84b81da6e3af588682d77b77d1464",
     "proofs/zstd-check.cinch": "0e45d109bd7a2fc0bba71d9c91a2787f1c6c297a",
     "zstd/decompress.cinch": "9d78d64bff6ca2e74a8042f45c07e8737ba36aeb",
     "zstd/entropy.cinch": "1676f918006a22c9ccad9de80665d841cf84e330"
@@ -891,8 +891,8 @@
     "proofs/false/zstd-bounds/literal-write.cinch": "refused",
     "proofs/false/zstd-bounds/match-source.cinch": "refused",
     "proofs/false/zstd-bounds/state-below.cinch": "refused",
-    "proofs/false/zstd-bounds/symbol-write.cinch": "not a proof refusal",
-    "proofs/false/zstd-bounds/word-read.cinch": "not a proof refusal"
+    "proofs/false/zstd-bounds/symbol-write.cinch": "refused",
+    "proofs/false/zstd-bounds/word-read.cinch": "refused"
    },
    "assumed": []
   },
