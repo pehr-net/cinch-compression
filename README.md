@@ -257,7 +257,7 @@ as long ours takes, from the best file to the worst:
 | LZ4, one block | compress | lz4_flex: 4.2 to 9.0 | lz4: 4.3 to 5.6 |
 | Snappy, one block | decompress | snap: 1.5 to 5.2 | python-snappy: 1.5 to 3.7 |
 | Snappy, one block | compress | snap: 3.4 to 3.9 | python-snappy: 3.9 to 4.2 |
-| Zstandard, a level 3 frame | decompress | ruzstd: 2.4 to 3.7 | compression.zstd: 8.2 to 11.5 |
+| Zstandard, a level 3 frame | decompress | ruzstd, also hashing its output (a, below): 2.4 to 3.7 | compression.zstd: 8.2 to 11.5 |
 | bzip2 | decompress | bzip2: 3.2 to 4.6 | bz2: 2.6 to 3.7 |
 
 libzstd in C, through the zstd crate, is 11.3 to 15.5 times as fast as our Zstandard. gzip framing

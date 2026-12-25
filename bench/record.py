@@ -1,4 +1,4 @@
-# Copied unchanged from portbench/record.py at 3747d56; copy it again rather than edit it here.
+# Copied unchanged from portbench/record.py at 624f22b; copy it again rather than edit it here.
 """The results record a Cinch port's bench run writes on the VM (portbench/README.md).
 
 Standard library only, since it runs in the VM's build sandbox beside the port's compare.py.
@@ -209,6 +209,15 @@ def scalar_imports(program):
     return note.get("scalar_imports") if mine else None
 
 
+def driver(path=None):
+    """Which build of the driver made the programs: {"driver_key": the key of its sources, from the path the runner
+    gives (`path`, or $CINCH_PROJECT), "driver_sha256": the program's own hash}; None for what isn't there."""
+    path = path or os.environ.get("CINCH_PROJECT")
+    key = re.search(r"\.driver/([^/]+)/", path or "")
+    there = path and Path(path).is_file()
+    return {"driver_key": key and key[1], "driver_sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest() if there else None}
+
+
 def context(port, machine, executable, compiler_info, build, implementations, warmup_rounds, clock, notes="",
             port_commit=None, sources=None, upstreams=None, host=None, subject=None, cases=None):
     """The record's `context`: Google Benchmark's keys first, then ours (portbench/README.md).
@@ -216,7 +225,7 @@ def context(port, machine, executable, compiler_info, build, implementations, wa
     appended when the shipped tree held uncommitted changes. `sources` maps each other
     repository the build read (the bindings, the patch series) to its commit, read the same way.
     `upstreams` is the port's pins, as `upstreams(path)` reads them from its upstream.json.
-    `build` gains `scalar_imports`, read from beside `executable`, a path the program is still at.
+    `build` gains the driver's key and hash, and `scalar_imports`, read from beside `executable`, a path the program is still at.
     `subject` says what the bench measures, in words a reader without the port's README follows
     ("verify and read an Arrow file footer"), and `cases` maps each case's name to a line saying
     what it times ("sum of 1 M int64 values"); a report's titles and rows are made from them.
@@ -249,7 +258,7 @@ def context(port, machine, executable, compiler_info, build, implementations, wa
         "kernel": platform.release(),
         "python": platform.python_version(),
         "compiler": compiler_info,
-        "build": {**build, "scalar_imports": scalar_imports(executable)},
+        "build": {**build, **driver(), "scalar_imports": scalar_imports(executable)},
         "implementations": implementations,
         "warmup_rounds": warmup_rounds,
         "clock": clock,
