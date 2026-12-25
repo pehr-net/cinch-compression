@@ -177,6 +177,12 @@ google/brotli's own name for the fault, and the run fails if any of those names 
 one apart: it takes a stream past 20 MB. Bytes after the stream are refused here; google/brotli's
 one-call function returns the output and says nothing of them.
 
+**Brotli's memory beside the output.** Every call makes about 50 KB of working memory, however short
+the stream. The decoding tables come on top: 4,320 bytes for each prefix code the stream declares, kept
+for the largest block of the stream and used again. A stream may declare 768, so the most is
+3.4 MB in all. A caller of many small streams pays the 50 KB each time. These are sums from the
+buffers' sizes in the code, not measurements.
+
 ### Snappy
 
 The `snappy-conformance` step builds snappy/cli and judges it by libsnappy, through Python
