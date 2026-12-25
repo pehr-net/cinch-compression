@@ -42,17 +42,33 @@ answer r out cap = case r of
   Ok b -> lent-out b out cap
   Err e -> 0 - code e
 
+-- The three decoders under a limit, their outputs as plain `Bytes` whatever bound each carries.
+raw-within: I64 -> Bytes -> Result InflateError Bytes
+raw-within limit src = case inflate-raw-limit limit src of
+  Err e -> Err e
+  Ok b -> Ok b
+
+zlib-within: I64 -> Bytes -> Result InflateError Bytes
+zlib-within limit src = case zlib-decompress-limit limit src of
+  Err e -> Err e
+  Ok b -> Ok b
+
+gzip-within: I64 -> Bytes -> Result InflateError Bytes
+gzip-within limit src = case gzip-decompress-limit limit src of
+  Err e -> Err e
+  Ok b -> Ok b
+
 -- | A raw DEFLATE stream.
 inflate: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
-inflate input len max-out out cap = answer (inflate-raw-limit (bound max-out) (lent-bytes input len)) out cap
+inflate input len max-out out cap = answer (raw-within (bound max-out) (lent-bytes input len)) out cap
 
 -- | A zlib stream: a DEFLATE stream with its header and Adler-32 check.
 zlib-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
-zlib-decompress input len max-out out cap = answer (zlib-decompress-limit (bound max-out) (lent-bytes input len)) out cap
+zlib-decompress input len max-out out cap = answer (zlib-within (bound max-out) (lent-bytes input len)) out cap
 
 -- | A gzip file: one or more members, each a DEFLATE stream with its header and CRC-32.
 gzip-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
-gzip-decompress input len max-out out cap = answer (gzip-decompress-limit (bound max-out) (lent-bytes input len)) out cap
+gzip-decompress input len max-out out cap = answer (gzip-within (bound max-out) (lent-bytes input len)) out cap
 
 foreign export ccall "cc_inflate" inflate: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
 foreign export ccall "cc_zlib_decompress" zlib-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
