@@ -1,14 +1,21 @@
--- | False bounds: snappy/compress.cinch's `t-get` with one fault:
+-- | False bounds: common/bytes.cinch's `load4` with one fault:
 -- the last three bytes of an entry may fall past the table.
 -- Written by proofs/snappy_false.py.
 import data/bytes (len-i64, load-le32-at, new)
-import data/machine (u32-to-i64)
+import data/nat (from-i64, to-i64)
 
-t-get: Bytes -> I64 -> I64
-t-get t h =
-  let n = len-i64 t in
-  if 0 <= h && 4 <= n && h < n then u32-to-i64 (load-le32-at t h) else 0
+last4: (b: Bytes) -> { lim: I64 | lim + 4 <= len-i64 b }
+last4 b =
+  let n = len-i64 b in
+  if 4 <= n then
+      let lim-n = from-i64 n - 4 in
+      to-i64 lim-n
+    else -4
+
+load4: (b: Bytes) -> (lim: { l: I64 | l < len-i64 b }) -> I64 -> U32
+load4 b lim i = if 0 <= i && i <= lim then load-le32-at b i else 0
 
 main: [IO] Int
 main =
-  if t-get (new 16) 14 == 0 then 0 else 1
+  let t = new 16 in
+  if load4 t (last4 t) 14 == 0 then 0 else 1
