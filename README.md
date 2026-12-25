@@ -18,7 +18,7 @@ codecs themselves are not affected.
 | LZ4, block and frame, both ways | passes conformance (32,924 cases) | passes, the same run | lz4/ |
 | Snappy, block and framed | passes conformance (22,762 cases) | passes, the same run | snappy/ |
 | bzip2 | passes conformance (10,299 cases) | not started | bzip2/ |
-| Brotli | builds and reads two tiny streams; conformance not yet run | not started | brotli/ |
+| Brotli | passes conformance (12,222 cases) | not started | brotli/ |
 
 ### Shared code
 
@@ -175,7 +175,10 @@ streams written at random to use what encoders seldom do; every word of the dict
 transform; prefixes; changed bytes; trailing bytes; the output cap. A refusal must carry
 google/brotli's own name for the fault, and the run fails if any of those names was never reached,
 one apart: it takes a stream past 20 MB. Bytes after the stream are refused here; google/brotli's
-one-call function returns the output and says nothing of them.
+one-call function returns the output and says nothing of them. Two rules are google/brotli's and the
+RFC's alone to judge: yeast takes a simple prefix code that lists a symbol twice, and a distance of
+zero, where RFC 7932 (sections 3.4 and 4) has a decoder reject the stream. yeast is built here with one
+assertion corrected, which stopped it on a valid code that uses all 704 insert-and-copy symbols.
 
 **Brotli's memory beside the output.** Every call makes about 50 KB of working memory, however short
 the stream. The decoding tables come on top: 4,320 bytes for each prefix code the stream declares, kept
