@@ -90,6 +90,18 @@
    "sandbox": "build",
    "script": "steps/snappy-count.sh"
   },
+  "snappy-guards": {
+   "help": "writes scratch/snappy-guards.json: the small and malformed conformance cases over Snappy with one guard removed at a time (snappy/guards_conformance.py; arguments: the list of removals, then the part, as 2/4)",
+   "sandbox": "build",
+   "script": "steps/snappy-guards.sh",
+   "bring_back": [
+    {
+     "from": "result.json",
+     "to": "scratch/snappy-guards.json",
+     "as": "file"
+    }
+   ]
+  },
   "zstd-reduce": {
    "help": "reads only: reduce a Silesia file (argument 1) to the smallest input whose standard-library Zstandard frame at a level (argument 2) libzstd refuses",
    "sandbox": "build",
@@ -261,7 +273,7 @@
    "false": "proofs/false/lz4-bounded-output"
   },
   "snappy:parser/bounds": {
-   "claim": "every byte read, write and copy in common/bytes, common/match and snappy/block, compress and frame is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site",
+   "claim": "every byte read, write and copy in common/bytes, common/match and snappy/block, compress and frame is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site. It says where memory is touched, not that the output is right: a wrong element kind, length or distance test can pass it",
    "check": "proofs/snappy-check.cinch",
    "proved": [
     "common/bytes.cinch",
@@ -304,6 +316,14 @@
     "snappy/frame.cinch"
    ],
    "false": "proofs/false/snappy-bounded-output"
+  },
+  "snappy:kernel/bounds": {
+   "claim": "every match the block decoder copies starts at or after the first byte of its own block's output, and before the byte it writes: copy-back's type asks for both, and elements proves them by the test it makes of each distance. So a match never repeats what a buffer held before the block: an earlier chunk's output in a framed stream, or a caller's own bytes when it hands decode a buffer and a start. By reading, not by the checker: elements calls common/match's copy-match only through copy-back, and copy-match copies upward from that start",
+   "check": "proofs/snappy-check.cinch",
+   "proved": [
+    "snappy/block.cinch"
+   ],
+   "false": "proofs/false/snappy-match-source"
   },
   "snappy:parser/verify-implies-safe-read": {
    "excluded": "the block decoder checks as it reads. The framing reads its chunks' headers first (frame.cinch, measure) and fill relies on that for the output's length: memory safety does not rest on it, since every access has its own guard, and an output fill did not end exactly at that length is refused"

@@ -97,6 +97,12 @@ too-long = 3
 too-short: I64
 too-short = 4
 
+-- | A match of `n` bytes from `s`, copied to `op`. Its type asks the caller to prove where it
+-- reads from: at or after `lo`, where the block's output starts, and before `op`. A buffer may
+-- hold other output before `lo`, which no match may repeat.
+copy-back: (ol + 16 <= len out, lo <= s, s < op) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (lo: I64) -> (s: I64) -> (op: I64) -> (n: I64) -> Unit
+copy-back out ol olim lo s op n = copy-match out ol olim op (wrapping-sub-i64 op s) n
+
 -- | Decode elements from `ip` until the input ends at `sn`; the block's output starts at `lo`
 -- in `out`, ends at `on` and is written up to `op`. Reference: DecompressAllTags with
 -- SnappyArrayWriter.
@@ -127,11 +133,12 @@ elements src sl slim sn out ol olim lo on ip op =
                   else bit-and-i64 (shr w 8) 4294967295) in
       let next = wrapping-add-i64 ip (if kind == 1 then 2 else if kind == 2 then 3 else 5) in
       let end = wrapping-add-i64 op n in
+      let s = wrapping-sub-i64 op dist in
       if next <= ip || sn < next then truncated
-      else if dist < 1 || wrapping-sub-i64 op lo < dist then bad-offset
+      else if s < lo || op <= s then bad-offset
       else if on < end then too-long
       else
-        let _ = copy-match out ol olim op dist n in
+        let _ = copy-back out ol olim lo s op n in
         elements src sl slim sn out ol olim lo on next end
 
 -- | A finished loop's code as the caller's result.
@@ -144,7 +151,8 @@ verdict code out =
   else Err (SnappyCorrupt "output shorter than its stated length")
 
 -- | Decode the elements in `src[at .. stop)` into `out[lo .. on)`, and say how it ended
--- (`verdict` reads it). Both buffers hold at least 16 bytes.
+-- (`verdict` reads it). Both buffers hold at least 16 bytes. No match reads `out` before `lo`.
+-- Up to 15 bytes of `out` from `on` on may be overwritten, as common/match says.
 decode: Bytes -> I64 -> I64 -> Bytes -> I64 -> I64 -> I64
 decode src at stop out lo on =
   let rn = len src in

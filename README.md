@@ -149,6 +149,12 @@ python-snappy 0.5's CRC-32C crashes on Python 3.14; the driver lends it its own.
 `compress` returns a `Result`: a block states its length in 32 bits, so a longer input is
 refused. A framed stream has no such limit.
 
+The bounds claim is about memory only: it says no access leaves a buffer, not that the output is
+correct. Taking out one test of the format at a time leaves programs that still prove it
+(element kinds, lengths, the stated size, checksums). What the output holds rests on
+conformance, with one exception: `kernel/bounds` proves that a match reads only its own
+block's output, since `decode` may be handed a buffer that already holds something else.
+
 Snappy's false programs are written by `python3 proofs/snappy_false.py` from the modules' own
 functions, one fault each, and `--check` says when one no longer matches its module.
 

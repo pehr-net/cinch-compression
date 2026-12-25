@@ -24,6 +24,9 @@ given, except where the section names one. The sections, for the block format:
       cannot meet; judged by libsnappy. A claim of up to 4 GiB must be refused, and quickly.
   b8. limit: blocks of 65536 and 65537 bytes read with a 65536-byte cap.
   b9. large: whole Silesia files.
+  b10. distances: matches at distance zero, one past the block's start and further, first or after
+      a literal, in every form that can say it, and the furthest one allowed beside them; judged
+      by libsnappy, whose verdict must be the format's.
 
 The framing format, whose reference is a description without code, so its verdicts are the
 description's (framing_format.txt); good streams are made by python-snappy as well:
@@ -34,6 +37,8 @@ description's (framing_format.txt); good streams are made by python-snappy as we
   f3. truncated and changed: every prefix and every byte changed of a small stream: a prefix
       that ends at a chunk is a whole stream; a changed stream never decompresses to other bytes.
   f4. limit: 65536 and 65537 bytes read with a 65536-byte cap.
+  f5. distances: a chunk whose match reaches into the chunk before it, or has distance zero, with
+      the checksum of what a decoder without that test would write.
 
 Compression, judged by what libsnappy and python-snappy make of our output:
 
@@ -206,6 +211,26 @@ def random_stream(rng, faults):
     return varint(max(claim, 0)) + bytes(body)
 
 
+def distances(run):
+    """Each block is whole but for the distance: the length it states is what it would make."""
+    for held in (0, 1, 7, 8, 15, 16, 17, 40, 300):
+        raw = bytes(range(1, 251)) * 2
+        for dist in sorted({0, held, held + 1, held + 2, held + 16, held + 1000}):
+            for n in (4, 11, 20, 64):
+                for form in forms(dist, n):
+                    good = 1 <= dist <= held
+                    t = Stream()
+                    if held:
+                        t.lit(raw[:held])
+                    if good:
+                        z, want = t.copy(dist, n, form).block(), ok(t.out)
+                    else:
+                        z, want = varint(held + n) + bytes(t.body) + copy(dist, n, form), REFUSED
+                    if verdict(z) != want:
+                        sys.exit(f'libsnappy does not agree on distance {dist} after {held} bytes')
+                    run.add('b10-distances', f'copy {n} at {dist} after {held} bytes, form {form}', 'block', z, want)
+
+
 def block_cases(run, folder, corpus, rng):
     testdata(run, folder)
     for name, raw in samples(rng, corpus):
@@ -233,6 +258,7 @@ def block_cases(run, folder, corpus, rng):
     for n, want in ((CAP, None), (CAP + 1, ('limit',))):
         raw = b'z' * n
         run.add('b8-limit', f'{n} bytes', 'block-cap', snappy.compress(raw), want or ok(raw))
+    distances(run)
     for p in sorted(corpus.iterdir()):
         if p.is_file():
             raw = p.read_bytes()
@@ -270,6 +296,23 @@ def chunk(kind, body):
 def data_chunk(raw, packed, total=None):
     total = masked_crc32c(raw) if total is None else total
     return chunk(0 if packed else 1, total.to_bytes(4, 'little') + (snappy.compress(raw) if packed else raw))
+
+
+def frame_distances(run):
+    """A second chunk whose match reaches into the first, or stands still, under each checksum a
+    decoder without the test could find right: of the first chunk's bytes, and of zeros."""
+    first = bytes(range(1, 73))
+    for held in (0, 5, 20):
+        own = b'x' * held
+        for dist in (0, held + 1, held + 8):
+            for n in (4, 8, 20):
+                made = bytearray(first + own)
+                for _ in range(n):
+                    made.append(made[-dist] if dist else 0)
+                for tail in {bytes(made[len(first):]), own + bytes(n)}:
+                    block = varint(held + n) + (literal(own) if held else b'') + copy(dist, n, 2)
+                    z = IDENT + data_chunk(first, True) + chunk(0, masked_crc32c(tail).to_bytes(4, 'little') + block)
+                    run.add('f5-distances', f'copy {n} at {dist} after {held} of the chunk, {tail[held:held + 4].hex()}', 'frame', z, REFUSED)
 
 
 def frame_cases(run, corpus, rng):
@@ -311,6 +354,7 @@ def frame_cases(run, corpus, rng):
         kind_or_length = n in {*range(10, 14), *range(10 + len(data_chunk(a, True)), 14 + len(data_chunk(a, True)))}
         if not kind_or_length:
             run.add('f3-damaged', f'byte {n}', 'frame', good[:n] + bytes([good[n] ^ 32]) + good[n + 1:], REFUSED)
+    frame_distances(run)
     for n, want in ((CAP, None), (CAP + 1, ('limit',))):
         raw = b'z' * n
         run.add('f4-limit', f'{n} bytes', 'frame-cap', snappy.StreamCompressor().add_chunk(raw), want or ok(raw))

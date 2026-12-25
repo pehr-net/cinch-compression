@@ -22,7 +22,7 @@ WORDS = """  let b = new 32 in
     let sl = len b - 16 in
     let ol = len c - 16 in
 """
-DECODES = ['word-tail', 'tag-word', 'done', 'truncated', 'bad-offset', 'too-long', 'too-short', 'elements']
+DECODES = ['word-tail', 'tag-word', 'done', 'truncated', 'bad-offset', 'too-long', 'too-short', 'copy-back', 'elements']
 SCANS = ['hash', 't-get', 't-set', 'word-put', 'emit-literal', 'emit-short', 'emit-copy', 'match-bytes', 'match-end', 'word-at', 'scan']
 
 # path: (module, functions, the one changed, its text, the text put in, what is wrong, main)
@@ -66,6 +66,14 @@ PROGRAMS = {
         MATCH, ['copy-bytes', 'copy-words', 'widen'], 'widen', '0 < n && 1 <= gap', '0 < n',
         'a distance of 0 copies nothing further each time',
         WORDS + '    let _ = widen c ol (to-i64 ol) 8 4 4 in 0\n  else 1'),
+    'match-source/before-block': (
+        BLOCK, DECODES, 'elements', 's < lo || ', '',
+        'a match may start before the output of its block',
+        WORDS + '    if elements b sl (to-i64 sl) 0 c ol (to-i64 ol) 8 8 0 8 == 0 then 0 else 1\n  else 1'),
+    'match-source/distance-zero': (
+        BLOCK, DECODES, 'elements', ' || op <= s', '',
+        'a match may start where it writes, on bytes no element has made',
+        WORDS + '    if elements b sl (to-i64 sl) 0 c ol (to-i64 ol) 8 8 0 8 == 0 then 0 else 1\n  else 1'),
     'bounded-output/limit-ignored': (
         BLOCK, ['output-for'], 'output-for', '(0 <= n, n <= limit)', '(0 <= n)',
         'a length past the limit is allocated', '  if len-i64 (output-for 9 9) == 9 then 0 else 1'),

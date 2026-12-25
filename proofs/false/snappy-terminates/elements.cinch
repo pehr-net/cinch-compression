@@ -36,6 +36,9 @@ too-long = 3
 too-short: I64
 too-short = 4
 
+copy-back: (ol + 16 <= len out, lo <= s, s < op) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (lo: I64) -> (s: I64) -> (op: I64) -> (n: I64) -> Unit
+copy-back out ol olim lo s op n = copy-match out ol olim op (wrapping-sub-i64 op s) n
+
 #[decreases(sn - ip)]
 elements: (sl + 16 <= len src, ol + 16 <= len out) => (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (sn: I64) -> (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (lo: I64) -> (on: I64) -> (ip: I64) -> (op: I64) -> I64
 elements src sl slim sn out ol olim lo on ip op =
@@ -63,11 +66,12 @@ elements src sl slim sn out ol olim lo on ip op =
                   else bit-and-i64 (shr w 8) 4294967295) in
       let next = wrapping-add-i64 ip (if kind == 1 then 2 else if kind == 2 then 3 else 5) in
       let end = wrapping-add-i64 op n in
+      let s = wrapping-sub-i64 op dist in
       if next <= ip || sn < next then truncated
-      else if dist < 1 || wrapping-sub-i64 op lo < dist then bad-offset
+      else if s < lo || op <= s then bad-offset
       else if on < end then too-long
       else
-        let _ = copy-match out ol olim op dist n in
+        let _ = copy-back out ol olim lo s op n in
         elements src sl slim sn out ol olim lo on next end
 
 main: [IO] Int
