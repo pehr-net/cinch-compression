@@ -13,13 +13,18 @@
 -- libzstd's word for word. `ZstdLimit` is the caller's output limit, which libzstd has no
 -- counterpart for.
 
-import data/bytes (copy-range, get-u8-at, len, len-i64, load-le64-at, new, store-le64-at)
+import common/bytes (byte-at, byte-put, le16, le32, shl, shr, to-nat)
+import common/match (copy-run)
+import common/pieces (join)
+import data/bytes (len-i64, load-le64-at, new, store-le64-at)
 import data/list (Cons, List, Nil)
 import data/machine (bit-and-i64, bit-or-i64)
 import data/nat (from-i64)
 import data/result (Err, Ok, Result)
 import text/xx-hash (xxh64)
-import zstd/entropy
+import zstd/entropy (
+  Counts, CountsBad, Huff, HuffBad, build-fse, fse-log-bits, huf-four-streams, huf-stream, le24,
+  read-counts, read-huffman, skip-bits, stream-start, top-bits, top-word, w-get, w-set)
 
 export ZstdError (..), zstd-error-message
 export zstd-decompress, zstd-decompress-limit, zstd-decompress-dict
@@ -224,15 +229,6 @@ data Dictionary = {
 
 -- Copies ------------------------------------------------------------------------------
 
-copy-into: Bytes -> I64 -> Bytes -> I64 -> I64 -> Unit
-copy-into dst di src si n =
-  if 0 <= di && 0 <= si && 0 <= n then
-    let din = from-i64 di in
-    let sin = from-i64 si in
-    let cn = from-i64 n in
-    if din + cn <= len dst && sin + cn <= len src then copy-range dst src din sin cn else ()
-  else ()
-
 -- | Copy `n` bytes 8 at a time, up to 7 past the end: `dst` and `src` have that room, and
 -- where they are one buffer `d - s` is at least 8. libzstd: ZSTD_wildcopy.
 copy-words: Bytes -> I64 -> Bytes -> I64 -> I64 -> Unit
@@ -324,7 +320,7 @@ literals src at stop ent most room =
       let _ = fill-bytes room 0 (byte-at src from) n in
       Literals room 0 n past ent.huf ent.huf-log
     else if gt-i64 (wrapping-add-i64 past slack) (len-i64 src) then
-      let _ = copy-into room 0 src from n in
+      let _ = copy-run room 0 src from n in
       Literals room 0 n past ent.huf ent.huf-log
     else Literals src from past past ent.huf ent.huf-log
 
@@ -526,7 +522,7 @@ rest-of lb lp l-end out op top ent =
   let n = wrapping-sub-i64 l-end lp in
   if gt-i64 (wrapping-add-i64 op n) top then BlockBad ZstdCorrupt
   else
-    let _ = copy-into out op lb lp n in
+    let _ = copy-run out op lb lp n in
     Block (wrapping-add-i64 op n) ent
 
 -- | A frame's output, the dictionary's content before it in the same buffer, and the input
@@ -544,7 +540,7 @@ grow out op more =
   if le-i64 want on then out
   else
     let b = new (to-nat (if gt-i64 want (shl on 1) then want else shl on 1)) in
-    let _ = copy-into b 0 out 0 op in
+    let _ = copy-run b 0 out 0 op in
     b
 
 -- | Every block from `at` to the frame's last. `block-most` is the largest block the frame may
@@ -571,7 +567,7 @@ blocks cs src at ent room out op block-most limit left =
     let top = wrapping-add-i64 op block-most in
     let done = (
       if eq-i64 kind 0 then
-        let _ = copy-into bigger op src from size in
+        let _ = copy-run bigger op src from size in
         Block (wrapping-add-i64 op size) ent
       else if eq-i64 kind 1 then
         let _ = fill-bytes bigger op (byte-at src from) size in
@@ -636,7 +632,7 @@ frame cs dict limit src at =
       let guess = if lt-i64 size 0 then wrapping-mul-i64 rest 4 else if gt-i64 size most then most else size in
       let cap = wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 dn guess) block-most) slack in
       let out = new (to-nat cap) in
-      let _ = copy-into out 0 dict.bytes dict.from dn in
+      let _ = copy-run out 0 dict.bytes dict.from dn in
       let room = new (to-nat (wrapping-add-i64 block-most slack)) in
       let stop = if gt-i64 limit (wrapping-sub-i64 no-limit dn) then no-limit else wrapping-add-i64 limit dn in
       case blocks cs src body-at dict.start room out dn block-most stop rest of
@@ -649,7 +645,7 @@ frame cs dict limit src at =
           else if gt-i64 end sn then FrameBad ZstdChecksum
           else
             let b = new (to-nat n) in
-            let _ = copy-into b 0 full dn n in
+            let _ = copy-run b 0 full dn n in
             if eq-i64 check-size 4 && ne-i64 (le32 src past) (bit-and-i64 (wrapping-u64-to-i64 (xxh64 b)) 4294967295) then FrameBad ZstdChecksum
             else Frame b end
 
@@ -660,7 +656,7 @@ frame cs dict limit src at =
 frames: Codes -> Dictionary -> I64 -> Bytes -> I64 -> Bool -> List Bytes -> I64 -> I64 -> Result ZstdError Bytes
 frames cs dict limit src at after done total left =
   let sn = len-i64 src in
-  if eq-i64 left 0 then Ok (joined done total)
+  if eq-i64 left 0 then Ok (join done total)
   else if lt-i64 left 5 then Err ZstdSourceSize
   else
     let magic = le32 src at in
@@ -679,25 +675,6 @@ frames cs dict limit src at after done total left =
         let left2 = wrapping-sub-i64 sn past in
         if left2 < 0 || left <= left2 then Err ZstdSourceSize
         else frames cs dict limit src past True (Cons b done) (wrapping-add-i64 total (len-i64 b)) left2
-
--- | The pieces, last first, as one.
-joined: List Bytes -> I64 -> Bytes
-joined pieces total = case pieces of
-  Nil -> new 0
-  Cons b rest -> case rest of
-    Nil -> b
-    Cons _ _ ->
-      let out = new (to-nat total) in
-      let _ = place-pieces out pieces total in
-      out
-
-place-pieces: Bytes -> List Bytes -> I64 -> Unit
-place-pieces out pieces end = case pieces of
-  Nil -> ()
-  Cons b rest ->
-    let at = wrapping-sub-i64 end (len-i64 b) in
-    let _ = copy-into out at b 0 (len-i64 b) in
-    place-pieces out rest at
 
 -- Dictionaries ------------------------------------------------------------------------
 

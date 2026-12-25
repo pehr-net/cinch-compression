@@ -6,13 +6,11 @@
 -- as bzip2 reads it, and refused only when a stream uses a code that is not there. Codes of up to
 -- 10 bits come from a table of all 1024 prefixes instead, which holds the same answers.
 
-import data/bytes (get-u8-at, len-i64, load-le32-at, store-le32-at)
+import common/bytes (byte-at, shl)
+import data/bytes (len-i64, load-le32-at, store-le32-at)
 import data/nat (from-i64)
 
 export build-group, group-words, long-code, tab-get
-
-shl: I64 -> I64 -> I64
-shl x n = wrapping-shl-i64 x (wrapping-i64-to-u32 n)
 
 -- | Word `i` of a table of 32-bit words, 0 past its end.
 tab-get: Bytes -> I64 -> I64
@@ -26,9 +24,6 @@ tab-set t i v =
   let n = len-i64 t in
   let j = shl i 2 in
   if 0 <= j && 4 <= n && from-i64 j <= from-i64 n - 4 then store-le32-at t j (wrapping-i64-to-u32 v) else ()
-
-byte-at: Bytes -> I64 -> I64
-byte-at b i = if 0 <= i && i < len-i64 b then u8-to-i64 (get-u8-at b i) else 0
 
 -- A group's words, from its base: 1024 entries, one per 10-bit prefix, `symbol << 5 | length`,
 -- or 0 for a prefix of no code of up to 10 bits; then by length, the number past its last code

@@ -1,0 +1,11 @@
+-- | False bounds: lz4/block.cinch's `pair` without its upper test, so a match's distance is read
+-- past the input.
+import data/bytes (len, load-le32-at, new)
+import data/machine (bit-and-i64)
+
+pair: (sl + 16 <= len src) => (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (i: I64) -> I64
+pair src sl slim i =
+  if 0 <= i then bit-and-i64 (u32-to-i64 (load-le32-at src i)) 65535 else 0
+
+main: [IO] Int
+main = if eq-i64 (pair (new 16) 0 0 0) 0 then 0 else 1

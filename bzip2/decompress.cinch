@@ -13,22 +13,24 @@
 --
 -- The inverse transform follows indices computed from the file. Each access there carries its
 -- bound, as everywhere here: the position is compared with the buffer's last, and the checker
--- requires the comparison. Every loop has a measure the checker proves, and `decompress-limit`
--- says in its type that its output is within the limit (port.json, "proofs").
+-- requires the comparison. Every loop has a measure the checker proves, and the types of
+-- `decompress` and `decompress-limit` say that the output is within the limit (port.json, "proofs").
 
 import bzip2/crc (bzip2-crc, bzip2-crc-tables, combine)
 import bzip2/huffman (build-group, group-words, long-code, tab-get)
 import bzip2/randtable (rnums)
+import common/bytes (byte-at, byte-put, shl, shr, to-nat)
+import common/match (copy-run, roomy)
+import common/pieces (join)
 import data/bytes (
-  copy-range, get-u8-at, len, len-i64, load-le32-at, load-le64-at, new, set-u8-at,
-  store-le32-at, store-le64-at)
+  len, len-i64, load-le32-at, load-le64-at, new, set-u8-at, store-le32-at, store-le64-at)
 import data/list (Cons, List, Nil)
 import data/machine (swap-bytes-u64)
 import data/nat (from-i64, to-i64)
 import data/result (Err, Ok, Result)
 
 export Bzip2Error (..), bzip2-error-message, bzip2-error-name
-export decompress, decompress-limit, no-limit
+export decompress, decompress-limit, default-limit
 
 -- | Why a file was refused.
 data Bzip2Error
@@ -56,26 +58,10 @@ bzip2-error-name e = case e of
   Bzip2Truncated -> "UNEXPECTED_EOF"
   Bzip2Limit -> "OUTBUFF_FULL"
 
--- | No limit on the output.
-no-limit: I64
-no-limit = 9223372036854775807
-
--- | Shifts of an I64 by an I64 count (0 to 63); the machine's take a U32 count.
-shl: I64 -> I64 -> I64
-shl x n = wrapping-shl-i64 x (wrapping-i64-to-u32 n)
-
-shr: I64 -> I64 -> I64
-shr x n = wrapping-shr-i64 x (wrapping-i64-to-u32 n)
-
--- | `x` as a Nat, 0 when negative: a size computed in I64.
-to-nat: I64 -> Nat
-to-nat x = if 0 <= x then from-i64 x else 0
-
-byte-at: Bytes -> I64 -> I64
-byte-at b i = if 0 <= i && i < len-i64 b then u8-to-i64 (get-u8-at b i) else 0
-
-byte-put: Bytes -> I64 -> I64 -> Unit
-byte-put b i v = if 0 <= i && i < len-i64 b then set-u8-at b i (wrapping-i64-to-u8 v) else ()
+-- | The most output `decompress` allows, 2 GiB less a byte, as Parquet's reader does: one block
+-- can stand for 45 MB. A caller with larger files, or less room, uses `decompress-limit`.
+default-limit: I64
+default-limit = 2147483647
 
 word-put: Bytes -> I64 -> I64 -> Unit
 word-put t i v =
@@ -100,7 +86,7 @@ store8 b i v =
 -- start. Every read returns the position after it, or, when the stream ends or breaks there,
 -- one of the negative codes below in its place.
 
--- | The input: its bytes, at least 8 of them, and how many bits of them are the file's.
+-- | The input: its bytes, at least 16 of them, and how many bits of them are the file's.
 data Src = {
   bytes: Bytes,
   bits: I64,
@@ -433,16 +419,6 @@ flip-marks flips n at rest =
         flip-marks flips n (wrapping-add-i64 at r) more
       else ()
 
--- | `n` bytes of `src` from `si`, to `di` in `dst`, when both hold them.
-copy-run: Bytes -> I64 -> Bytes -> I64 -> I64 -> Unit
-copy-run dst di src si n =
-  if 0 <= di && 0 <= si && 0 < n then
-    let din = from-i64 di in
-    let sin = from-i64 si in
-    let cn = from-i64 n in
-    if din + cn <= len dst && sin + cn <= len src then copy-range dst src din sin cn else ()
-  else ()
-
 -- | `n` bytes of `v` from `at`, 8 at a time while a word fits in what is left of them.
 #[decreases(n)]
 fill-run: Bytes -> I64 -> I64 -> I64 -> Unit
@@ -636,42 +612,22 @@ streams crcs src room limit bits at chunks total =
         if bits <= next || next <= at then Ok d
         else streams crcs src mine limit bits next d.chunks d.total
 
--- | `xs`, held newest first, copied end to start into `out`, which ends at `end`.
-join-into: Bytes -> I64 -> List Bytes -> Unit
-join-into out end xs = case xs of
-  Nil -> ()
-  Cons x rest ->
-    let at = wrapping-sub-i64 end (len-i64 x) in
-    let _ = copy-run out at x 0 (len-i64 x) in
-    join-into out at rest
-
--- | `b`, or its bytes in a buffer of 8 when it is shorter, so a word fits.
-roomy: Bytes -> Bytes
-roomy b =
-  if 8 <= len b then b
-  else
-    let r = new 8 in
-    let _ = copy-run r 0 b 0 (len-i64 b) in
-    r
-
 -- | The file `src` decompressed, refused past `limit` bytes of output.
 decompress-limit: (limit: I64) -> (src: Bytes) -> Result Bzip2Error { b: Bytes | len-i64 b <= limit }
 decompress-limit limit src =
   let input = Src (roomy src) (shl (len-i64 src) 3) in
   case streams (bzip2-crc-tables ()) input (room-for 0) limit input.bits 0 Nil 0 of
     Err e -> Err e
-    Ok d -> case d.chunks of
-      Cons one Nil -> if len-i64 one <= limit then Ok one else Err Bzip2Limit
-      _ ->
-        let n = d.total in
-        if 0 <= n && n <= limit then
-          let out = output-for limit n in
-          let _ = join-into out n d.chunks in
-          Ok out
-        else Err Bzip2Limit
+    Ok d ->
+      let total = d.total in
+      if total < 0 || limit < total then Err Bzip2Limit
+      else
+        let out = join d.chunks total in
+        if len-i64 out <= limit then Ok out else Err Bzip2Limit
 
--- | The file `src` decompressed.
-decompress: Bytes -> Result Bzip2Error Bytes
-decompress src = case decompress-limit no-limit src of
+-- | The file `src` decompressed, refused past `default-limit` bytes of output. The type gives
+-- the number itself: the checker does not take the name there for its value.
+decompress: (src: Bytes) -> Result Bzip2Error { b: Bytes | len-i64 b <= 2147483647 }
+decompress src = case decompress-limit 2147483647 src of
   Err e -> Err e
   Ok b -> Ok b

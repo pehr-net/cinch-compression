@@ -1,0 +1,19 @@
+-- | False terminates: deflate/inflate.cinch's `codes` on a match whose length is a bare byte
+-- of the table's entry, not 3 plus it, so a match of 0 bytes recurses with the same measure.
+import data/bytes
+import data/core
+
+match-len: I64 -> { n: I64 | 0 <= n && n <= 255 }
+match-len e = u8-to-i64 (wrapping-i64-to-u8 e)
+
+#[decreases(len-i64 out - op)]
+codes: (out: Bytes) -> (op: I64) -> (e: I64) -> I64
+codes out op e =
+  let on = len-i64 out in
+  if wrapping-sub-i64 on 266 < op then op
+  else
+    let len = match-len e in
+    codes out (wrapping-add-i64 op len) e
+
+main: [IO] Int
+main = if eq-i64 (codes (new 300) 0 5) 35 then 0 else 1

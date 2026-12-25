@@ -1,5 +1,5 @@
 -- | False bounded-output: bzip2/decompress.cinch's `decompress-limit` handing back a file's one
--- block without comparing it with the limit.
+-- block (common/pieces.cinch's `join`) without comparing it with the limit.
 import data/bytes (len-i64, new)
 import data/list (Cons, List, Nil)
 import data/option (None, Option, Some)

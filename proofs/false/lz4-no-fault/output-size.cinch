@@ -1,0 +1,9 @@
+-- | False no-fault: common/bytes.cinch's `to-nat`, which sizes LZ4's output, without its test,
+-- so a negative size reaches `nat/from-i64`.
+import data/nat (from-i64)
+
+to-nat: I64 -> Nat
+to-nat x = from-i64 x
+
+main: [IO] Int
+main = if to-nat 3 == 3 then 0 else 1

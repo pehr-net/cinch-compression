@@ -6,7 +6,9 @@
   "steps",
   "deflate",
   "zstd",
+  "lz4",
   "bzip2",
+  "common",
   "proofs",
   "triage",
   "routes/crates/Cargo.toml",
@@ -26,7 +28,7 @@
  ],
  "steps": {
   "fetch": {
-   "help": "writes PORT_SRC and the cargo home: the Silesia corpus, zlib and libdeflate at their pins (upstream.json), and the crates routes/crates/Cargo.lock names, running none of them",
+   "help": "writes PORT_SRC and the cargo home: the Silesia corpus and every git upstream at its pin (upstream.json), and the crates routes/crates and lz4/judge lock, running none of them",
    "sandbox": "fetch",
    "script": "steps/fetch.sh"
   },
@@ -59,14 +61,14 @@
     }
    ]
   },
-  "bzip2-conformance": {
-   "help": "writes conformance/bzip2/result.json: bzip2/cli judged by libbzip2 at its pin, built here (bzip2/conformance.py)",
+  "lz4-conformance": {
+   "help": "writes conformance/lz4/result.json: lz4/cli judged by liblz4 and lz4_flex at their pins, built here (lz4/conformance.py)",
    "sandbox": "build",
-   "script": "steps/bzip2-conformance.sh",
+   "script": "steps/lz4-conformance.sh",
    "bring_back": [
     {
      "from": "result.json",
-     "to": "conformance/bzip2/result.json",
+     "to": "conformance/lz4/result.json",
      "as": "file"
     }
    ]
@@ -98,6 +100,18 @@
    "help": "reads only: build deflate/leak.cinch with each Stage 3 given and report each mode's peak memory and leak count (FILE MODES STAGE3...)",
    "sandbox": "build",
    "script": "steps/leak.sh"
+  },
+  "bzip2-conformance": {
+   "help": "writes conformance/bzip2/result.json: bzip2/cli judged by libbzip2 at its pin, built here (bzip2/conformance.py)",
+   "sandbox": "build",
+   "script": "steps/bzip2-conformance.sh",
+   "bring_back": [
+    {
+     "from": "result.json",
+     "to": "conformance/bzip2/result.json",
+     "as": "file"
+    }
+   ]
   }
  },
  "proofs": {
@@ -124,9 +138,7 @@
    "false": "proofs/false/deflate-no-fault"
   },
   "deflate:parser/terminates": {
-   "claim": "every loop in deflate/inflate, gzip, zlib and check terminates on every input, by a measure the checker proves (input bits left, bits still wanted, table entries left, code lengths left, members left, checksum bytes left), except codes and run-codes",
-   "status": "partial",
-   "tested": "codes and run-codes terminate on every conformance stream (18,929 of 18,929); their progress rests on decode-table invariants the checker cannot read (friction 66)",
+   "claim": "every loop in deflate/inflate, gzip, zlib and check terminates on every input, by a measure the checker proves (output room left, output growth left, input bits left, bits still wanted, table entries left, code lengths left, members left, checksum bytes left)",
    "check": "proofs/deflate-check.cinch",
    "proved": [
     "deflate/inflate.cinch",
@@ -201,36 +213,87 @@
   "deflate:effects/bounded-writes": {
    "excluded": "the decoder writes into output buffers it allocates itself and returns, not into buffers a caller lends; that every write is in bounds is parser/bounds, and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83)"
   },
+  "lz4:parser/bounds": {
+   "claim": "every byte read, write and copy in lz4/block, lz4/frame, common/bytes and common/match is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site",
+   "check": "proofs/lz4-check.cinch",
+   "proved": [
+    "lz4/block.cinch",
+    "lz4/frame.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch"
+   ],
+   "false": "proofs/false/lz4-bounds"
+  },
+  "lz4:parser/no-fault": {
+   "claim": "no trap is reachable from any input in lz4/block, lz4/frame, common/bytes and common/match: every nat/from-i64 carries its 0 <= x evidence, nothing divides, and every shift is a total wrapping form; running out of memory is outside the claim",
+   "check": "proofs/lz4-check.cinch",
+   "proved": [
+    "lz4/block.cinch",
+    "lz4/frame.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch"
+   ],
+   "false": "proofs/false/lz4-no-fault"
+  },
+  "lz4:parser/terminates": {
+   "claim": "every loop in lz4/block, lz4/frame, common/bytes and common/match terminates on every input, by a measure the checker proves (input left, bytes left to copy); the standard library's xxHash-32, which the frame's checksums call, is outside the claim",
+   "check": "proofs/lz4-check.cinch",
+   "proved": [
+    "lz4/block.cinch",
+    "lz4/frame.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch"
+   ],
+   "false": "proofs/false/lz4-terminates"
+  },
+  "lz4:kernel/bounded-output": {
+   "claim": "a decompressor's output is never longer than the size or limit its caller gives: lz4-block-decompress, lz4-frame-decompress-limit and their dictionary forms state it in their result type",
+   "check": "proofs/lz4-check.cinch",
+   "proved": [
+    "lz4/block.cinch",
+    "lz4/frame.cinch"
+   ],
+   "false": "proofs/false/lz4-bounded-output"
+  },
   "bzip2:parser/bounds": {
-   "claim": "every byte read, write and copy in bzip2/decompress, huffman, crc and randtable is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site",
+   "claim": "every byte read, write and copy in bzip2/decompress, huffman, crc and randtable, and the common/bytes, common/match and common/pieces they use, is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site",
    "check": "proofs/bzip2-check.cinch",
    "proved": [
     "bzip2/decompress.cinch",
     "bzip2/huffman.cinch",
     "bzip2/crc.cinch",
-    "bzip2/randtable.cinch"
+    "bzip2/randtable.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch",
+    "common/pieces.cinch"
    ],
    "false": "proofs/false/bzip2-bounds"
   },
   "bzip2:parser/no-fault": {
-   "claim": "no trap is reachable from any input in bzip2/decompress, huffman, crc and randtable: every nat/from-i64 carries its 0 <= x evidence, nothing divides, and every shift is a total wrapping form; running out of memory is outside the claim",
+   "claim": "no trap is reachable from any input in bzip2/decompress, huffman, crc and randtable, and the common/bytes, common/match and common/pieces they use,: every nat/from-i64 carries its 0 <= x evidence, nothing divides, and every shift is a total wrapping form; running out of memory is outside the claim",
    "check": "proofs/bzip2-check.cinch",
    "proved": [
     "bzip2/decompress.cinch",
     "bzip2/huffman.cinch",
     "bzip2/crc.cinch",
-    "bzip2/randtable.cinch"
+    "bzip2/randtable.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch",
+    "common/pieces.cinch"
    ],
    "false": "proofs/false/bzip2-no-fault"
   },
   "bzip2:parser/terminates": {
-   "claim": "every loop in bzip2/decompress, huffman, crc and randtable terminates on every input, by a measure the checker proves (input bits left, symbols, rows or runs left, bytes left to copy); a list walked to its end needs none",
+   "claim": "every loop in bzip2/decompress, huffman, crc and randtable, and the common/bytes, common/match and common/pieces they use, terminates on every input, by a measure the checker proves (input bits left, symbols, rows or runs left, bytes left to copy); a list walked to its end needs none",
    "check": "proofs/bzip2-check.cinch",
    "proved": [
     "bzip2/decompress.cinch",
     "bzip2/huffman.cinch",
     "bzip2/crc.cinch",
-    "bzip2/randtable.cinch"
+    "bzip2/randtable.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch",
+    "common/pieces.cinch"
    ],
    "false": "proofs/false/bzip2-terminates"
   },
@@ -239,14 +302,14 @@
    "check": "proofs/bzip2-check.cinch",
    "proved": [
     "bzip2/decompress.cinch",
-    "bzip2/huffman.cinch"
+    "bzip2/huffman.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch"
    ],
    "false": "proofs/false/bzip2-bounds"
   },
   "bzip2:kernel/bounded-output": {
-   "claim": "the buffer decompress-limit returns is never longer than the caller's limit, by its type, and each block's output is allocated by output-for, which takes a proof that the length is within what is left of the limit",
-   "status": "partial",
-   "tested": "decompress passes no limit, so its output is bounded only by the format (a block of 900,000 bytes makes at most 47 MB), which is not proved; every conformance case that sets a limit agrees with libbzip2 (8 of 8)",
+   "claim": "the buffer decompress returns is never longer than default-limit (2 GiB less a byte), and decompress-limit's never longer than the caller's limit, by their types; each block's output is allocated by output-for, which takes a proof that the length is within what is left of the limit",
    "check": "proofs/bzip2-check.cinch",
    "proved": [
     "bzip2/decompress.cinch"
@@ -257,7 +320,7 @@
    "excluded": "the decoder checks as it reads: there is no separate validator whose verdict a reader relies on"
   },
   "bzip2:parser/validator-matches-spec": {
-   "excluded": "bzip2 has no specification but its source; acceptance rests on conformance against libbzip2, 7,890 of 7,890 (conformance/bzip2/result.json)"
+   "excluded": "bzip2 has no specification but its source; acceptance rests on conformance against libbzip2 (conformance/bzip2/result.json)"
   },
   "bzip2:parser/round-trip": {
    "excluded": "the port has no bzip2 encoder"
@@ -269,7 +332,7 @@
    "excluded": "the input is a Bytes this process owns, never shared during a call"
   },
   "bzip2:parser/bounded-resources": {
-   "excluded": "covered by kernel/bounded-output and tail-call-only recursion; decompress passes no limit of the caller's"
+   "excluded": "covered by kernel/bounded-output, by the working buffers' size (at most 7 bytes for each of a block's 900,000) and by tail-call-only recursion"
   },
   "bzip2:kernel/no-overflow": {
    "excluded": "covered by parser/no-fault: positions are wrapping sums, each compared with its buffer before use"

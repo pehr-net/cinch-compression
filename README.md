@@ -11,9 +11,9 @@ is a release.** The table says how far each codec is.
 | --- | --- | --- | --- |
 | DEFLATE, zlib, gzip | passes conformance (18,929 cases); keeps memory when its output grows (below) | not started | deflate/ |
 | Zstandard | passes conformance (29,442 cases); not yet timed | the standard library's | zstd/ |
-| LZ4, block and frame | the standard library's, measured in the triage | the same | lz4/, planned |
+| LZ4, block and frame | passes conformance (31,689 cases); not yet timed | the standard library's | lz4/ |
 | Snappy, block and framed | the standard library's, measured in the triage | the same | snappy/, planned |
-| bzip2 | passes conformance (7,890 cases); not yet timed | not started | bzip2/ |
+| bzip2 | passes conformance (9,966 cases); not yet timed | not started | bzip2/ |
 
 ### Shared code
 
@@ -23,11 +23,15 @@ A codec's directory holds what belongs to its format. What a second codec needs 
 - `common/bytes`: byte and little-endian reads and writes that are no-ops out of range, and
   I64 shifts.
 - `common/match`: the match copy and the literal copy. They need no slack past the output.
+- `common/pieces`: an output made in pieces, joined once, for a format that says a frame's or a
+  block's size only as it is read.
 - `steps/cases.py`: the conformance runner; `steps/stage3.sh`: the build.
 
 A codec leaves a shared function for one of its own only on a measurement, and says so beside
-it. How output grows stays with the codec: a format that states or allows measuring its size
-allocates once.
+it. A format that states its output's size, or allows measuring it, allocates once. Reading bits
+stays with the codec, because each format's order is its own: DEFLATE reads from the low bit up,
+bzip2 from the top bit down, Zstandard backwards from the stream's end, and LZ4 and Snappy read
+whole bytes.
 
 A new codec adds its own row to the table above, its own section below, and its own keys in
 port.json, upstream.json and upstream-ledger.json, and changes no other codec's.
@@ -50,7 +54,8 @@ holds it:
 - u1. **Follow a named implementation, not only the specification.** Each module names the
   implementation whose code and techniques it follows, pinned in `upstream.json` with the role
   `ported-from`, and each function names the upstream function it follows, so a change upstream
-  lands on a named function here. Zstandard follows libzstd, its reference. DEFLATE
+  lands on a named function here. Zstandard follows libzstd, its reference. LZ4 follows lz4_flex,
+  Rust's safe decoder; liblz4, its reference, is the authority on what a frame means. DEFLATE
   decompression follows libdeflate (the fastest whole-buffer decompressor, the shape our API
   has); zlib is the authority on what a stream
   means and how each fault is named (`conformance-suite`, `reference`); zlib-rs and Python's
@@ -113,6 +118,14 @@ ones; dictionaries; the output cap; whole Silesia files. A refusal must carry li
 message. The judge is built without libzstd's fast literal loop, which accepts a Huffman stream
 with bits left over; its portable loop refuses one, as RFC 8878 requires and as we do.
 
+The `lz4-conformance` step judges lz4/cli by liblz4 and lz4_flex, both built at their pins, in
+nine sections (lz4/conformance.py says each in full): vectors and golden files; blocks and frames
+at fast and HC levels; prefixes; changed bytes; joined and skippable frames; dictionaries; the
+output cap and content sizes that lie; whole Silesia files. A frame's refusal must carry
+liblz4's error name, and a raw block's lz4_flex's message. Where the two differ on a block, we
+read as lz4_flex does: one that breaks only the format's end conditions is read, and a match at
+distance 0, which liblz4 reads as zeros, is refused.
+
 The `bzip2-conformance` step does the same for bzip2/cli, judged by libbzip2 and bzip2(1) built at
 their pin, in nine sections (bzip2/conformance.py says each in full): bzip2's sample files; levels
 1 to 9; streams bzip2 1.0.8 reads and no longer writes, randomised blocks and odd Huffman codes
@@ -136,9 +149,10 @@ checkout) and a runner (`CINCH_PORTS_RUNNER`, private-runner's `infra/portrunner
 
 ```bash
 python3 ../cinch-ports/run.py --list                       # the steps, and what each writes
-python3 ../cinch-ports/run.py fetch                        # corpus, zlib, libdeflate, zstd, crates
+python3 ../cinch-ports/run.py fetch                        # corpus, the upstreams at their pins, crates
 python3 ../cinch-ports/run.py conformance                  # deflate judged by zlib
 python3 ../cinch-ports/run.py zstd-conformance             # zstd judged by libzstd
+python3 ../cinch-ports/run.py lz4-conformance              # lz4 judged by liblz4 and lz4_flex
 python3 ../cinch-ports/run.py bzip2-conformance            # bzip2 judged by libbzip2
 python3 ../cinch-ports/run.py entry -- deflate/probe.cinch FILE
 python3 ../cinch-ports/run.py triage --target girdwood     # timing: chatg, in a window
@@ -153,6 +167,8 @@ on chatg inside a window the hub opens; everything else runs on either VM.
 - `zstd/`: Zstandard frames, blocks and sequences; the FSE and Huffman tables; the conformance driver.
 - `bzip2/`: the bzip2 decoder, its Huffman tables and checksum; the conformance driver.
 - `deflate/`: inflate, the zlib and gzip framings, CRC-32 and Adler-32, the conformance driver.
+- `lz4/`: LZ4 blocks and frames; the conformance driver, and in `judge/` lz4_flex's side of it.
+- `common/`: what two codecs share (Shared code, above).
 - `triage/`: the standard library's codecs against the competitors, the zstd reducer, records.
 - `routes/crates/`: the competitor crates the `crates` route calls, pinned in Cargo.lock.
 - `steps/`, `port.json`: the kit's steps for this repository.

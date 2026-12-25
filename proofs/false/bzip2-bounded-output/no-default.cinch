@@ -1,0 +1,17 @@
+-- | False bounded-output: bzip2/decompress.cinch's `decompress` calling past its own limit, with
+-- the largest I64 as the limit.
+import data/bytes (len-i64, new)
+import data/option (None, Option, Some)
+
+decompress-limit: (limit: I64) -> (src: Bytes) -> Option { b: Bytes | len-i64 b <= limit }
+decompress-limit limit src = if len-i64 src <= limit then Some src else None
+
+decompress: (src: Bytes) -> Option { b: Bytes | len-i64 b <= 2147483647 }
+decompress src = case decompress-limit 9223372036854775807 src of
+  Some b -> Some b
+  None -> None
+
+main: [IO] Int
+main = case decompress (new 4) of
+  Some _ -> 0
+  None -> 1

@@ -1,4 +1,4 @@
--- | False no-fault: bzip2/decompress.cinch's `to-nat` (a size computed in I64) without its
+-- | False no-fault: common/bytes.cinch's `to-nat` (a size computed in I64) without its
 -- `0 <= x` test.
 import data/bytes (len, new)
 import data/nat (from-i64)

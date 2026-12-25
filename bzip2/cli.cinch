@@ -32,6 +32,17 @@ line s = ioWrite (to-bytes (concat s "\n"))
 cap: I64
 cap = 65536
 
+-- | The two calls, the bound in their results' types left behind.
+plain: Bytes -> Result Bzip2Error Bytes
+plain src = case decompress src of
+  Err e -> Err e
+  Ok b -> Ok b
+
+capped: Bytes -> Result Bzip2Error Bytes
+capped src = case decompress-limit cap src of
+  Err e -> Err e
+  Ok b -> Ok b
+
 -- | The whole of the file at `path` (empty files included), or None.
 read-all: String -> [IO] Option Bytes
 read-all path = do
@@ -75,8 +86,8 @@ main = do
   case words of
     Ok ws -> case ws of
       Cons mode paths ->
-        if mode == "plain" then each crc (\s -> decompress s) paths 0
-        else if mode == "cap" then each crc (\s -> decompress-limit cap s) paths 0
+        if mode == "plain" then each crc plain paths 0
+        else if mode == "cap" then each crc capped paths 0
         else if mode == "rnums" then numbers rnums
         else 64
       Nil -> 64

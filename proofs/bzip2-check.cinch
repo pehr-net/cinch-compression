@@ -1,15 +1,15 @@
 -- | The check of cinch-compression's bzip2 proof set (port.json "proofs"). Building it with
--- Stage 3 checks bzip2/decompress, huffman, crc and randtable whole: every byte access's bound,
+-- Stage 3 checks bzip2/decompress, huffman, crc and randtable whole, and common/bytes, match and pieces: every byte access's bound,
 -- every partial operation's evidence, every loop's measure and the output limit in
--- `decompress-limit`'s type. Run, it reads the smallest file, an empty stream, and exits 0 when
+-- `decompress`'s type. Run, it reads the smallest file, an empty stream, and exits 0 when
 -- that gives no bytes and the same file cut short is refused.
-import bzip2/decompress (Bzip2Error, decompress, decompress-limit)
+import bzip2/decompress (decompress, decompress-limit)
 import data/bytes (from-list, len-i64)
-import data/result (Err, Ok, Result)
+import data/result (Err, Ok)
 
--- | 1 when `r` holds no bytes, else 0.
-empty: Result Bzip2Error Bytes -> Int
-empty r = case r of
+-- | 1 when `src` decompresses to no bytes, else 0.
+empty: Bytes -> Int
+empty src = case decompress src of
   Ok b -> if len-i64 b == 0 then 1 else 0
   Err _ -> 0
 
@@ -20,4 +20,4 @@ main =
   let limited = (case decompress-limit 0 whole of
     Ok b -> if len-i64 b == 0 then 1 else 0
     Err _ -> 0) in
-  if empty (decompress whole) + limited == 2 && empty (decompress cut) == 0 then 0 else 1
+  if empty whole + limited == 2 && empty cut == 0 then 0 else 1

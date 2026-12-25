@@ -22,7 +22,9 @@ itself.
   b4. truncated: every prefix of small files.
   b5. changed: each byte of small files changed in turn, three ways.
   b6. streams: several streams, empty ones, bytes after the last, and short or wrong headers.
-  b7. broken: streams this file writes with one field wrong and the checksums right.
+  b7. broken: streams this file writes with one field wrong and the checksums right, whole and
+      cut at every byte: where a fault becomes one, and not a file cut short, is part of the
+      verdict.
   b8. limit: 65536 and 65537 bytes of output, and 64 MiB, read with the 65536-byte cap.
   b9. large: every Silesia file whole at level 9, and xml at level 1.
 """
@@ -453,6 +455,10 @@ def broken(run, z):
         'a run of 21 digits': written(b'a', syms=[*long_run, 2], raw=b''), 'a run of 22 digits': written(b'a', syms=[*long_run, RUNA, 2], raw=b''),
         'a byte after a full block': written(b'ab', level=1, syms=[*digits(100000), 2, 3], raw=b''),
         'the end mark twice': written(block, syms=[*whole, alpha - 1])}
+    # Codes of 8 bits, so a cut falls between any two symbols: the 22nd digit is itself the fault.
+    cases['a run of 22 digits, a byte each'] = written(b'a', syms=[*long_run, RUNA, 2], raw=b'', lens=[[8] * 3] * 2)
+    cases['a run of 21 digits, a byte each'] = written(b'a', syms=[*long_run, 2], raw=b'', lens=[[8] * 3] * 2)
+    cases['a byte after a full block, a byte each'] = written(b'ab', level=1, syms=[*digits(100000), 2, 3], raw=b'', lens=[[8] * 4] * 2)
     for size in (1, 2, 3):
         cases[f'codes of {size} bits, most of them missing'] = written(b'ab', lens=[[20] * 4, [size] * 4])
     for name, data in cases.items():
@@ -460,6 +466,8 @@ def broken(run, z):
         if want[0] == 'ok' and not name.startswith('codes'):
             sys.exit(f'{name}: libbzip2 accepts it')
         run.add('b7-broken', name, 'plain', data, want)
+        for k in range(1, len(data)):
+            run.add('b7-broken', f'{name}, cut at {k}', 'plain', data[:k], z.verdict(data[:k]))
     # Tables that stand, then random bits where the symbols go.
     rng = random.Random(1012)
     for k in range(400):

@@ -1,0 +1,16 @@
+-- | False terminates: the walk of lz4/frame.cinch's `blocks-room` without its test that the
+-- next block's header is past this one's.
+import common/bytes (le32)
+import data/bytes (len-i64, new)
+import data/machine (bit-and-i64)
+
+#[decreases(len-i64 src - ip)]
+walk: Bytes -> I64 -> I64
+walk src ip =
+  if 0 <= ip && ip < len-i64 src then
+    let n = bit-and-i64 (le32 src ip) 2147483647 in
+    if eq-i64 n 0 then ip else walk src (wrapping-add-i64 (wrapping-add-i64 ip 4) n)
+  else -1
+
+main: [IO] Int
+main = if eq-i64 (walk (new 8) 0) 0 then 0 else 1

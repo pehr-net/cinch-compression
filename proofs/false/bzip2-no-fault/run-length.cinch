@@ -1,4 +1,4 @@
--- | False no-fault: bzip2/decompress.cinch's `copy-run` without the test on its length, which
+-- | False no-fault: common/match.cinch's `copy-run`, which undoes the runs, without the test on its length, which
 -- is the difference of two places read from a table.
 import data/bytes (copy-range, len, new)
 import data/nat (from-i64)

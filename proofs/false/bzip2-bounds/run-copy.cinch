@@ -1,4 +1,4 @@
--- | False bounds: bzip2/decompress.cinch's `copy-run` without the test on the bytes it reads.
+-- | False bounds: common/match.cinch's `copy-run`, which undoes the runs, without the test on the bytes it reads.
 import data/bytes (copy-range, len, new)
 import data/nat (from-i64)
 

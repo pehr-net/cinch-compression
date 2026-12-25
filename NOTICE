@@ -4,10 +4,11 @@ Copyright 2026 Pehr Anderson
 Licensed under the Apache License, Version 2.0; see LICENSE.
 
 Compression codecs for Cinch, each written from its format's specification (DEFLATE, RFC 1951;
-zlib, RFC 1950; gzip, RFC 1952; Zstandard, RFC 8878) and checked against the reference
-implementations' own test data, which is fetched at a pinned commit and never copied into this
-repository. Not affiliated with or endorsed by the zlib project, the Zstandard project, the
-Cinch project, or the authors of any library it is measured against.
+zlib, RFC 1950; gzip, RFC 1952; Zstandard, RFC 8878; LZ4, its block and frame format documents)
+and checked against the reference implementations' own test data, which is fetched at a pinned
+commit and never copied into this repository. Not affiliated with or endorsed by the zlib
+project, the Zstandard project, the LZ4 project, the Cinch project, or the authors of any
+library it is measured against.
 
 bzip2/ follows bzip2 1.0.8's source, the format having no other definition, and
 bzip2/randtable.cinch holds the numbers of its randtable.c. bzip2 and libbzip2 are copyright

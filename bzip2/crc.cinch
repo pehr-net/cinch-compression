@@ -3,6 +3,7 @@
 -- with all ones. bzip2 goes a byte at a time; this goes eight (slicing-by-8, with tables computed
 -- from the definition), and gives the same number.
 
+import common/bytes (shl, shr)
 import data/bytes (get-u8-at, len-i64, load-le32-at, load-le64-at, new, store-le32-at)
 import data/machine (swap-bytes-u64)
 import data/nat (from-i64)
@@ -10,12 +11,6 @@ import data/nat (from-i64)
 export bzip2-crc, bzip2-crc-tables, combine
 -- The definition the tables are computed from, for the proofs.
 export bit-step, step8
-
-shl: I64 -> I64 -> I64
-shl x n = wrapping-shl-i64 x (wrapping-i64-to-u32 n)
-
-shr: I64 -> I64 -> I64
-shr x n = wrapping-shr-i64 x (wrapping-i64-to-u32 n)
 
 -- | The low 32 bits.
 low32: I64 -> I64

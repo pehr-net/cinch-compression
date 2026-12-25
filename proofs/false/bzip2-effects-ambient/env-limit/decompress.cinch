@@ -8,5 +8,10 @@ export decompress
 
 decompress: Bytes -> [IO] Result bzip2/Bzip2Error Bytes
 decompress b = case env/get "BZIP2_LIMIT" of
-  Ok _ -> bzip2/decompress b
-  Err _ -> bzip2/decompress b
+  Ok _ -> capped 65536 b
+  Err _ -> capped bzip2/default-limit b
+
+capped: I64 -> Bytes -> Result bzip2/Bzip2Error Bytes
+capped limit b = case bzip2/decompress-limit limit b of
+  Ok out -> Ok out
+  Err e -> Err e

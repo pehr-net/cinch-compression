@@ -1,8 +1,8 @@
 {
  "suite": "bzip2",
- "passed": 7890,
- "total": 7890,
- "date": "2026-12-24",
+ "passed": 9966,
+ "total": 9966,
+ "date": "2026-12-25",
  "sections": {
   "b1-shipped": {
    "cases": 3,
@@ -29,7 +29,7 @@
    "failed": 0
   },
   "b7-broken": {
-   "cases": 423,
+   "cases": 2499,
    "failed": 0
   },
   "b8-limit": {
