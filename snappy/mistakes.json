@@ -24,8 +24,8 @@
   "file": "snappy/compress.cinch",
   "kind": "match length",
   "guard": "that end one byte too far",
-  "held": "if ne-u64 diff 0 then met else",
-  "put": "if ne-u64 diff 0 then wrapping-add-i64 met 1 else"
+  "held": "met <= stop then met else",
+  "put": "met <= stop then wrapping-add-i64 met 1 else"
  },
  {
   "file": "snappy/compress.cinch",

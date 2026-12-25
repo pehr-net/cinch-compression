@@ -118,7 +118,7 @@ scan src sl slim lo stop last t tlim out ol olim ip emit op skip =
       let b = wrapping-add-i64 ip 4 in
       let diff = (if 0 <= a && a <= slim && 0 <= b && b <= slim then bit-xor-u64 (load-le64-at src a) (load-le64-at src b) else 0) in
       let met = wrapping-add-i64 b (shr (u32-to-i64 (trailing-zeros-u64 diff)) 3) in
-      let end = held-to stop (if ne-u64 diff 0 then met else match-end src sl slim a b stop) in
+      let end = (if ne-u64 diff 0 && met <= stop then met else held-to stop (match-end src sl slim a b stop)) in
       let n = wrapping-sub-i64 end ip in
       if end <= ip || n < 4 then op1
       else
