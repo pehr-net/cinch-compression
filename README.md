@@ -164,23 +164,23 @@ verdicts are the description's, and python-snappy's stream reader reads what we 
 python-snappy 0.5's CRC-32C crashes on Python 3.14; the driver lends it its own.
 
 The `snappy-guards` step asks what those cases would miss: it takes each check out of the codec
-in turn and runs them again. Of 168 such versions, 127 fail a case, 8 compress to correct output
+in turn and runs them again. On the compressor before its present form, of 168 such versions, 127 fail a case, 8 compress to correct output
 of another size, and 33 pass everything. By reading, most of the 33 change only which error is
 reported, repeat another check or choose between two right routes. Three are worth knowing: no
 case covers the refusal to compress 4 GiB or more, which takes more memory than the runs have;
 none tells an output past the caller's limit from one inside it, which the bounded-output claim
 does; and nothing found reaches the framed reader's last check that the chunks filled the output.
 
-Compressed as blocks, the twelve Silesia files come to 98,229,512 bytes, against 101,352,257
+Compressed as blocks, the twelve Silesia files come to 98,759,466 bytes, against 101,352,257
 from libsnappy. It takes far more work than either library, in both directions. Instructions a
 byte of the uncompressed file (callgrind, plain Cinch dd48b4847, `run.py snappy-count`):
 
 | File | Compress: ours | snap | libsnappy | Decompress: ours | snap | libsnappy |
 | --- | --- | --- | --- | --- | --- | --- |
-| dickens | 201.9 | 13.3 | 13.6 | 72.2 | 8.0 | 19.8 |
-| xml | 77.7 | 5.8 | 7.6 | 28.8 | 3.4 | 8.8 |
-| x-ray | 129.3 | 1.9 | 3.4 | 2.0 | 1.1 | 2.2 |
-| ooffice | 239.5 | 14.0 | 15.3 | 57.1 | 6.1 | 16.5 |
+| dickens | 135.3 | 13.3 | 13.6 | 72.2 | 8.0 | 19.8 |
+| xml | 56.3 | 5.8 | 7.6 | 28.8 | 3.4 | 8.8 |
+| x-ray | 7.3 | 1.9 | 3.4 | 2.0 | 1.1 | 2.2 |
+| ooffice | 164.0 | 14.0 | 15.3 | 57.1 | 6.1 | 16.5 |
 
 Every library decompresses libsnappy's block. Stating the distance test so
 that the checker proves a match stays in its own block's output adds 1.7 to 4.0% to ours.

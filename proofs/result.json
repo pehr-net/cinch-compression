@@ -1,7 +1,7 @@
 {
- "date": "2026-12-24T21:37:18-0600",
- "port_commit": "02c654f78",
- "machine": "cincha",
+ "date": "2026-12-25T00:09:32-0600",
+ "port_commit": "c7f8996ba-dirty",
+ "machine": "cinchb",
  "opt": 2,
  "compiler": {
   "name": "Cinch Stage 3",
@@ -9,7 +9,7 @@
   "upstream_date": "2026-12-24",
   "patches": [],
   "tree_diff_sha256": null,
-  "stage3_sha256": "f8eb992e6eb09eedbdcd7b552e421fa644b514d3fac741a731e42035c51b7a5d",
+  "stage3_sha256": "34daddd195625ed613a2c95cbb310ffd1e82a20e470bc2080ffb42f0abe835b3",
   "driver_sha256": "a1f0111214f118e663c5e3d472311a776853ca21f3df5e56fec8ca1401028ef3",
   "driver_key": "96879264c7e8c297",
   "target": "x86_64-pc-linux-gnu",
@@ -223,7 +223,7 @@
     "proofs/false/snappy-bounds/widen-source.cinch": "821093c29f7105a0789abf21c91b73a4cee49133",
     "proofs/snappy-check.cinch": "ed135bc2aad5766dcc7d4faae787e72bcf8229bd",
     "snappy/block.cinch": "8294b9ed922f260111b78381ada3ac43f9243cc3",
-    "snappy/compress.cinch": "7b7402179c16afbf8bc60cb0eb3d5e53d0a3fcb9",
+    "snappy/compress.cinch": "603abc4a65f63ab77d0042fe2168284d2d6a6feb",
     "snappy/frame.cinch": "dfa59c1a0a2d60cae0de9222ff9560d204dfaf58"
    },
    "false": {
@@ -249,7 +249,7 @@
     "proofs/false/snappy-no-fault/table-subtraction.cinch": "21134bd62fb828f6795bb7d0bf3c9a2fea3b1dce",
     "proofs/snappy-check.cinch": "ed135bc2aad5766dcc7d4faae787e72bcf8229bd",
     "snappy/block.cinch": "8294b9ed922f260111b78381ada3ac43f9243cc3",
-    "snappy/compress.cinch": "7b7402179c16afbf8bc60cb0eb3d5e53d0a3fcb9",
+    "snappy/compress.cinch": "603abc4a65f63ab77d0042fe2168284d2d6a6feb",
     "snappy/frame.cinch": "dfa59c1a0a2d60cae0de9222ff9560d204dfaf58"
    },
    "false": {
@@ -273,7 +273,7 @@
     "proofs/false/snappy-terminates/widen-gap.cinch": "cd1f541e9132e180601a237343daf76e880276bb",
     "proofs/snappy-check.cinch": "ed135bc2aad5766dcc7d4faae787e72bcf8229bd",
     "snappy/block.cinch": "8294b9ed922f260111b78381ada3ac43f9243cc3",
-    "snappy/compress.cinch": "7b7402179c16afbf8bc60cb0eb3d5e53d0a3fcb9",
+    "snappy/compress.cinch": "603abc4a65f63ab77d0042fe2168284d2d6a6feb",
     "snappy/frame.cinch": "dfa59c1a0a2d60cae0de9222ff9560d204dfaf58"
    },
    "false": {
@@ -345,7 +345,7 @@
     "proofs/false/snappy-effects-ambient/raw-load/block.cinch": "64eb971a6f9beec9a2c943e52d5c1034720a4219",
     "proofs/snappy-check.cinch": "ed135bc2aad5766dcc7d4faae787e72bcf8229bd",
     "snappy/block.cinch": "8294b9ed922f260111b78381ada3ac43f9243cc3",
-    "snappy/compress.cinch": "7b7402179c16afbf8bc60cb0eb3d5e53d0a3fcb9",
+    "snappy/compress.cinch": "603abc4a65f63ab77d0042fe2168284d2d6a6feb",
     "snappy/frame.cinch": "dfa59c1a0a2d60cae0de9222ff9560d204dfaf58"
    },
    "false": {
@@ -380,7 +380,7 @@
     "proofs/false/snappy-effects-ambient/raw-load/block.cinch": "64eb971a6f9beec9a2c943e52d5c1034720a4219",
     "proofs/snappy-check.cinch": "ed135bc2aad5766dcc7d4faae787e72bcf8229bd",
     "snappy/block.cinch": "8294b9ed922f260111b78381ada3ac43f9243cc3",
-    "snappy/compress.cinch": "7b7402179c16afbf8bc60cb0eb3d5e53d0a3fcb9",
+    "snappy/compress.cinch": "603abc4a65f63ab77d0042fe2168284d2d6a6feb",
     "snappy/frame.cinch": "dfa59c1a0a2d60cae0de9222ff9560d204dfaf58"
    },
    "false": {
@@ -411,7 +411,7 @@
     "proofs/false/snappy-effects-foreign/libc-move/copy.cinch": "74e843d7bf4137687e6822d8757daa9006fa7141",
     "proofs/snappy-check.cinch": "ed135bc2aad5766dcc7d4faae787e72bcf8229bd",
     "snappy/block.cinch": "8294b9ed922f260111b78381ada3ac43f9243cc3",
-    "snappy/compress.cinch": "7b7402179c16afbf8bc60cb0eb3d5e53d0a3fcb9",
+    "snappy/compress.cinch": "603abc4a65f63ab77d0042fe2168284d2d6a6feb",
     "snappy/frame.cinch": "dfa59c1a0a2d60cae0de9222ff9560d204dfaf58"
    },
    "false": {
