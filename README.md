@@ -283,10 +283,7 @@ friction log (cinch-patch-series, `friction.md`), and what we do about it here.
 | 83 | an interface does not say which `Bytes` a function writes into | said in port.json, `effects/bounded-writes` |
 | 89 | no tactic proves a sum of three wrapping additions regrouped | five Adler-32 lemmas are assumed, and labelled so |
 | 94 | a store in a loop checks the buffer's header again each time | none |
-
-Not filed yet: Stage 3 refuses to export `prim/atomic` when it compiles a module by itself, so
-snappy/frame takes CRC-32C from `prim/simd-ext` instead of the standard library's
-`engine/simd/crc32c`.
+| 111 | Stage 3 refuses to export `prim/atomic` when it compiles a module by itself | snappy/frame takes CRC-32C from `prim/simd-ext`, not the standard library's `engine/simd/crc32c` |
 
 The seed compiler does not build this library, so the suite runs on Stage 3 alone, the compiler
 users install. The seed refuses measures that Stage 3 proves, in modules every codec shares: a step
