@@ -6,6 +6,7 @@ zstd/conformance.py).
 import datetime as dt
 import json
 import operator
+import os
 import shutil
 import subprocess
 import sys
@@ -97,7 +98,8 @@ class Run:
 
     def finish(self, suite, result=None):
         """Judge, print each section's count and first failures, write the counts to `result`
-        for the registry (cinch-ports README, "The registry"), and exit 1 on any failure."""
+        for the registry (cinch-ports README, "The registry"), with the commit the kit shipped
+        ($PORT_COMMIT, `-dirty` where the tree differed from it), and exit 1 on any failure."""
         sections = self.judge()
         failed = 0
         summary = {}
@@ -113,5 +115,6 @@ class Run:
             total = sum(v['cases'] for v in summary.values())
             Path(result).write_text(json.dumps({'suite': suite, 'passed': total - failed, 'total': total,
                                                 'date': dt.datetime.now(dt.UTC).strftime('%Y-%m-%d'),
+                                                'port_commit': os.environ.get('PORT_COMMIT'),
                                                 'sections': summary}, indent=1) + '\n')
         sys.exit(1 if failed else 0)

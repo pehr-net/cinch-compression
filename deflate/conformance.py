@@ -39,8 +39,8 @@ the system's zlib), except where a section says otherwise:
       the cap, which zlib has not got.
 
 Prints each section's count and its failures (the first 20 of each), then a summary line, and
-writes `{suite, passed, total, date}` to PATH for the registry's tally (cinch-ports README, "The
-registry"), with the sections beside; exits 1 when any case fails.
+writes `{suite, passed, total, date, port_commit}` to PATH for the registry's tally
+(cinch-ports README, "The registry"), with the sections beside; exits 1 when any case fails.
 """
 
 import random
