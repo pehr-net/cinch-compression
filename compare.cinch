@@ -44,11 +44,13 @@ import snappy/compress as snappy-compress
 import triage/load (slurp)
 import zstd/decompress (zstd-decompress)
 
+-- portbench's clocks (competitors/src/clocks.rs).
 foreign import ccall "portbench_wall_ns" now-ns: [IO] I64
 foreign import ccall "portbench_thread_cpu_ns" thread-cpu-ns: [IO] I64
 foreign import ccall "portbench_process_cpu_ns" process-cpu-ns: [IO] I64
 foreign import ccall "portbench_cpu" cpu-now: [IO] I64
-foreign import ccall "portbench_rounds" rounds-from: I64 -> [IO] I64
+-- By its Rust path, which is what has the route link the crate that holds all five.
+foreign import ccall "compression_competitors::clocks::portbench_rounds" rounds-from: I64 -> [IO] I64
 
 -- flate2 over zlib-rs, through its Read adapters over a cursor holding a copy of the input.
 foreign import ccall "std::io::Cursor::<std::vec::Vec<u8>>::new" cursor-new: Given -> [IO] Held
@@ -176,6 +178,18 @@ ok-len r = case r of
   Ok b -> len-i64 b
   Err _ -> failed-i64
 
+-- | LZ4's and bzip2's lengths: their results' types bound the bytes, so each is taken apart here
+-- rather than given to `ok-len`, which takes a plain one.
+lz4-len: I64 -> Bytes -> I64
+lz4-len size src = case lz4-block-decompress size src of
+  Ok b -> len-i64 b
+  Err _ -> failed-i64
+
+bzip2-len: Bytes -> I64
+bzip2-len src = case bzip2/decompress src of
+  Ok b -> len-i64 b
+  Err _ -> failed-i64
+
 -- The Rust side ----------------------------------------------------------------------
 
 -- | A cursor over a copy of `b`, made untimed, given to `f` by value.
@@ -251,7 +265,7 @@ lz4-cases: Inputs -> [IO] Unit
 lz4-cases x = do
   let n = len-i64 x.raw
   let d = concat "lz4/decompress/" x.label
-  _ <- timed d ours (\_ -> kept (ok-len (lz4-block-decompress n x.lz4)))
+  _ <- timed d ours (\_ -> kept (lz4-len n x.lz4))
   _ <- with-bytes x.lz4 (\v -> timed d "lz4_flex" (\_ -> rust-len (lz4-dec v n)))
   _ <- timed-py d "lz4" x.lz4 (\p -> python-len (py-lz4-dec p n))
   let c = concat "lz4/compress/" x.label
@@ -294,7 +308,7 @@ zstd-cases x = do
 bzip2-cases: Inputs -> [IO] Unit
 bzip2-cases x = do
   let d = concat "bzip2/decompress/" x.label
-  _ <- timed d ours (\_ -> kept (ok-len (bzip2/decompress x.bz2)))
+  _ <- timed d ours (\_ -> kept (bzip2-len x.bz2))
   _ <- with-bytes x.bz2 (\v -> timed d "bzip2" (\_ -> rust-len (bz-d (len-i64 x.raw) v)))
   timed-py d "bz2" x.bz2 (\p -> python-len (py-bz2-dec p))
 

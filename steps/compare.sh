@@ -2,7 +2,7 @@
 # "Speed"): each Silesia file compressed once per codec by its reference library
 # (triage/make.py), compare.cinch built with both routes, then bench/compare.py, which writes
 # the run's record to PORT_OUT for the driver to bring back into bench/results/ (port.json, step
-# "compare"). The files are English text, XML and a medical image, which compress about 3, 8 and
+# "compare"). The files are English text, XML and a medical image, which compress about 2.6, 8 and
 # 1.4 times with zlib. Arguments go to compare.py: `--launches N` and `--rounds N` make a shorter
 # trial, whose record stays preliminary.
 set -eo pipefail

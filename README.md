@@ -257,6 +257,7 @@ python3 ../cinch-ports/run.py lz4-conformance              # lz4 judged by liblz
 python3 ../cinch-ports/run.py snappy-conformance           # snappy judged by libsnappy
 python3 ../cinch-ports/run.py bzip2-conformance            # bzip2 judged by libbzip2
 python3 ../cinch-ports/run.py entry -- deflate/probe.cinch FILE
+python3 ../cinch-ports/run.py compare --target girdwood    # timing: chatg, in a window; the five codecs beside their Rust crates and Python packages, about 25 minutes
 python3 ../cinch-ports/run.py triage --target girdwood     # timing: chatg, in a window
 ```
 
@@ -302,6 +303,7 @@ another test in each hot loop.
 - `deflate/`: inflate, the zlib and gzip framings, CRC-32 and Adler-32, the conformance driver.
 - `lz4/`: LZ4 blocks and frames; the conformance driver, and in `judge/` lz4_flex's side of it.
 - `common/`: what two codecs share (Shared code, above).
+- `compare.cinch`, `bench/`, `steps/compare.sh`: this repository's codecs against the competitors in one process, and the records.
 - `triage/`: the standard library's codecs against the competitors, the zstd reducer, records.
 - `routes/crates/`: the competitor crates the `crates` route calls, pinned in Cargo.lock.
 - `steps/`, `port.json`: the kit's steps for this repository.
