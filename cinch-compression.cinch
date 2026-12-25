@@ -1,7 +1,8 @@
 -- | cinch-compression called from Rust and Python (cinch-ports' docs/callable.md): DEFLATE
--- (RFC 1951), zlib (RFC 1950) and gzip (RFC 1952) decompression, each a byte string in and a
--- byte string out, through cinch-bindings' rust and python routes. Each export is a thin
--- wrapper over deflate/inflate, deflate/zlib and deflate/gzip.
+-- (RFC 1951), zlib (RFC 1950) and gzip (RFC 1952) decompression, Snappy's block and framing
+-- formats both ways, and Zstandard (RFC 8878) decompression, each a byte string in and a byte
+-- string out, through cinch-bindings' rust and python routes. Each export is a thin wrapper
+-- over the codec's own module.
 --
 -- The input is a byte string the caller lends (`input`, `len`). The output goes into a
 -- buffer the caller lends (`out`, `cap`, route/lent), at most `max-out` bytes of it, or no
@@ -11,7 +12,11 @@
 -- - `n > cap`: nothing written, and the output is `n` bytes, so the caller calls again with
 --   at least that much room;
 -- - `n < 0`: refused, `-n` saying why: 1 corrupt input, 2 input that ends early, 3 output
---   past `max-out`, 4 a zlib stream that needs a preset dictionary.
+--   past `max-out`, 4 a dictionary the input needs and was not given, 5 input too long for the
+--   format to state, 6 a feature of the format this library does not read.
+--
+-- The compressors take no `max-out`: their output is at most a sixth longer than the input,
+-- and 32 bytes, or for the framing format 10 bytes and 8 for each 65,536 of input.
 --
 -- Rust and Python see none of this: the loader and the macro lend the buffer and call again
 -- when it is too small, and return the bytes, or raise (Python) or return Err (Rust) with
@@ -24,6 +29,14 @@ import deflate/gzip (gzip-decompress-limit)
 import deflate/inflate (InflateError, InflateCorrupt, InflateTruncated, InflateLimit, InflateNeedDictionary, inflate-raw-limit, no-limit)
 import deflate/zlib (zlib-decompress-limit)
 import route/lent (lent-bytes, lent-out)
+import snappy/block (
+  SnappyCorrupt, SnappyError, SnappyLimit, SnappyTooBig, SnappyTruncated, decompress-limit)
+import snappy/compress (compress)
+import snappy/frame (frame-compress, frame-decompress-limit)
+import zstd/decompress (
+  ZstdChecksum, ZstdCorrupt, ZstdDictionaryCorrupted, ZstdDictionaryWrong, ZstdError, ZstdLimit,
+  ZstdLiteralsHeader, ZstdSourceSize, ZstdUnknownFrame, ZstdUnsupported, ZstdWindowTooLarge,
+  zstd-decompress-dict, zstd-decompress-limit)
 
 -- | The code an export returns, negated, for each refusal.
 code: InflateError -> I64
@@ -70,6 +83,79 @@ zlib-decompress input len max-out out cap = answer (zlib-within (bound max-out) 
 gzip-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
 gzip-decompress input len max-out out cap = answer (gzip-within (bound max-out) (lent-bytes input len)) out cap
 
+-- | What an export returns for a result whose refusal is already its code.
+given: Result I64 Bytes -> RawPtr U8 -> I64 -> [IO] I64
+given r out cap = case r of
+  Ok b -> lent-out b out cap
+  Err c -> wrapping-sub-i64 0 c
+
+-- Snappy ------------------------------------------------------------------------------
+
+snappy-code: SnappyError -> I64
+snappy-code e = case e of
+  SnappyCorrupt m -> 1
+  SnappyTruncated -> 2
+  SnappyLimit -> 3
+  SnappyTooBig -> 5
+
+snappy-result: Result SnappyError Bytes -> Result I64 Bytes
+snappy-result r = case r of
+  Err e -> Err (snappy-code e)
+  Ok b -> Ok b
+
+-- | A Snappy block.
+snappy-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+snappy-decompress input len max-out out cap = given (snappy-result (decompress-limit (bound max-out) (lent-bytes input len))) out cap
+
+-- | A stream in Snappy's framing format, each chunk's CRC-32C checked.
+snappy-frame-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+snappy-frame-decompress input len max-out out cap = given (snappy-result (frame-decompress-limit (bound max-out) (lent-bytes input len))) out cap
+
+-- | The input as a Snappy block; refused past the 2^32 - 1 bytes a block can state.
+snappy-compress: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+snappy-compress input len out cap = given (snappy-result (compress (lent-bytes input len))) out cap
+
+-- | The input as a stream in Snappy's framing format.
+snappy-frame-compress: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+snappy-frame-compress input len out cap = lent-out (frame-compress (lent-bytes input len)) out cap
+
+-- Zstandard ---------------------------------------------------------------------------
+
+-- | Input that goes on after its last frame has the code of input that ends inside one, as
+-- libzstd gives both one error.
+zstd-code: ZstdError -> I64
+zstd-code e = case e of
+  ZstdCorrupt -> 1
+  ZstdSourceSize -> 2
+  ZstdUnknownFrame -> 1
+  ZstdUnsupported -> 6
+  ZstdWindowTooLarge -> 6
+  ZstdLiteralsHeader -> 1
+  ZstdChecksum -> 1
+  ZstdDictionaryWrong -> 4
+  ZstdDictionaryCorrupted -> 1
+  ZstdLimit -> 3
+
+zstd-result: Result ZstdError Bytes -> Result I64 Bytes
+zstd-result r = case r of
+  Err e -> Err (zstd-code e)
+  Ok b -> Ok b
+
+-- | Every Zstandard frame in the input, one after another.
+zstd-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+zstd-decompress input len max-out out cap = given (zstd-result (zstd-decompress-limit (bound max-out) (lent-bytes input len))) out cap
+
+-- | The same, read with a dictionary: one that `zstd --train` made, or any bytes as content.
+zstd-decompress-with-dictionary: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+zstd-decompress-with-dictionary input len dictionary dictionary-len max-out out cap =
+  given (zstd-result (zstd-decompress-dict (lent-bytes dictionary dictionary-len) (bound max-out) (lent-bytes input len))) out cap
+
 foreign export ccall "cc_inflate" inflate: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
 foreign export ccall "cc_zlib_decompress" zlib-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
 foreign export ccall "cc_gzip_decompress" gzip-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+foreign export ccall "cc_snappy_decompress" snappy-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+foreign export ccall "cc_snappy_frame_decompress" snappy-frame-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+foreign export ccall "cc_snappy_compress" snappy-compress: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+foreign export ccall "cc_snappy_frame_compress" snappy-frame-compress: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+foreign export ccall "cc_zstd_decompress" zstd-decompress: RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
+foreign export ccall "cc_zstd_decompress_with_dictionary" zstd-decompress-with-dictionary: RawPtr U8 -> I64 -> RawPtr U8 -> I64 -> I64 -> RawPtr U8 -> I64 -> [IO] I64
