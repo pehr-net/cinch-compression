@@ -510,3 +510,29 @@ Code: we have it, for a program in Cinch; what Rust and Python can call is said 
 
 - `Debug text of every type`: text for Rust's own debugging
 <!-- coverage:end bzip2 -->
+
+## Feature coverage: brotli
+
+<!-- coverage:begin brotli -->
+Counted by function, against the Rust crate brotli 8.0.4 with its brotli-decompressor 5.0.3, less the modules it makes public only as parts of its encoder and its C interface, and google/brotli's Python module 1.2.1 where it has more: 60 public functions, of which 52 are planned here.
+
+| | of all functions | of the planned ones |
+|---|---|---|
+| Code | 6% (4 of 60) | 7% (4 of 52) |
+| Tests | 1% (1 of 60) | 1% (1 of 52) |
+| Proved safe | 5% (3 of 60) | 5% (3 of 52) |
+| Proved right | 0% (0 of 60) | 0% (0 of 52) |
+
+Code: we have it, for a program in Cinch; what Rust and Python can call is said elsewhere on this page. Tests: its answers were compared with the reference or an official test set. Proved safe: at least one of staying in bounds, never trapping and always ending is proved of it. Proved right: that it gives the right answer is proved. A type or a constant has nothing to prove, and is not ticked. Computed from the committed list and results, never typed in.
+
+**Not written yet:** `BrotliDecompressCustomDict, BrotliDecompressCustomIoCustomDict`, `BrotliState: new`, `BrotliState: new_with_custom_dictionary`, `BrotliDecompressStream; python-brotli: Decompressor.process`, `BrotliDecoderHasMoreOutput; python-brotli: Decompressor.can_accept_more_data`, `BrotliDecoderIsFinished; python-brotli: Decompressor.is_finished`, `BrotliDecoderTakeOutput`, `Decompressor: new and read`, `Decompressor: with a custom dictionary`, `DecompressorWriter: new and write`, `DecompressorWriter: with a custom dictionary`, `DecompressorWriter: close`, `Decompressor, DecompressorWriter: get_ref, get_mut, into_inner`, `BrotliCompress; python-brotli: compress`, `BrotliCompressCustomIoCustomDict`, `BrotliEncoderStateStruct: new; python-brotli: Compressor`, `BrotliEncoderStateStruct: compress_stream; python-brotli: Compressor.process, flush, finish`, `BrotliEncoderStateStruct: set_custom_dictionary`, `BrotliEncoderStateStruct: is_finished`, `BrotliEncoderStateStruct: has_more_output`, `BrotliEncoderStateStruct: take_output`, `BrotliEncoderStateStruct: input_block_size, copy_input_to_ring_buffer, write_data`, `BrotliEncoderInitParams`, `BrotliEncoderParams: mode`, `BrotliEncoderParams: quality`, `BrotliEncoderParams: lgwin`, `BrotliEncoderParams: lgblock`, `BrotliEncoderParams: size_hint`, `BrotliEncoderParams: large_window`, `BrotliEncoderParams: use_dictionary`, `BrotliEncoderParams: catable, appendable, bare_stream, byte_align`, `BrotliEncoderParams: magic_number`, `BrotliEncoderParams: disable_literal_context_modeling, avoid_distance_prefix_search`, `BrotliEncoderParams: favor_cpu_efficiency`, `BrotliEncoderParams: the settings of log_meta_block and its detectors`, `BrotliEncoderMaxCompressedSize`, `BrotliEncoderMaxCompressedSizeMulti`, `CompressorReader: new, with_params and read`, `CompressorWriter: new, with_params and write`, `CompressorReader, CompressorWriter: get_ref, get_mut, into_inner`, `compress_multi, compress_multi_no_threadpool`, `new_work_pool, compress_worker_pool`, `BroCatli: new, new_with_window_size, try_new_with_window_size`, `BroCatli: new_brotli_file and stream`, `BroCatli: finish`, `BroCatli: serialize_to_buffer, deserialize_from_buffer`, `VERSION, BrotliEncoderVersion; python-brotli: version`.
+
+**Partly written, and counted as not written:**
+
+- `BrotliDecompress`: takes the whole stream and gives the whole output, where the crate copies from a reader to a writer
+
+**Left out on purpose:**
+
+- `BrotliDecompressCustomAlloc`, `DecompressorCustomAlloc, DecompressorWriterCustomAlloc`, `BrotliCompressCustomAlloc`, `CompressorReaderCustomAlloc, CompressorWriterCustomAlloc`: hands Rust the caller's own memory; Cinch's runtime manages memory
+- `BrotliDecompressCustomIo`, `DecompressorCustomIo, DecompressorWriterCustomIo`, `BrotliCompressCustomIo`, `CompressorReaderCustomIo, CompressorWriterCustomIo`: Rust's I/O traits for programs without its standard library
+<!-- coverage:end brotli -->
