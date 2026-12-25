@@ -38,11 +38,14 @@ whole bytes.
 A new codec adds its own row to the table above, its own section below, and its own keys in
 port.json, upstream.json and upstream-ledger.json, and changes no other codec's.
 
-## Why this port exists
+## Why this port exists, and the triage
 
-Cinch's standard library has every one of these codecs. This port is for callers who need them
-closer to the Rust crates and Python packages in speed, with the claims below proved and the
-format's own library as judge.
+Cinch's standard library already has every one of these codecs. The triage (triage/) timed each
+against its Rust crate and Python package on four files of the Silesia corpus, both directions:
+none is within reach of its competitors, and the standard library's zlib and gzip decoders walk
+lists, about 35 times slower than its own raw DEFLATE decoder, which is where Parquet's 374x on
+gzip pages comes from. One library's Zstandard frames at level 3 fail libzstd's check
+(reduced to Silesia xml bytes 30,986 to 321,778, triage/zstd_reduce.py).
 
 ## Tracking upstream
 
@@ -134,7 +137,8 @@ The `conformance` step builds deflate/cli and judges it by zlib, through Python'
 nine sections (deflate/conformance.py says each in full): zlib's infcover
 vectors; every block type, level and strategy in all three framings on corpus slices; every
 prefix of small streams; every byte of small streams changed; the output cap, a 64 MiB bomb
-included; preset dictionaries; whole files of 10 to 41 MB; streams made by hand that each need one check of the decoder; and matches written by
+included; preset dictionaries; whole files of 10 to 41 MB, past the standard library's stack
+ceiling; streams made by hand that each need one check of the decoder; and matches written by
 hand, every distance code at its least and greatest distance, reaching the output's first byte
 and one byte before it. A refusal must carry zlib's own message for the same fault. The newest
 run's counts are in conformance/deflate/result.json.
@@ -257,6 +261,22 @@ suite before the edge cases passed the 2,048-byte one. Compressed as blocks, the
 files come to 98,759,466 bytes, against 101,352,257 from libsnappy. LZ4's figures, file by file,
 are what `run.py lz4-count` prints.
 
+Much of the gap is Cinch's own: a program's modules call the library's arithmetic out of line
+(friction 21). Two patches proposed in the Cinch Patch Series remove part of it. For a whole
+program on xml, 0011 alone takes 33 to 60% fewer instructions, depending on the codec, and both
+together 39 to 82% (sources at 351fb11, 0074 in its first form). The figures above are without
+them.
+
+With both patches Zstandard takes fewer instructions than ruzstd, in millions for one
+decompression, measured as in the table above (0074 in its first form):
+
+| File | Ours, 0011 and 0074 | ruzstd | libzstd |
+| --- | --- | --- | --- |
+| xml | 108 | 116 | 27 |
+| ooffice | 327 | 379 | 76 |
+| dickens | 440 | 566 | 139 |
+| x-ray | 493 | 623 | 124 |
+
 ## Working here
 
 Cinch runs only on the private-runner VMs, through the Cinch Ports kit (cinch-ports, beside this
@@ -282,21 +302,30 @@ python3 ../cinch-ports/run.py triage --target girdwood     # timing: chatg, in a
 ships with the tree as a source, so the `crates` and `pypi` routes build. Timing steps run only
 on chatg inside a window the hub opens; everything else runs on either VM.
 
-## Why the code looks as it does
+## Friction met
 
-- a. **Loops take their limit as an argument**, found once (common/bytes `last4`, `last8`,
-  `last16`), so that the test in the loop is one comparison of machine integers.
-- b. **A hot loop makes its own loads and short copies** rather than call for them
-  (zstd/decompress `sequences`, lz4/block `sequences`).
-- c. **DEFLATE's loops end by a measure over the input and output left**, not by what a decode
-  table holds, which no type here states.
-- d. **Adler-32's step is proved from smaller lemmas** (proofs/deflate-checksums.cinch), each
-  short enough for one tactic.
-- e. **snappy/frame takes CRC-32C from `prim/simd-ext`**, the instruction itself.
-- f. **Which functions write into a buffer they are given** is said in port.json,
-  `effects/bounded-writes`, and read from the source.
+What Cinch made harder than its materials promise, by its number in the Cinch Patch Series'
+friction log (cinch-patch-series, `friction.md`), and what we do about it here.
 
-The test suite is built by Stage 3, the compiler users install, and by no other.
+| Number | What we met | Here |
+| --- | --- | --- |
+| 21 | the library's arithmetic is called out of line from a program's modules | patch 0011; nothing in our code replaces it (Speed) |
+| 23 | a guard that compares positions as `Nat` costs several times the access it guards | loops take their limit as an argument, found once (common/bytes `last4`, `last8`, `last16`) |
+| 42 | the standard library's decompressors are many times slower than the crates | this port |
+| 43 | a buffer handed to a function is counted up and down | a hot loop makes its own loads and short copies (zstd/decompress `sequences`, lz4/block `sequences`) |
+| 49 | the standard library's Zstandard compressor writes frames libzstd refuses | `zstd-reduce` finds the smallest; Zstandard compression is not ported yet |
+| 50 | the standard library's zlib inflater exhausts the stack on large input | deflate/; conformance includes whole files past that size |
+| 61 | a buffer replaced part way through a loop was never freed | fixed upstream (c64a11ac4); `run.py leak` measures it |
+| 66 | what a decode table holds cannot be stated in a type | DEFLATE's loops end by a measure over input and output left instead |
+| 83 | an interface does not say which `Bytes` a function writes into | said in port.json, `effects/bounded-writes` |
+| 89 | no tactic proves a sum of three wrapping additions regrouped | Adler-32's step is proved from smaller lemmas instead (proofs/deflate-checksums.cinch) |
+| 94 | a store in a loop checks the buffer's header again each time | none |
+| 111 | Stage 3 refuses to export `prim/atomic` when it compiles a module by itself | snappy/frame takes CRC-32C from `prim/simd-ext`, not the standard library's `engine/simd/crc32c` |
+
+The seed compiler does not build this library, so the suite runs on Stage 3 alone, the compiler
+users install. The seed refuses measures that Stage 3 proves, in modules every codec shares: a step
+of 16 bytes in `copy-wide` (common/match), of 8 in `match-end` (common/find). Meeting it would put
+another test in each hot loop.
 
 ## Layout
 

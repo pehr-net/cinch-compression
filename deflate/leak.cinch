@@ -1,4 +1,4 @@
--- | Whether memory comes back between calls: `leak MODE FILE`
+-- | Whether memory comes back between calls (cinch-patch-series friction 61): `leak MODE FILE`
 -- runs twenty rounds of MODE, FILE read once (any readable file for the modes that ignore
 -- it), and prints the sum of the lengths; the `leak` step (steps/leak.sh) runs it under
 -- /usr/bin/time and CINCH_LEAK_CHECK=1 with each Stage 3 named.

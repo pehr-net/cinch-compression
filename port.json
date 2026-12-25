@@ -49,7 +49,7 @@
    "script": "steps/fetch.sh"
   },
   "test": {
-   "help": "reads only: the test suite (main.cinch) built by Stage 3 and run, the same as stage3; argument: the optimisation level (2)",
+   "help": "reads only: the test suite (main.cinch) built by Stage 3 and run, the same as stage3: the seed compiler refuses the shared modules' measures (README, Friction met); argument: the optimisation level (2)",
    "sandbox": "build",
    "script": "steps/suite.sh"
   },
@@ -335,7 +335,7 @@
    "false": "proofs/false/deflate-effects-foreign"
   },
   "deflate:effects/bounded-writes": {
-   "excluded": "the decoder writes into output buffers it allocates itself and returns, not into buffers a caller lends; that every write is in bounds is parser/bounds, and an interface does not say which Bytes a function writes into"
+   "excluded": "the decoder writes into output buffers it allocates itself and returns, not into buffers a caller lends; that every write is in bounds is parser/bounds, and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83)"
   },
   "snappy:parser/bounds": {
    "claim": "every byte read, write and copy in common/bytes, find, match and snappy/block, compress and frame is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site. It says where memory is touched, not that the output is right: a wrong element kind, length or distance test can pass it",
@@ -464,7 +464,7 @@
    "false": "proofs/false/snappy-effects-foreign"
   },
   "snappy:effects/bounded-writes": {
-   "excluded": "the exports meant for callers write into buffers they allocate and return; decode, compress-into, common/bytes' byte-put, put-le32, store4 and store8 and common/match's copies write into a buffer their caller hands them, within its bounds (parser/bounds), and an interface does not say which Bytes a function writes into"
+   "excluded": "the exports meant for callers write into buffers they allocate and return; decode, compress-into, common/bytes' byte-put, put-le32, store4 and store8 and common/match's copies write into a buffer their caller hands them, within its bounds (parser/bounds), and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83)"
   },
   "snappy:parser/bounded-resources": {
    "excluded": "by reading: every loop's recursion is a tail call, and the output is held to the caller's limit (kernel/bounded-output); decompress and frame-decompress pass none of the caller's, so their output is bounded only by the format's 64 bytes from 3"
@@ -534,7 +534,7 @@
    "false": "proofs/false/lz4-effects-foreign"
   },
   "lz4:effects/bounded-writes": {
-   "excluded": "eight exports write into a Bytes their caller passes (byte-put, put-le32, store4 and store8 in common/bytes, copy-literal, copy-match and copy-run in common/match, and decode in lz4/block), and an interface does not say which Bytes a function writes into; that every such write is in bounds is parser/bounds. The compressors and decompressors write only into buffers they allocate themselves"
+   "excluded": "eight exports write into a Bytes their caller passes (byte-put, put-le32, store4 and store8 in common/bytes, copy-literal, copy-match and copy-run in common/match, and decode in lz4/block), and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83); that every such write is in bounds is parser/bounds. The compressors and decompressors write only into buffers they allocate themselves"
   },
   "lz4:parser/bounds": {
    "claim": "every byte read, write and copy in lz4/block, lz4/frame, lz4/compress, common/bytes, common/match and common/find is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site. No match lz4/block copies starts before the first output byte its block may read (`low`: the frame's start for linked blocks, else the block's), so none returns bytes an earlier block or frame, or decode's caller, left in the buffer: copy-history, and reach for the matches copied in place, state it as a precondition, taking common/match's copy-match to read upward from op less the distance it is given, which is by reading. The standard library's xxHash-32, which the frame's checksums call on input and output bytes, is outside the claim",
@@ -717,7 +717,7 @@
    "false": "proofs/false/bzip2-effects-foreign"
   },
   "bzip2:effects/bounded-writes": {
-   "excluded": "eight exports write into a Bytes their caller passes (build-group in bzip2/huffman, byte-put, put-le32, store4 and store8 in common/bytes, and copy-literal, copy-match and copy-run in common/match), and an interface does not say which Bytes a function writes into; that every such write is in bounds is parser/bounds. decompress and decompress-limit write only into buffers they allocate themselves"
+   "excluded": "eight exports write into a Bytes their caller passes (build-group in bzip2/huffman, byte-put, put-le32, store4 and store8 in common/bytes, and copy-literal, copy-match and copy-run in common/match), and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83); that every such write is in bounds is parser/bounds. decompress and decompress-limit write only into buffers they allocate themselves"
   },
   "zstd:parser/bounds": {
    "claim": "every byte read, write and copy in zstd/decompress, zstd/entropy, common/bytes, common/match and common/pieces is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site, most against a limit found once and passed in with its bound in its type. It says where memory is touched, not that the output is right: a load past its limit gives 0 and a store past it is dropped; the standard library's xxHash-64, which a frame's checksum calls on the output, is outside the claim",
@@ -822,7 +822,7 @@
    "false": "proofs/false/zstd-effects-foreign"
   },
   "zstd:effects/bounded-writes": {
-   "excluded": "ten exports write into a Bytes their caller passes (w-set, huf-stream and huf-four-streams in zstd/entropy, byte-put, put-le32, store4 and store8 in common/bytes, and copy-literal, copy-match and copy-run in common/match), and an interface does not say which Bytes a function writes into; that every such write is in bounds is parser/bounds. The exports meant for callers, zstd/decompress's, write only into buffers they allocate themselves"
+   "excluded": "ten exports write into a Bytes their caller passes (w-set, huf-stream and huf-four-streams in zstd/entropy, byte-put, put-le32, store4 and store8 in common/bytes, and copy-literal, copy-match and copy-run in common/match), and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83); that every such write is in bounds is parser/bounds. The exports meant for callers, zstd/decompress's, write only into buffers they allocate themselves"
   },
   "zstd:kernel/bounds": {
    "excluded": "covered by parser/bounds: an index read from the file (a table state, a Huffman code, a match offset) is compared with its limit at the access"
@@ -1076,7 +1076,7 @@
     "not_shown": "the types do not say which functions write: this is read from the source"
    },
    "input-changed-by-task": {
-    "open": "no proof here covers it: a condition on the caller, that no other task writes to the input during a call",
+    "open": "one Bytes can be handed to two tasks at once (cinch-patch-series friction 112)",
     "not_shown": "the framing reads its chunk headers twice, so a change could give a wrong answer or a refusal; each access is still tested against the length"
    },
    "input-changed-by-foreign-code": {

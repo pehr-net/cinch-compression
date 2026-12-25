@@ -41,7 +41,7 @@
      "ours": [],
      "class": "speed",
      "disposition": "not-applicable",
-     "why": "Stage 3 has no target-feature attribute or run-time dispatch; revisited if it gains one.",
+     "why": "Stage 3 has no target-feature attribute or run-time dispatch; recorded as a Cinch friction item, and revisited if it gains one.",
      "recorded": "2026-12-23",
      "decided": "2026-12-23"
     },

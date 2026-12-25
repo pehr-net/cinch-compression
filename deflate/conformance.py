@@ -29,7 +29,8 @@ the system's zlib), except where a section says otherwise:
   s6. dictionary: zlib streams with a preset dictionary, read with it, with another, and
       with none.
   s7. large: whole Silesia files of 10 MB and more (dickens, mozilla, webster) in all three
-      framings; must inflate to their input.
+      framings, which text/zlib cannot inflate (it exhausts the stack past 5 to 10 MB:
+      cinch-patch-series friction 50); must inflate to their input.
   s8. checks: streams made by hand to need one check of the decoder each, which no compressor's
       output does: every set of optional gzip header fields, whole and cut short; an invalid
       window size; too many length or distance symbols; code lengths whose own code is empty;
@@ -256,7 +257,7 @@ def distances(run):
 
 
 def large(run, corpus):
-    """s7: whole files of 10 MB and more."""
+    """s7: inputs past the standard library's stack ceiling."""
     for name in ('dickens', 'mozilla', 'webster'):
         raw = (Path(corpus) / name).read_bytes()
         for mode in ('raw', 'zlib', 'gzip'):
