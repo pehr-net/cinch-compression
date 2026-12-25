@@ -330,9 +330,9 @@
     "snappy/compress.cinch",
     "snappy/frame.cinch"
    ],
-   "trusts": [
-    "prim/simd-ext"
-   ],
+   "trusts": {
+    "prim/simd-ext": "the processor's CRC-32C instructions, for the frame checksum; conformance checks it against the driver's own CRC-32C, a table's, on every frame written"
+   },
    "false": "proofs/false/snappy-effects-ambient"
   },
   "snappy:effects/capability-only": {
@@ -345,9 +345,9 @@
     "snappy/compress.cinch",
     "snappy/frame.cinch"
    ],
-   "trusts": [
-    "prim/simd-ext"
-   ],
+   "trusts": {
+    "prim/simd-ext": "the processor's CRC-32C instructions, for the frame checksum; conformance checks it against the driver's own CRC-32C, a table's, on every frame written"
+   },
    "false": "proofs/false/snappy-effects-ambient"
   },
   "snappy:effects/foreign-listed": {
@@ -548,6 +548,130 @@
    "input-changed-by-another-process": {
     "open": "a caller can lend a mapped file; a condition the bindings state",
     "not_shown": "the decoder reads some input bytes twice, so a change could give a wrong answer; each read is still tested against the length"
+   }
+  },
+  "snappy:trusted-base": {
+   "obligation-generation": {
+    "relied_on_by": "every claim"
+   },
+   "arithmetic-checker": {
+    "relied_on_by": "every claim"
+   },
+   "bit-vector-checker": {
+    "not_relied_on": "no claim here is proved by bit vectors"
+   },
+   "core-recheck": {
+    "relied_on_by": "every claim"
+   },
+   "runtime": {
+    "relied_on_by": [
+     "parser/bounds",
+     "parser/no-fault"
+    ]
+   },
+   "foreign-code": {
+    "not_relied_on": "effects/foreign-listed holds with an empty list; the one raw module used has its own row, crc32c-instructions"
+   },
+   "sat-checker": {
+    "not_relied_on": "the port has no primitive body of its own"
+   },
+   "compiler-build": {
+    "relied_on_by": "every claim"
+   },
+   "lowering": {
+    "relied_on_by": "every claim"
+   },
+   "declared-preconditions": {
+    "relied_on_by": [
+     "parser/bounds",
+     "parser/no-fault"
+    ]
+   },
+   "crc32c-instructions": {
+    "assumed": "prim/simd-ext's two CRC-32C steps are the processor's instructions, compute the checksum and do nothing else",
+    "relied_on_by": [
+     "effects/pure-core",
+     "effects/capability-only"
+    ],
+    "tested": "conformance: python-snappy reads the frames written here, checking each with the driver's own table CRC-32C, and frames with a changed checksum are refused"
+   },
+   "memory": {
+    "assumed": "memory suffices: running out is outside every claim",
+    "relied_on_by": "every claim",
+    "tested": "nothing",
+    "note": "a caller's limit bounds the output, not every allocation"
+   },
+   "platform": {
+    "assumed": "64-bit Linux on x86-64 with SSE4.2",
+    "relied_on_by": "every claim",
+    "tested": "conformance, 22,010 of 22,010, on the test machines only"
+   }
+  },
+  "snappy:isolation": {
+   "files": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "network": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "environment-variables": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "processes": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "clock": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "randomness": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "foreign-calls": {
+    "excluded_by": [
+     "effects/foreign-listed"
+    ],
+    "not_shown": "the runtime built-ins the library uses, which the list leaves out"
+   },
+   "caller-buffers": {
+    "used": "decode, compress-into, common/bytes' byte-put and common/match's copies write into a buffer their caller passes; decompress, compress and the frame functions write only to buffers they allocate",
+    "not_shown": "the types do not say which functions write: this is read from the source"
+   },
+   "input-changed-by-task": {
+    "open": "one Bytes can be handed to two tasks at once (cinch-patch-series friction 112)",
+    "not_shown": "the framing reads its chunk headers twice, so a change could give a wrong answer or a refusal; each access is still tested against the length"
+   },
+   "input-changed-by-foreign-code": {
+    "open": "no Cinch proof can see it: a condition the bindings state",
+    "not_shown": "the framing reads its chunk headers twice, so a change could give a wrong answer or a refusal; each access is still tested against the length"
+   },
+   "memory-exhaustion": {
+    "open": "the runtime stops the program with exit code 73",
+    "not_shown": "how much memory a call needs"
+   },
+   "standard-streams": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "raw-memory": {
+    "used": "prim/simd-ext is imported for its two CRC-32C steps, which take and give words and touch no memory",
+    "not_shown": "that the rest of that module is not reached: the import names only the two"
+   },
+   "input-changed-by-another-process": {
+    "open": "a caller can lend a mapped file; a condition the bindings state",
+    "not_shown": "the framing reads its chunk headers twice, so a change could give a wrong answer or a refusal; each access is still tested against the length"
    }
   }
  }
