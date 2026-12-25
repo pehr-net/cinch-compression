@@ -136,9 +136,10 @@ nine sections (deflate/conformance.py says each in full): zlib's infcover
 vectors; every block type, level and strategy in all three framings on corpus slices; every
 prefix of small streams; every byte of small streams changed; the output cap, a 64 MiB bomb
 included; preset dictionaries; whole files of 10 to 41 MB, past the standard library's stack
-ceiling; and matches written by hand, every distance code at its least and greatest distance,
-reaching the output's first byte and one byte before it. A refusal must carry zlib's own message for the same fault. The newest run's counts are
-in conformance/deflate/result.json.
+ceiling; streams made by hand that each need one check of the decoder; and matches written by
+hand, every distance code at its least and greatest distance, reaching the output's first byte
+and one byte before it. A refusal must carry zlib's own message for the same fault. The newest
+run's counts are in conformance/deflate/result.json.
 
 The `zstd-conformance` step does the same for zstd/cli, judged by libzstd built at its pin, in
 ten sections (zstd/conformance.py says each in full): libzstd's own golden files; levels -7 to
