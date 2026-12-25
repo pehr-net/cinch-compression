@@ -23,7 +23,7 @@ import data/result
 import deflate/gzip (gzip-decompress-limit)
 import deflate/inflate (InflateError, InflateCorrupt, InflateTruncated, InflateLimit, InflateNeedDictionary, inflate-raw-limit, no-limit)
 import deflate/zlib (zlib-decompress-limit)
-import route/lent (lent-bytes, lent-out)
+import route/lent (lent-at, lent-bytes, lent-out)
 
 -- | The code an export returns, negated, for each refusal.
 code: InflateError -> I64
@@ -39,7 +39,7 @@ bound max-out = if max-out < 0 then no-limit else max-out
 
 answer: Result InflateError Bytes -> RawPtr U8 -> I64 -> [IO] I64
 answer r out cap = case r of
-  Ok b -> lent-out b out cap
+  Ok b -> lent-out b (lent-at out) cap
   Err e -> wrapping-sub-i64 0 (code e)
 
 -- The three decoders under a limit, their outputs as plain `Bytes` whatever bound each carries.
