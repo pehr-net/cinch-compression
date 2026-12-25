@@ -1,0 +1,12 @@
+-- | False bounds: zstd/decompress.cinch's `sequences`, cut down to the first 16 bytes of a
+-- match, without the test of where the match starts, an offset read from the file.
+import common/bytes (last16)
+import data/bytes (len-i64, load-u128-at, new, store-u128-at)
+
+match-source: (out: Bytes) -> (ol: { l: I64 | l + 16 <= len-i64 out }) -> I64 -> I64 -> Unit
+match-source out ol to from =
+  if 0 <= to && to <= ol then store-u128-at out to (load-u128-at out from) else ()
+
+main: [IO] Int
+main =
+  if let b = new 48 in let _ = match-source b (last16 b) 16 0 in len-i64 b == 48 then 0 else 1

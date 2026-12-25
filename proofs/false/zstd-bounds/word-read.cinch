@@ -1,0 +1,13 @@
+-- | False bounds: zstd/entropy.cinch's `w-at`, an 8-byte word of a table, with its limit
+-- compared one byte too far.
+import common/bytes (last8)
+import data/bytes (len-i64, load-le64-at, new)
+
+word-read: (t: Bytes) -> (lim: { l: I64 | l + 8 <= len-i64 t }) -> I64 -> I64
+word-read t lim i =
+  let at = wrapping-shl-i64 i 3 in
+  if 0 <= at && at <= wrapping-add-i64 lim 1 then wrapping-u64-to-i64 (load-le64-at t at) else 0
+
+main: [IO] Int
+main =
+  if let t = new 16 in word-read t (last8 t) 0 == 0 then 0 else 1

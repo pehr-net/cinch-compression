@@ -1,3 +1,4 @@
+-- Upstream (upstream.json): PSeitz/lz4_flex 0.14.2 at bce9eb0b5, src/block/compress.rs (count_same_bytes).
 -- | How far two places in a buffer agree, a word at a time: the search half of an LZ77
 -- compressor, as common/match is the copy half of its decompressor. The buffer comes with the
 -- last position a 16-byte access may start at, as in common/match.

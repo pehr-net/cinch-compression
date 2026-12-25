@@ -1,4 +1,5 @@
 -- Upstream (upstream.json): PSeitz/lz4_flex 0.14.2 at bce9eb0b5, src/block/decompress_safe.rs.
+-- Upstream (upstream.json): lz4/lz4 v1.11.1 at aa4647fad, doc/lz4_Block_format.md.
 -- | LZ4 block decompression (lz4/lz4 doc/lz4_Block_format.md): sequences of literals and
 -- matches, with an optional dictionary before the first byte. The frame format is lz4/frame.
 --

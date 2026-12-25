@@ -242,9 +242,15 @@
     ]
    },
    "reads": {
-    "*.c": "steps/bzip2-conformance.sh, built as the judge",
-    "sample1.bz2": "bzip2/conformance.py, with sample2, sample3 and their .ref files",
-    "randtable.c": "bzip2/conformance.py, compared with bzip2/randtable.cinch"
+    "blocksort.c": "steps/bzip2-conformance.sh, built as the judge",
+    "bzip2.c": "steps/bzip2-conformance.sh, built as the judge",
+    "bzlib.c": "steps/bzip2-conformance.sh, built as the judge",
+    "compress.c": "steps/bzip2-conformance.sh, built as the judge",
+    "crctable.c": "steps/bzip2-conformance.sh, built as the judge",
+    "decompress.c": "steps/bzip2-conformance.sh, built as the judge",
+    "huffman.c": "steps/bzip2-conformance.sh, built as the judge",
+    "randtable.c": "steps/bzip2-conformance.sh, built as the judge; bzip2/conformance.py, compared with bzip2/randtable.cinch",
+    "sample1.bz2": "bzip2/conformance.py, with sample2, sample3 and their .ref files"
    }
   }
  }

@@ -1,0 +1,13 @@
+-- | False bounded-output: zstd/decompress.cinch's `zstd-decompress-dict`, cut down, comparing the
+-- output with a frame's own content size and not the caller's limit.
+import data/bytes (len-i64, new)
+import data/option (None, Option, Some)
+
+other-limit: (limit: I64) -> (size: I64) -> (made: Bytes) -> Option { b: Bytes | len-i64 b <= limit }
+other-limit limit size made = if len-i64 made <= size then Some made else None
+
+main: [IO] Int
+main =
+  if (case other-limit 4 4 (new 4) of
+    Some b -> len-i64 b == 4
+    None -> False) then 0 else 1

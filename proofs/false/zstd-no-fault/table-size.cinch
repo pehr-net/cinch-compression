@@ -1,0 +1,13 @@
+-- | False no-fault: common/bytes.cinch's `to-nat`, as `build-fse` sizes a table from the
+-- file's accuracy log, without its `0 <= x` test.
+import data/bytes (len, new)
+import data/nat (from-i64)
+
+table-size: I64 -> Nat
+table-size log =
+  let size = wrapping-shl-i64 1 (wrapping-i64-to-u32 log) in
+  from-i64 size
+
+main: [IO] Int
+main =
+  if len (new (table-size 4)) == 16 then 0 else 1

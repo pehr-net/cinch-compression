@@ -1,0 +1,13 @@
+-- | False bounded-output: zstd/decompress.cinch's `zstd-decompress-dict`, cut down, handing back the
+-- frames' output without comparing it with the limit.
+import data/bytes (len-i64, new)
+import data/option (None, Option, Some)
+
+frame-unchecked: (limit: I64) -> (made: Bytes) -> Option { b: Bytes | len-i64 b <= limit }
+frame-unchecked limit made = Some made
+
+main: [IO] Int
+main =
+  if (case frame-unchecked 4 (new 4) of
+    Some b -> len-i64 b == 4
+    None -> False) then 0 else 1

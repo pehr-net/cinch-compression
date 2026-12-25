@@ -1,0 +1,32 @@
+# cinch-compression as a Cinch package: Cinch's own manifest (schema 2). The version is the
+# repository's one number: a release moves it here and nowhere else.
+#
+# `modules` names none: a program's modules are found from its imports, and the seed compiler
+# refuses a manifest without the key.
+schema = 2
+name = "pehr-net/cinch-compression"
+version = "0.1.0"
+description = "DEFLATE, zlib, gzip, Snappy, Zstandard, LZ4 and bzip2 decompression with a limit on the output, and Snappy and LZ4 compression, written in Cinch"
+# bzip2/ follows bzip2's source, under bzip2/LICENSE.bzip2.
+license = "Apache-2.0 AND bzip2-1.0.6"
+license-file = "LICENSE"
+modules = []
+
+# What the kit's `package` step reads for the wheel and the crate (cinch-bindings'
+# project/README.md, "Publishing to PyPI and crates.io"). Cinch's tools ignore this table.
+[publish]
+readme = "docs/package-readme.md"
+notices = ["NOTICE", "bzip2/LICENSE.bzip2"]
+authors = ["Pehr Anderson"]
+# crates.io takes the first five keywords; PyPI takes them all.
+keywords = ["compression", "gzip", "snappy", "zstd", "lz4", "cinch", "bzip2", "deflate", "zlib", "decompression"]
+categories = ["compression"]
+# PyPI's trove classifiers, licence ones excepted: the licence is an SPDX expression.
+classifiers = [
+  "Development Status :: 2 - Pre-Alpha",
+  "Intended Audience :: Developers",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Topic :: System :: Archiving :: Compression",
+]
+requires-python = ">=3.9"

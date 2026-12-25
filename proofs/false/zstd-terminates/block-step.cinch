@@ -1,0 +1,15 @@
+-- | False terminates: zstd/decompress.cinch's `blocks`, cut down, going on from where a block
+-- says it ends without the test that this leaves less input than before.
+import common/bytes (byte-at)
+import data/bytes (len-i64, new)
+
+#[decreases(left)]
+block-step: Bytes -> I64 -> I64 -> I64
+block-step src at left =
+  let past = wrapping-add-i64 at (byte-at src at) in
+  let left2 = wrapping-sub-i64 (len-i64 src) past in
+  if left <= 0 then at else block-step src past left2
+
+main: [IO] Int
+main =
+  if block-step (new 4) 0 0 == 0 then 0 else 1
