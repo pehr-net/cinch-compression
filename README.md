@@ -11,7 +11,7 @@ is a release.** The table says how far each codec is.
 | --- | --- | --- | --- |
 | DEFLATE, zlib, gzip | passes conformance (18,929 cases); keeps memory when its output grows (below) | not started | deflate/ |
 | Zstandard | passes conformance (29,442 cases); not yet timed | the standard library's | zstd/ |
-| LZ4, block and frame | passes conformance (31,689 cases); not yet timed | the standard library's | lz4/ |
+| LZ4, block and frame, both ways | passes conformance (32,865 cases); not yet timed | passes, the same run; not yet timed | lz4/ |
 | Snappy, block and framed | the standard library's, measured in the triage | the same | snappy/, planned |
 | bzip2 | passes conformance (9,966 cases); not yet timed | not started | bzip2/ |
 
@@ -23,6 +23,8 @@ A codec's directory holds what belongs to its format. What a second codec needs 
 - `common/bytes`: byte and little-endian reads and writes that are no-ops out of range, and
   I64 shifts.
 - `common/match`: the match copy and the literal copy. They need no slack past the output.
+- `common/find`: how far two places in a buffer agree, eight bytes at a time, for a compressor's
+  match search.
 - `common/pieces`: an output made in pieces, joined once, for a format that says a frame's or a
   block's size only as it is read.
 - `steps/cases.py`: the conformance runner; `steps/stage3.sh`: the build.
@@ -119,12 +121,20 @@ message. The judge is built without libzstd's fast literal loop, which accepts a
 with bits left over; its portable loop refuses one, as RFC 8878 requires and as we do.
 
 The `lz4-conformance` step judges lz4/cli by liblz4 and lz4_flex, both built at their pins, in
-nine sections (lz4/conformance.py says each in full): vectors and golden files; blocks and frames
+eleven sections (lz4/conformance.py says each in full): vectors and golden files; blocks and frames
 at fast and HC levels; prefixes; changed bytes; joined and skippable frames; dictionaries; the
 output cap and content sizes that lie; whole Silesia files. A frame's refusal must carry
 liblz4's error name, and a raw block's lz4_flex's message. Where the two differ on a block, we
 read as lz4_flex does: one that breaks only the format's end conditions is read, and a match at
-distance 0, which liblz4 reads as zeros, is refused.
+distance 0, which liblz4 reads as zeros, is refused. What lz4/compress writes for a block, or for a
+frame with the default options, must be lz4_flex's own bytes; a frame with any other options must
+carry them in its header and be read back by liblz4 and by us.
+
+For LZ4's six modules, and not the library's xxHash-32, it is proved that every access is in
+bounds, that no trap is reachable short of running out of memory, and that every loop ends. Where
+the caller gives a size or limit, the decompressed output is within it. That compression
+round-trips is tested, not proved. port.json's `proofs` has each claim in full, and what LZ4
+leaves out.
 
 The `bzip2-conformance` step does the same for bzip2/cli, judged by libbzip2 and bzip2(1) built at
 their pin, in nine sections (bzip2/conformance.py says each in full): bzip2's sample files; levels

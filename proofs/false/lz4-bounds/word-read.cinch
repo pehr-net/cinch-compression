@@ -1,12 +1,15 @@
 -- | False bounds: common/bytes.cinch's `le32`, which reads LZ4's magic, block sizes and
 -- checksums, with 2 bytes of room asked for its 4.
+import common/bytes (le16, shl)
 import data/bytes (len-i64, load-le32-at, new)
+import data/machine (bit-or-i64)
 import data/nat (from-i64)
 
-le32: Bytes -> I64 -> I64
-le32 b i =
+word-read: Bytes -> I64 -> I64
+word-read b i =
   let n = len-i64 b in
-  if 0 <= i && 4 <= n && from-i64 i <= from-i64 n - 2 then u32-to-i64 (load-le32-at b i) else 0
+  if 0 <= i && 4 <= n && from-i64 i <= from-i64 n - 2 then u32-to-i64 (load-le32-at b i)
+  else bit-or-i64 (le16 b i) (shl (le16 b (wrapping-add-i64 i 2)) 16)
 
 main: [IO] Int
-main = if eq-i64 (le32 (new 8) 0) 0 then 0 else 1
+main = if eq-i64 (word-read (new 8) 0) 0 then 0 else 1

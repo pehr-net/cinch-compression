@@ -1,16 +1,19 @@
--- | False terminates: the walk of lz4/frame.cinch's `blocks-room` without its test that the
--- next block's header is past this one's.
+-- | False terminates: the walk of lz4/frame.cinch's `blocks` and `blocks-room`, counting a
+-- block's bytes and not its header's 4, without the test that the next header is past this one:
+-- a stored block of no bytes, header 0x80000000, is read for ever.
 import common/bytes (le32)
 import data/bytes (len-i64, new)
 import data/machine (bit-and-i64)
 
 #[decreases(len-i64 src - ip)]
-walk: Bytes -> I64 -> I64
-walk src ip =
+block-progress: Bytes -> I64 -> I64
+block-progress src ip =
   if 0 <= ip && ip < len-i64 src then
-    let n = bit-and-i64 (le32 src ip) 2147483647 in
-    if eq-i64 n 0 then ip else walk src (wrapping-add-i64 (wrapping-add-i64 ip 4) n)
+    let h = le32 src ip in
+    let next = wrapping-add-i64 ip (bit-and-i64 h 2147483647) in
+    if eq-i64 h 0 then ip
+    else block-progress src next
   else -1
 
 main: [IO] Int
-main = if eq-i64 (walk (new 8) 0) 0 then 0 else 1
+main = if eq-i64 (block-progress (new 8) 0) 0 then 0 else 1

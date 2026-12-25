@@ -184,15 +184,17 @@
     },
     {
      "id": "lz4_flex-compress",
-     "what": "Block and frame compression (the hash-table compressor, FrameEncoder).",
+     "what": "Compression with a dictionary (compress_with_dict), and FrameEncoder's writes a piece at a time.",
      "paths": [
       "src/block/compress.rs",
       "src/frame/compress.rs"
      ],
-     "ours": [],
+     "ours": [
+      "lz4/compress.cinch: scan, put-blocks"
+     ],
      "class": "feature",
      "disposition": "pending",
-     "why": "Next, after the decoder passes conformance.",
+     "why": "Waits for a caller: Parquet and Arrow IPC compress whole buffers without a dictionary. Compression of a whole buffer, as a block or a frame, is ported.",
      "recorded": "2026-12-24"
     },
     {

@@ -1,0 +1,35 @@
+-- | How far two places in a buffer agree, a word at a time: the search half of an LZ77
+-- compressor, as common/match is the copy half of its decompressor. The buffer comes with the
+-- last position a 16-byte access may start at, as in common/match.
+
+import data/bytes (get-u8-at, len, len-i64, load-le64-at)
+import data/machine (bit-xor-u64, eq-u64, eq-u8, trailing-zeros-u64)
+
+export match-end
+
+-- | `match-end` a byte at a time.
+#[decreases(stop - b)]
+match-bytes: Bytes -> I64 -> I64 -> I64 -> I64
+match-bytes src a b stop =
+  if b < stop && 0 <= a && a < len-i64 src && 0 <= b && b < len-i64 src then
+    if eq-u8 (get-u8-at src a) (get-u8-at src b) then match-bytes src (wrapping-add-i64 a 1) (wrapping-add-i64 b 1) stop
+    else b
+  else b
+
+-- | The first position from `b` on, or `stop`, where `src` from `b` differs from `src` from `a`.
+#[decreases(stop - b)]
+match-end: (sl + 16 <= len src) => (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (a: I64) -> (b: I64) -> (stop: I64) -> I64
+match-end src sl slim a b stop =
+  if b < stop && 0 <= a && a <= slim && 0 <= b && b <= slim then
+    let x = load-le64-at src a in
+    let y = load-le64-at src b in
+    let diff = bit-xor-u64 x y in
+    if eq-u64 diff 0 then
+      let next = wrapping-add-i64 b 8 in
+      if stop <= next then stop
+      else if next <= b then b
+      else match-end src sl slim (wrapping-add-i64 a 8) next stop
+    else
+      let end = wrapping-add-i64 b (wrapping-shr-i64 (u32-to-i64 (trailing-zeros-u64 diff)) 3) in
+      if stop < end then stop else end
+  else match-bytes src a b stop

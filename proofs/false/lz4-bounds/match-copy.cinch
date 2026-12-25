@@ -1,17 +1,26 @@
 -- | False bounds: common/match.cinch's `copy-words` without its test on the write's end, so a
 -- match writes past the output.
-import data/bytes (len, load-le64-at, new, store-le64-at)
+import data/bytes (get-u8-at, len, len-i64, load-le64-at, new, set-u8-at, store-le64-at)
 
 #[decreases(n)]
-copy-words: (ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (d: I64) -> (s: I64) -> (n: I64) -> Unit
-copy-words out ol olim d s n =
+copy-bytes: Bytes -> I64 -> Bytes -> I64 -> I64 -> Unit
+copy-bytes out d src s n =
+  if 0 < n && 0 <= s && s < len-i64 src && 0 <= d && d < len-i64 out then
+    let v = get-u8-at src s in
+    let _ = set-u8-at out d v in
+    copy-bytes out (wrapping-add-i64 d 1) src (wrapping-add-i64 s 1) (wrapping-sub-i64 n 1)
+  else ()
+
+#[decreases(n)]
+match-copy: (ol + 16 <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (d: I64) -> (s: I64) -> (n: I64) -> Unit
+match-copy out ol olim d s n =
   if 0 < n then
     if 0 <= s && s <= olim && 0 <= d then
       let w = load-le64-at out s in
       let _ = store-le64-at out d w in
-      copy-words out ol olim (wrapping-add-i64 d 8) (wrapping-add-i64 s 8) (wrapping-sub-i64 n 8)
-    else ()
+      match-copy out ol olim (wrapping-add-i64 d 8) (wrapping-add-i64 s 8) (wrapping-sub-i64 n 8)
+    else copy-bytes out d out s n
   else ()
 
 main: [IO] Int
-main = let _ = copy-words (new 24) 8 8 8 0 8 in 0
+main = let _ = match-copy (new 24) 8 8 8 0 8 in 0

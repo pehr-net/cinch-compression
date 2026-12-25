@@ -2,8 +2,8 @@
 -- so a negative size reaches `nat/from-i64`.
 import data/nat (from-i64)
 
-to-nat: I64 -> Nat
-to-nat x = from-i64 x
+output-size: I64 -> Nat
+output-size x = from-i64 x
 
 main: [IO] Int
-main = if to-nat 3 == 3 then 0 else 1
+main = if output-size 3 == 3 then 0 else 1

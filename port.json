@@ -213,41 +213,111 @@
   "deflate:effects/bounded-writes": {
    "excluded": "the decoder writes into output buffers it allocates itself and returns, not into buffers a caller lends; that every write is in bounds is parser/bounds, and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83)"
   },
+  "lz4:parser/verify-implies-safe-read": {
+   "excluded": "there is no separate validator whose verdict a reader relies on: a block is checked as it is read, and the walk over a frame's headers that comes first only sizes the output, every header being tested again as its blocks are read"
+  },
+  "lz4:parser/validator-matches-spec": {
+   "excluded": "no spec of the LZ4 block and frame formats written apart from the code; acceptance rests on conformance against liblz4 and lz4_flex (conformance/lz4/result.json)"
+  },
+  "lz4:parser/round-trip": {
+   "excluded": "not proved: that what lz4/compress writes decompresses to its input is tested, by its bytes being lz4_flex's or by liblz4 and lz4/frame reading them back (sections s10 and s11 of lz4/conformance.py). It rests on the output buffer being large enough (`bound`, and a frame's allowance for each block), since a write that does not fit is dropped without an error"
+  },
+  "lz4:parser/non-malleable": {
+   "excluded": "LZ4 claims no deterministic encoding: many blocks and frames decompress to one output"
+  },
+  "lz4:parser/single-fetch": {
+   "excluded": "the input is a Bytes this process owns, never shared during a call; wide loads read overlapping bytes again, so a shared buffer would need this key"
+  },
+  "lz4:parser/bounded-resources": {
+   "excluded": "covered by kernel/bounded-output for what a decompressor returns. By reading, not proof: every recursion is a tail call; a decompressor may allocate more than one buffer on the way (lz4/frame.cinch, lz4-frame-decompress-limit), and lz4-frame-decompress takes no limit, so its output is bounded only by what the frames' block headers allow; a compressor allocates one buffer for the most its input can come to and a copy cut to length"
+  },
+  "lz4:kernel/matches-reference": {
+   "excluded": "not proved: the wide copies in common/match and the 8-byte search in common/find are not shown equal to their byte-at-a-time forms; conformance tests both (conformance/lz4/result.json)"
+  },
+  "lz4:effects/pure-core": {
+   "claim": "no export of lz4/block, lz4/frame, lz4/compress, common/bytes, common/match and common/find has an effect in its type. Six of them write into a Bytes their caller passes, which the type does not say: byte-put and put-le32 in common/bytes, copy-literal, copy-match and copy-run in common/match, and decode in lz4/block; every other export's result depends on its arguments alone and it changes none of them",
+   "entry": "proofs/lz4-check.cinch",
+   "surface": [
+    "lz4/block.cinch",
+    "lz4/frame.cinch",
+    "lz4/compress.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch",
+    "common/find.cinch"
+   ],
+   "false": "proofs/false/lz4-effects-ambient"
+  },
+  "lz4:effects/capability-only": {
+   "claim": "no export of lz4/block, lz4/frame, lz4/compress, common/bytes, common/match and common/find does input or output, so none needs a capability or takes authority without one",
+   "entry": "proofs/lz4-check.cinch",
+   "surface": [
+    "lz4/block.cinch",
+    "lz4/frame.cinch",
+    "lz4/compress.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch",
+    "common/find.cinch"
+   ],
+   "false": "proofs/false/lz4-effects-ambient"
+  },
+  "lz4:effects/foreign-listed": {
+   "claim": "lz4/block, lz4/frame, lz4/compress, common/bytes, common/match and common/find call no C symbol of their own; what the standard library calls is the compiler's",
+   "entry": "proofs/lz4-check.cinch",
+   "surface": [
+    "lz4/block.cinch",
+    "lz4/frame.cinch",
+    "lz4/compress.cinch",
+    "common/bytes.cinch",
+    "common/match.cinch",
+    "common/find.cinch"
+   ],
+   "foreign": [],
+   "false": "proofs/false/lz4-effects-foreign"
+  },
+  "lz4:effects/bounded-writes": {
+   "excluded": "six exports write into a Bytes their caller passes (byte-put and put-le32 in common/bytes, copy-literal, copy-match and copy-run in common/match, and decode in lz4/block), and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83); that every such write is in bounds is parser/bounds. The compressors and decompressors write only into buffers they allocate themselves"
+  },
   "lz4:parser/bounds": {
-   "claim": "every byte read, write and copy in lz4/block, lz4/frame, common/bytes and common/match is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site",
+   "claim": "every byte read, write and copy in lz4/block, lz4/frame, lz4/compress, common/bytes, common/match and common/find is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site; the standard library's xxHash-32, which the frame's checksums call on input and output bytes, is outside the claim",
    "check": "proofs/lz4-check.cinch",
    "proved": [
     "lz4/block.cinch",
     "lz4/frame.cinch",
+    "lz4/compress.cinch",
     "common/bytes.cinch",
-    "common/match.cinch"
+    "common/match.cinch",
+    "common/find.cinch"
    ],
    "false": "proofs/false/lz4-bounds"
   },
   "lz4:parser/no-fault": {
-   "claim": "no trap is reachable from any input in lz4/block, lz4/frame, common/bytes and common/match: every nat/from-i64 carries its 0 <= x evidence, nothing divides, and every shift is a total wrapping form; running out of memory is outside the claim",
+   "claim": "no trap is reachable from any input in lz4/block, lz4/frame, lz4/compress, common/bytes, common/match and common/find: every nat/from-i64 carries its 0 <= x evidence, every Nat subtraction its evidence that the result is not below 0 (the last position a wide access may start at, and the room tests of le16, le32 and le64), nothing divides, and every shift is a total wrapping form; running out of memory is outside the claim, and so is the standard library's xxHash-32, which the frame's checksums call on input and output bytes",
    "check": "proofs/lz4-check.cinch",
    "proved": [
     "lz4/block.cinch",
     "lz4/frame.cinch",
+    "lz4/compress.cinch",
     "common/bytes.cinch",
-    "common/match.cinch"
+    "common/match.cinch",
+    "common/find.cinch"
    ],
    "false": "proofs/false/lz4-no-fault"
   },
   "lz4:parser/terminates": {
-   "claim": "every loop in lz4/block, lz4/frame, common/bytes and common/match terminates on every input, by a measure the checker proves (input left, bytes left to copy); the standard library's xxHash-32, which the frame's checksums call, is outside the claim",
+   "claim": "every loop in lz4/block, lz4/frame, lz4/compress, common/bytes, common/match and common/find terminates on every input, by a measure the checker proves (input left, bytes left to copy, the length left to write, bytes back to the last one written); the standard library's xxHash-32, which the frame's checksums call on input and output bytes, is outside the claim: its loops state no measure",
    "check": "proofs/lz4-check.cinch",
    "proved": [
     "lz4/block.cinch",
     "lz4/frame.cinch",
+    "lz4/compress.cinch",
     "common/bytes.cinch",
-    "common/match.cinch"
+    "common/match.cinch",
+    "common/find.cinch"
    ],
    "false": "proofs/false/lz4-terminates"
   },
   "lz4:kernel/bounded-output": {
-   "claim": "a decompressor's output is never longer than the size or limit its caller gives: lz4-block-decompress, lz4-frame-decompress-limit and their dictionary forms state it in their result type",
+   "claim": "a decompressor's output is never longer than the size or limit its caller gives: lz4-block-decompress, lz4-frame-decompress-limit and their dictionary forms state it in their result type. It is about the buffer returned, not the memory used on the way; lz4-frame-decompress takes no limit and is outside it",
    "check": "proofs/lz4-check.cinch",
    "proved": [
     "lz4/block.cinch",
@@ -345,7 +415,7 @@
    "excluded": "the port has no bzip2 encoder"
   },
   "bzip2:effects/pure-core": {
-   "claim": "no export of bzip2/decompress, bzip2/huffman, bzip2/crc, bzip2/randtable, common/bytes, common/match and common/pieces has an effect in its type. Five of them write into a Bytes their caller passes, which the type does not say: build-group in bzip2/huffman, byte-put in common/bytes, and copy-literal, copy-match and copy-run in common/match; every other export's result depends on its arguments alone and it changes none of them",
+   "claim": "no export of bzip2/decompress, bzip2/huffman, bzip2/crc, bzip2/randtable, common/bytes, common/match and common/pieces has an effect in its type. Six of them write into a Bytes their caller passes, which the type does not say: build-group in bzip2/huffman, byte-put and put-le32 in common/bytes, and copy-literal, copy-match and copy-run in common/match; every other export's result depends on its arguments alone and it changes none of them",
    "entry": "proofs/bzip2-check.cinch",
    "surface": [
     "bzip2/decompress.cinch",
@@ -388,7 +458,185 @@
    "false": "proofs/false/bzip2-effects-foreign"
   },
   "bzip2:effects/bounded-writes": {
-   "excluded": "five exports write into a Bytes their caller passes (build-group in bzip2/huffman, byte-put in common/bytes, and copy-literal, copy-match and copy-run in common/match), and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83); that every such write is in bounds is parser/bounds. decompress and decompress-limit write only into buffers they allocate themselves"
+   "excluded": "six exports write into a Bytes their caller passes (build-group in bzip2/huffman, byte-put and put-le32 in common/bytes, and copy-literal, copy-match and copy-run in common/match), and an interface does not say which Bytes a function writes into (cinch-patch-series friction 83); that every such write is in bounds is parser/bounds. decompress and decompress-limit write only into buffers they allocate themselves"
+  }
+ },
+ "environment": {
+  "deflate:trusted-base": {
+   "obligation-generation": {
+    "relied_on_by": "every claim"
+   },
+   "arithmetic-checker": {
+    "relied_on_by": "every claim"
+   },
+   "bit-vector-checker": {
+    "relied_on_by": [
+     "kernel/matches-reference"
+    ]
+   },
+   "core-recheck": {
+    "relied_on_by": "every claim"
+   },
+   "runtime": {
+    "relied_on_by": [
+     "parser/bounds",
+     "parser/no-fault"
+    ]
+   },
+   "foreign-code": {
+    "not_relied_on": "effects/foreign-listed holds with an empty list"
+   },
+   "adler-first-sum": {
+    "assumed": "Adler-32's eight-byte step gives the byte-wise first sum",
+    "relied_on_by": [
+     "kernel/matches-reference"
+    ],
+    "tested": "conformance's zlib cases, whose checksums zlib wrote",
+    "lemmas": [
+     "proofs/deflate-checksums.cinch:adler-word-a-matches"
+    ]
+   },
+   "adler-second-sum": {
+    "assumed": "Adler-32's eight-byte step gives the byte-wise second sum",
+    "relied_on_by": [
+     "kernel/matches-reference"
+    ],
+    "tested": "conformance's zlib cases, whose checksums zlib wrote",
+    "lemmas": [
+     "proofs/deflate-checksums.cinch:adler-word-s-matches"
+    ]
+   },
+   "fold-residue": {
+    "assumed": "a fold keeps the residue modulo 65521",
+    "relied_on_by": [
+     "kernel/matches-reference"
+    ],
+    "tested": "conformance's zlib cases, whose checksums zlib wrote",
+    "lemmas": [
+     "proofs/deflate-checksums.cinch:fold16-keeps-residue"
+    ]
+   },
+   "residue-below-modulus": {
+    "assumed": "three folds and a subtraction land below 65521",
+    "relied_on_by": [
+     "kernel/matches-reference"
+    ],
+    "tested": "conformance's zlib cases, whose checksums zlib wrote",
+    "lemmas": [
+     "proofs/deflate-checksums.cinch:mod-base-in-range"
+    ]
+   },
+   "residue-not-negative": {
+    "assumed": "three folds and a subtraction do not land below 0",
+    "relied_on_by": [
+     "kernel/matches-reference"
+    ],
+    "tested": "conformance's zlib cases, whose checksums zlib wrote",
+    "lemmas": [
+     "proofs/deflate-checksums.cinch:mod-base-not-negative"
+    ]
+   },
+   "crc-tables": {
+    "assumed": "the CRC-32 tables hold step8's values and the loops apply the steps in order",
+    "relied_on_by": [
+     "kernel/matches-reference"
+    ],
+    "tested": "conformance's gzip and zlib cases, and the check program's two known values"
+   },
+   "memory": {
+    "assumed": "memory suffices: running out is outside every claim",
+    "relied_on_by": "every claim",
+    "tested": "nothing",
+    "note": "a caller's limit bounds the output, not every allocation"
+   },
+   "platform": {
+    "assumed": "64-bit Linux",
+    "relied_on_by": "every claim",
+    "tested": "conformance, 18,929 of 18,929, on the test machines only"
+   },
+   "sat-checker": {
+    "not_relied_on": "the port has no primitive body of its own"
+   },
+   "compiler-build": {
+    "relied_on_by": "every claim"
+   },
+   "lowering": {
+    "relied_on_by": "every claim"
+   },
+   "declared-preconditions": {
+    "relied_on_by": [
+     "parser/bounds",
+     "parser/no-fault"
+    ]
+   }
+  },
+  "deflate:isolation": {
+   "files": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "network": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "environment-variables": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "processes": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "clock": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "randomness": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "foreign-calls": {
+    "excluded_by": [
+     "effects/foreign-listed"
+    ],
+    "not_shown": "the runtime built-ins the library uses, which the list leaves out"
+   },
+   "caller-buffers": {
+    "open": "read from the source: it writes only to buffers it allocates. The type cannot say so: a function that takes a Bytes and writes to it builds on plain dd48b4847",
+    "not_shown": "that no write reaches a buffer the caller holds"
+   },
+   "input-changed-by-task": {
+    "open": "tried on plain dd48b4847: Cinch refuses a program that hands one Bytes to two tasks, one decoding it and one writing to it, and builds the same program with a Bytes for each",
+    "not_shown": "a proof about the decoder: this is one program of the language's own rule, and no claim here keeps it checked"
+   },
+   "input-changed-by-foreign-code": {
+    "open": "no Cinch proof can see it: a condition the bindings state",
+    "not_shown": "the decoder reads some input bytes twice, so a change could give a wrong answer; each read is still tested against the length"
+   },
+   "memory-exhaustion": {
+    "open": "the runtime stops the program with exit code 73",
+    "not_shown": "how much memory a call needs"
+   },
+   "standard-streams": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "raw-memory": {
+    "excluded_by": [
+     "effects/pure-core"
+    ]
+   },
+   "input-changed-by-another-process": {
+    "open": "a caller can lend a mapped file; a condition the bindings state",
+    "not_shown": "the decoder reads some input bytes twice, so a change could give a wrong answer; each read is still tested against the length"
+   }
   }
  }
 }

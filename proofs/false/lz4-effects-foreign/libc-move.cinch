@@ -1,0 +1,7 @@
+-- | False foreign list: a copy through libc's memmove (libc-move/copy.cinch) under a claim that
+-- the port calls no C symbol.
+import proofs/false/lz4-effects-foreign/libc-move/copy as copy
+
+main: [IO] Int
+main = case copy/copy-bytes 0 0 0 of
+  _ -> 0

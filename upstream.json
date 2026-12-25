@@ -122,6 +122,15 @@
      "src/frame/header.rs",
      "src/frame/decompress.rs",
      "src/frame/mod.rs"
+    ],
+    "lz4/compress.cinch": [
+     "src/block/compress.rs",
+     "src/block/hashtable.rs",
+     "src/frame/compress.rs",
+     "src/frame/header.rs"
+    ],
+    "common/find.cinch": [
+     "src/block/compress.rs"
     ]
    },
    "reads": {

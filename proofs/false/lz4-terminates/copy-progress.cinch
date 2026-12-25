@@ -1,0 +1,15 @@
+-- | False terminates: common/match.cinch's `copy-bytes` copying the same byte for ever, its count
+-- of bytes left as it was. `copy-wide` and `copy-words` have the same measure.
+import data/bytes (get-u8-at, len-i64, new, set-u8-at)
+
+#[decreases(n)]
+copy-progress: Bytes -> I64 -> Bytes -> I64 -> I64 -> Unit
+copy-progress out d src s n =
+  if 0 < n && 0 <= s && s < len-i64 src && 0 <= d && d < len-i64 out then
+    let v = get-u8-at src s in
+    let _ = set-u8-at out d v in
+    copy-progress out d src s n
+  else ()
+
+main: [IO] Int
+main = let _ = copy-progress (new 4) 0 (new 4) 0 0 in 0
