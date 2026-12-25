@@ -1,0 +1,20 @@
+-- | False terminates: bzip2/decompress.cinch's `flip-marks`, cut down, going on from the same
+-- place and not from the distance past it: the table starts again when it is used up, so it never
+-- ends.
+import data/list (Cons, List, Nil)
+
+#[decreases(n - at)]
+flip-step: I64 -> I64 -> List I64 -> I64
+flip-step n at rest =
+  let left = (case rest of
+    Nil -> [619, 720]
+    _ -> rest) in
+  case left of
+    Nil -> at
+    Cons r more ->
+      if at < n && n <= 900000 && 2 <= r && r <= 1000 then flip-step n at more
+      else at
+
+main: [IO] Int
+main =
+  if flip-step 0 0 Nil == 0 then 0 else 1

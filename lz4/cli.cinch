@@ -6,7 +6,9 @@
 -- MODE is `plain`, frames; `cap`, which refuses output past 65536 bytes; or `block`, where a
 -- file is the output's size in eight bytes, least significant first, and then one raw block.
 -- `dict` and `block-dict` are `plain` and `block` with the first FILE as the dictionary for
--- the rest.
+-- the rest. `compress` and `compress-frame` compress each file as one block or one frame with
+-- the default options, and say what came of it as if it had been decompressed. `pack` takes a
+-- file of one options byte (`options-of`) and then the input, and writes its frame to FILE.lz4.
 --
 -- One line per file: `ok LENGTH CRC32` (the output's length and CRC-32, in decimal), `limit`,
 -- `truncated`, `refused MESSAGE` (liblz4's name for a frame's fault, lz4_flex's message for a
@@ -14,18 +16,22 @@
 --
 -- Exit status: 0 every file was read; 2 one could not be; 64 a bad command line.
 
-import common/bytes (to-nat)
+import common/bytes (byte-at, to-nat)
 import common/match (copy-run)
 import data/bytes (len-i64, load-le64-at, new)
 import data/list (Cons, List, Nil, foldr)
+import data/machine (bit-and-i64)
 import data/option (None, Option, Some)
 import data/path (from-string)
 import data/result (Err, Ok, Result)
 import data/string (concat, from-i64, to-bytes)
 import deflate/check (crc32-tables, crc32-update)
-import effect/fs (read)
+import effect/fs (read, write)
 import effect/process (args)
 import lz4/block (Lz4BlockError, lz4-block-decompress, lz4-block-decompress-dict, lz4-block-error-message)
+import lz4/compress (
+  Lz4Block1MB, Lz4Block256KB, Lz4Block4MB, Lz4Block64KB, Lz4BlockAuto, Lz4FrameOptions,
+  lz4-block-compress, lz4-frame-compress, lz4-frame-compress-with)
 import lz4/frame (Lz4FrameError, Lz4FrameLimit, Lz4FrameTruncated, lz4-frame-decompress, lz4-frame-decompress-dict, lz4-frame-decompress-limit, lz4-frame-error-message)
 
 -- | A line on standard output.
@@ -125,6 +131,49 @@ with-dict say paths = case paths of
       None -> 2
       Some dict -> each (say dict) rest 0
 
+-- | The options in a byte: the block size's place in its type in the low three bits, then a bit
+-- each for linked, block checksums, content checksum and content size.
+options-of: I64 -> Lz4FrameOptions
+options-of v =
+  let on = \k -> eq-i64 (bit-and-i64 v k) k in
+  let size = bit-and-i64 v 7 in
+  Lz4FrameOptions {
+    block-size = if eq-i64 size 0 then Lz4BlockAuto else if eq-i64 size 1 then Lz4Block64KB
+      else if eq-i64 size 2 then Lz4Block256KB else if eq-i64 size 3 then Lz4Block1MB else Lz4Block4MB,
+    linked = on 8,
+    block-checksums = on 16,
+    content-checksum = on 32,
+    content-size = on 64,
+  }
+
+-- | `b` without its first byte.
+rest-of: Bytes -> Bytes
+rest-of b =
+  let n = wrapping-sub-i64 (len-i64 b) 1 in
+  let out = new (to-nat n) in
+  let _ = copy-run out 0 b 1 n in
+  out
+
+pack: Bytes -> List String -> Int -> [IO] Int
+pack crc paths worst = case paths of
+  Nil -> worst
+  Cons p rest -> do
+    got <- read-all p
+    case got of
+      None -> do
+        _ <- line "unreadable"
+        pack crc rest 2
+      Some b -> do
+        let made = lz4-frame-compress-with (options-of (byte-at b 0)) (rest-of b)
+        wrote <- write (from-string (concat p ".lz4")) made
+        case wrote of
+          Ok _ -> do
+            _ <- line (good crc made)
+            pack crc rest worst
+          Err _ -> do
+            _ <- line "unwritable"
+            pack crc rest 2
+
 main: [IO] Int
 main = do
   words <- args
@@ -137,6 +186,9 @@ main = do
         else if mode == "block" then each (blocked crc block-plain) paths 0
         else if mode == "dict" then with-dict (\d -> framed crc (frame-with d)) paths
         else if mode == "block-dict" then with-dict (\d -> blocked crc (block-with d)) paths
+        else if mode == "compress" then each (\b -> good crc (lz4-block-compress b)) paths 0
+        else if mode == "compress-frame" then each (\b -> good crc (lz4-frame-compress b)) paths 0
+        else if mode == "pack" then pack crc paths 0
         else 64
       Nil -> 64
     _ -> 64

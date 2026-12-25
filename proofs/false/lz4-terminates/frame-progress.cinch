@@ -1,0 +1,16 @@
+-- | False terminates: the walk of lz4/frame.cinch's `frames` and `frames-room` over skippable
+-- frames, counting a frame's bytes and not its header's 8, without the test that the next frame
+-- is past this one: an empty frame is read for ever.
+import common/bytes (le32)
+import data/bytes (len-i64, new)
+
+#[decreases(len-i64 src - at)]
+frame-progress: Bytes -> I64 -> I64
+frame-progress src at =
+  if 0 <= at && at < len-i64 src then
+    let next = wrapping-add-i64 at (le32 src (wrapping-add-i64 at 4)) in
+    frame-progress src next
+  else at
+
+main: [IO] Int
+main = if eq-i64 (frame-progress (new 8) 8) 8 then 0 else 1

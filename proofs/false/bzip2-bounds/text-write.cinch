@@ -1,0 +1,21 @@
+-- | False bounds: bzip2/decompress.cinch's `walk`, cut down, writing a block's bytes with the
+-- last place taken one too far.
+import data/bytes (len, new, set-u8-at)
+import data/nat (to-i64)
+
+#[decreases(n - i)]
+text-write: (ol <= len out) => (out: Bytes) -> (ol: Nat) -> (olim: { r: I64 | r == ol }) -> (n: I64) -> (i: I64) -> Unit
+text-write out ol olim n i =
+  if i < n then
+    if 0 <= i && i <= olim then
+      let _ = set-u8-at out i 7 in
+      text-write out ol olim n (wrapping-add-i64 i 1)
+    else ()
+  else ()
+
+main: [IO] Int
+main =
+  let out = new 4 in
+  let ol = len out in
+  let _ = text-write out ol (to-i64 ol) 4 0 in
+  0

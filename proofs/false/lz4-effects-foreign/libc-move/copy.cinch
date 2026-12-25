@@ -1,0 +1,8 @@
+-- | A match copy that calls the C library's memmove, which the claim's `foreign` list, empty,
+-- does not name.
+export copy-bytes
+
+foreign import ccall "memmove" c-memmove: I64 -> I64 -> I64 -> [IO] I64
+
+copy-bytes: I64 -> I64 -> I64 -> [IO] I64
+copy-bytes to from n = c-memmove to from n

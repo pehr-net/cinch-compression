@@ -1,0 +1,103 @@
+-- Upstream (upstream.json): bzip2 1.0.8 at 6a8690fc8, crctable.c, bzlib_private.h (BZ_UPDATE_CRC).
+-- | bzip2's CRC-32: the polynomial 0x04C11DB7 taken from the top bit down, beginning and ending
+-- with all ones. bzip2 goes a byte at a time; this goes eight (slicing-by-8, with tables computed
+-- from the definition), and gives the same number.
+
+import common/bytes (shl, shr)
+import data/bytes (get-u8-at, len-i64, load-le32-at, load-le64-at, new, store-le32-at)
+import data/machine (swap-bytes-u64)
+import data/nat (from-i64)
+
+export bzip2-crc, bzip2-crc-tables, combine
+-- The definition the tables are computed from, for the proofs.
+export bit-step, step8
+
+-- | The low 32 bits.
+low32: I64 -> I64
+low32 x = bit-and-i64 x 4294967295
+
+-- | Entry `i` of a table of 32-bit words.
+t-get: Bytes -> I64 -> I64
+t-get t i =
+  let n = len-i64 t in
+  let j = shl i 2 in
+  if 0 <= j && 4 <= n && from-i64 j <= from-i64 n - 4 then u32-to-i64 (load-le32-at t j) else 0
+
+t-set: Bytes -> I64 -> I64 -> Unit
+t-set t i v =
+  let n = len-i64 t in
+  let j = shl i 2 in
+  if 0 <= j && 4 <= n && from-i64 j <= from-i64 n - 4 then store-le32-at t j (wrapping-i64-to-u32 v) else ()
+
+-- | One bit of the division, top bit first.
+bit-step: I64 -> I64
+bit-step c =
+  let d = low32 (shl c 1) in
+  if (bit-and-i64 c 2147483648) == 0 then d else bit-xor-i64 d 79764919
+
+-- | Eight bit steps: one byte's worth of division.
+step8: I64 -> I64
+step8 c = bit-step (bit-step (bit-step (bit-step (bit-step (bit-step (bit-step (bit-step c)))))))
+
+-- | Table 0, BZ2_crc32Table: each byte value through the division.
+#[decreases(256 - i)]
+crc-first: Bytes -> I64 -> Unit
+crc-first t i =
+  if i < 256 then
+    let _ = t-set t i (step8 (shl i 24)) in
+    crc-first t (wrapping-add-i64 i 1)
+  else ()
+
+-- | Table k from table k - 1: each entry one more byte of zeros through the CRC.
+#[decreases(1792 - i)]
+crc-next: Bytes -> I64 -> Unit
+crc-next t i =
+  if i < 1792 then
+    let prev = t-get t i in
+    let _ = t-set t (wrapping-add-i64 i 256) (bit-xor-i64 (low32 (shl prev 8)) (t-get t (shr prev 24))) in
+    crc-next t (wrapping-add-i64 i 1)
+  else ()
+
+-- | The eight 256-entry tables, one after another.
+bzip2-crc-tables: Unit -> Bytes
+bzip2-crc-tables _ =
+  let t = new 8192 in
+  let _ = crc-first t 0 in
+  let _ = crc-next t 0 in
+  t
+
+-- | One table lookup: table `k`, index the byte of `v` at `shift`.
+look: Bytes -> I64 -> I64 -> I64 -> I64
+look t k v shift = t-get t (bit-or-i64 (shl k 8) (bit-and-i64 (shr v shift) 255))
+
+#[decreases(len-i64 b - i)]
+crc-words: Bytes -> Bytes -> I64 -> I64 -> (I64, I64)
+crc-words t b i c =
+  let n = len-i64 b in
+  if 0 <= i && 8 <= n && from-i64 i <= from-i64 n - 8 then
+    let w = wrapping-u64-to-i64 (swap-bytes-u64 (load-le64-at b i)) in
+    let hi = bit-xor-i64 (low32 (shr w 32)) c in
+    let lo = low32 w in
+    let x = bit-xor-i64 (bit-xor-i64 (look t 7 hi 24) (look t 6 hi 16)) (bit-xor-i64 (look t 5 hi 8) (look t 4 hi 0)) in
+    let y = bit-xor-i64 (bit-xor-i64 (look t 3 lo 24) (look t 2 lo 16)) (bit-xor-i64 (look t 1 lo 8) (look t 0 lo 0)) in
+    crc-words t b (wrapping-add-i64 i 8) (bit-xor-i64 x y)
+  else (i, c)
+
+-- | BZ_UPDATE_CRC over the bytes from `i` on.
+#[decreases(len-i64 b - i)]
+crc-bytes: Bytes -> Bytes -> I64 -> I64 -> I64
+crc-bytes t b i c =
+  if 0 <= i && i < len-i64 b then
+    let v = u8-to-i64 (get-u8-at b i) in
+    crc-bytes t b (wrapping-add-i64 i 1) (bit-xor-i64 (low32 (shl c 8)) (t-get t (bit-xor-i64 (shr c 24) v)))
+  else c
+
+-- | The checksum of `b`, with the tables `t`.
+bzip2-crc: Bytes -> Bytes -> I64
+bzip2-crc t b = case crc-words t b 0 4294967295 of
+  (i, c) -> bit-xor-i64 (crc-bytes t b i c) 4294967295
+
+-- | The stream's checksum `c` carried over a block's: rotated left one bit, then the block's
+-- mixed in. Reference: BZ2_bzDecompress, calculatedCombinedCRC.
+combine: I64 -> I64 -> I64
+combine c block = bit-xor-i64 (low32 (bit-or-i64 (shl c 1) (shr c 31))) block

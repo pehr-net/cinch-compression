@@ -1,0 +1,26 @@
+-- | False bounds: bzip2/decompress.cinch's `fill-words` writing a run whose length comes from the
+-- file without comparing each place with the buffer's last word.
+import common/bytes (shl)
+import data/bytes (len, new, store-le32-at)
+import data/nat (to-i64)
+
+#[decreases(stop - i)]
+run-fill: (tl + 4 <= len tt) => (tt: Bytes) -> (tl: Nat) -> (tlim: { r: I64 | r == tl }) -> (i: I64) -> (stop: I64) -> (v: I64) -> Unit
+run-fill tt tl tlim i stop v =
+  if i < stop then
+    let j = shl i 2 in
+    if 0 <= j then
+      let _ = store-le32-at tt j (wrapping-i64-to-u32 v) in
+      run-fill tt tl tlim (wrapping-add-i64 i 1) stop v
+    else ()
+  else ()
+
+main: [IO] Int
+main =
+  let tt = new 16 in
+  let tn = len tt in
+  if 4 <= tn then
+    let tl = tn - 4 in
+    let _ = run-fill tt tl (to-i64 tl) 0 4 7 in
+    0
+  else 1

@@ -2,14 +2,15 @@
 //!
 //!     lz4-judge MODE [DICT]
 //!
-//! MODE is `plain` (frames), `block`, or `block-dict` with a dictionary file; a block's record
+//! MODE is `plain` (frames), `block`, `block-dict` with a dictionary file, or `compress` or
+//! `compress-frame`, whose line is of the compressed bytes; a block's record
 //! is its output size in eight bytes and then the block, as lz4/cli.cinch reads it. Standard
 //! input is records, each an eight-byte length and that many bytes; every number is least
 //! significant first. One line per record on standard output: `ok LENGTH CRC32`,
 //! `refused MESSAGE` for a block's fault, or `frame ERROR` for a frame's own.
 
-use lz4_flex::block::{decompress, decompress_with_dict};
-use lz4_flex::frame::{Error, FrameDecoder};
+use lz4_flex::block::{compress, decompress, decompress_with_dict};
+use lz4_flex::frame::{Error, FrameDecoder, FrameEncoder};
 use std::io::{self, Read, Write};
 
 fn good(out: &[u8]) -> String {
@@ -57,8 +58,28 @@ fn block(data: &[u8], dict: Option<&[u8]>) -> String {
     }
 }
 
+/// `lz4-judge MODE TIMES FILE`: lz4_flex's side of lz4/count.cinch.
+fn count(mode: &str, times: usize, path: &str) -> io::Result<()> {
+    let data = std::fs::read(path)?;
+    let mut last = 0;
+    for _ in 0..times {
+        last = if mode == "compress" {
+            compress(&data).len()
+        } else {
+            let (size, block) = data.split_at(8);
+            let size = u64::from_le_bytes(size.try_into().unwrap()) as usize;
+            decompress(block, size).map_err(io::Error::other)?.len()
+        };
+    }
+    println!("{last}");
+    Ok(())
+}
+
 fn main() -> io::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if let [mode, times, path] = &args[..] {
+        return count(mode, times.parse().unwrap_or(0), path);
+    }
     let dict = args.get(1).map(std::fs::read).transpose()?;
     let mut input = io::stdin().lock();
     let mut said = io::stdout().lock();
@@ -66,7 +87,16 @@ fn main() -> io::Result<()> {
     while input.read_exact(&mut len).is_ok() {
         let mut data = vec![0; u64::from_le_bytes(len) as usize];
         input.read_exact(&mut data)?;
-        let line = if args[0] == "plain" { frames(&data) } else { block(&data, dict.as_deref()) };
+        let line = match args[0].as_str() {
+            "plain" => frames(&data),
+            "compress" => good(&compress(&data)),
+            "compress-frame" => {
+                let mut w = FrameEncoder::new(Vec::new());
+                w.write_all(&data)?;
+                good(&w.finish().map_err(io::Error::other)?)
+            }
+            _ => block(&data, dict.as_deref()),
+        };
         writeln!(said, "{line}")?;
     }
     Ok(())

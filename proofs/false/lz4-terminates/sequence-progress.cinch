@@ -1,0 +1,16 @@
+-- | False terminates: the walk of lz4/block.cinch's `sequences` over literals, counting them and
+-- not their token, without the test that the next token is past this one: a token of 0 is read
+-- for ever.
+import common/bytes (byte-at, shr)
+import data/bytes (len-i64, new)
+
+#[decreases(stop - ip)]
+sequence-progress: Bytes -> I64 -> I64 -> I64
+sequence-progress src ip stop =
+  if 0 <= ip && ip < stop && stop <= len-i64 src then
+    let next = wrapping-add-i64 ip (shr (byte-at src ip) 4) in
+    sequence-progress src next stop
+  else ip
+
+main: [IO] Int
+main = if eq-i64 (sequence-progress (new 3) 3 3) 3 then 0 else 1

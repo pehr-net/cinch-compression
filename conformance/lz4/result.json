@@ -1,11 +1,23 @@
 {
  "suite": "liblz4 1.11.1 and lz4_flex 0.14.2",
- "passed": 31689,
- "total": 31689,
- "date": "2026-12-24",
+ "passed": 32924,
+ "total": 32924,
+ "date": "2026-12-25",
  "sections": {
   "s1-vectors": {
    "cases": 529,
+   "failed": 0
+  },
+  "s10-compressed": {
+   "cases": 696,
+   "failed": 0
+  },
+  "s11-packed": {
+   "cases": 480,
+   "failed": 0
+  },
+  "s12-offsets": {
+   "cases": 50,
    "failed": 0
   },
   "s2-blocks": {
@@ -33,7 +45,7 @@
    "failed": 0
   },
   "s8-limit": {
-   "cases": 22,
+   "cases": 31,
    "failed": 0
   },
   "s9-large": {

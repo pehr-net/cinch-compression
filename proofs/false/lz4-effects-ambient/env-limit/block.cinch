@@ -1,0 +1,17 @@
+-- | An lz4/block that breaks two effects claims: `lz4-block-decompress` takes its size from the
+-- environment when one is set there, so it is not pure, and it reads there with no capability
+-- in its type.
+import effect/env as env
+import lz4/block as block
+
+export lz4-block-decompress
+
+lz4-block-decompress: I64 -> Bytes -> [IO] Result block/Lz4BlockError Bytes
+lz4-block-decompress size b = case env/get "LZ4_LIMIT" of
+  Ok _ -> decompress 65536 b
+  Err _ -> decompress size b
+
+decompress: I64 -> Bytes -> Result block/Lz4BlockError Bytes
+decompress size b = case block/lz4-block-decompress size b of
+  Ok out -> Ok out
+  Err e -> Err e

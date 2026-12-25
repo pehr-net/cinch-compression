@@ -1,0 +1,14 @@
+-- | False terminates: bzip2/decompress.cinch's `blocks`, cut down, going on from where a block
+-- says it ended without the test that this is past where it began.
+import common/bytes (byte-at)
+import data/bytes (new)
+
+#[decreases(bits - p)]
+next-block: (ends: Bytes) -> (bits: I64) -> (p: I64) -> I64
+next-block ends bits p =
+  let next = wrapping-add-i64 p (byte-at ends p) in
+  if bits < next then p else next-block ends bits next
+
+main: [IO] Int
+main =
+  if next-block (new 4) 8 9 == 9 then 0 else 1

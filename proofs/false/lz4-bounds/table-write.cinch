@@ -1,0 +1,9 @@
+-- | False bounds: lz4/compress.cinch's `table-set` without its test on the entry's end, so a
+-- hash one entry too high writes past the table.
+import data/bytes (len, new, store-le32-at)
+
+table-write: (tl + 16 <= len t) => (t: Bytes) -> (tl: Nat) -> (tlim: { r: I64 | r == tl }) -> (h: I64) -> (v: I64) -> Unit
+table-write t tl tlim h v = if 0 <= h then store-le32-at t h (wrapping-i64-to-u32 v) else ()
+
+main: [IO] Int
+main = let _ = table-write (new 32) 16 16 16 1 in 0
