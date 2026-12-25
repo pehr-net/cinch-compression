@@ -7,11 +7,16 @@ set -eo pipefail
 stage3 brotli/cli.cinch
 google=$(ls -d "$PORT_SRC"/brotli-*)
 adler=$(ls -d "$PORT_SRC"/yeast-*)
-judge=$PORT_CACHE/brotli-judge-$(git -C "$google" rev-parse --short HEAD)-$(git -C "$adler" rev-parse --short HEAD)
+judge=$PORT_CACHE/brotli-judge-$(git -C "$google" rev-parse --short HEAD)-$(git -C "$adler" rev-parse --short HEAD)-$(cat steps/brotli-conformance.sh brotli/brogen.h | sha256sum | cut -c1-12)
 if [ ! -f "$judge/built" ]; then
   mkdir -p "$judge"
   cc -O2 -fPIC -shared -I "$google/c/include" -o "$judge/libbrotli.so" "$google"/c/{common,dec,enc}/*.c -lm
-  cc -O2 -fPIC -shared -o "$judge/libyeast.so" "$adler"/{yeast,try}.c -lpthread
+  # yeast stops at a valid code that uses the last of the 704 insert-and-copy symbols: `construct`
+  # asserts n < MAXSYMS, where its arrays hold MAXSYMS and its caller asserts n <= MAXSYMS. The copy
+  # built here has the caller's bound; every other assertion stays.
+  sed 's/^    assert(n < MAXSYMS);$/    assert(n <= MAXSYMS);/' "$adler/yeast.c" > "$judge/yeast.c"
+  [ "$(diff "$adler/yeast.c" "$judge/yeast.c" | grep -c '^>')" = 1 ]
+  cc -O2 -fPIC -shared -I "$adler" -o "$judge/libyeast.so" "$judge/yeast.c" "$adler/try.c" -lpthread
   cc -O2 -c -o "$judge/huff.o" "$adler/huff.c"
   cc -O2 -c -o "$judge/flatten.o" "$adler/flatten.c"
   c++ -O2 -std=c++11 -include brotli/brogen.h -o "$judge/brogen" "$adler/brogen.cc" "$judge/huff.o" "$judge/flatten.o"
