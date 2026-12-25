@@ -2,7 +2,8 @@
 
 Compression codecs for Cinch, written in Cinch and judged against the Rust crates and Python
 packages a program would otherwise call: DEFLATE (with the zlib and gzip framings) first, then
-LZ4, Snappy, Zstandard, bzip2 and Brotli, a directory each. None has been timed yet (Speed, below). **Status: in development; nothing here
+LZ4, Snappy, Zstandard, bzip2 and Brotli, a directory each. Every one timed so far is slower than
+its Rust crate (Speed, below); Brotli has not been timed. **Status: in development; nothing here
 is a release.** The table says how far each codec is.
 
 ## What works
@@ -239,11 +240,32 @@ refused. A framed stream has no such limit.
 
 ## Speed
 
-**Preliminary, and instruction counts only.** No codec has been timed against its competitors:
-that comparison and its record wait for a quiet window on the timing machine. An instruction
-count says how much work a codec does, not how long it takes: it leaves out memory and how many
-instructions the processor runs at once. All are for Cinch as upstream ships it (dd48b4847,
-`--opt 2`), counted by callgrind.
+**Preliminary.** Five codecs were timed against their Rust crates and Python packages in one
+process, on three whole Silesia files (dickens, xml and x-ray), on chatg on 2026-12-25 with
+nothing else running: ten launches, Cinch as upstream ships it (dd48b4847, `--opt 2`), the port at
+8cdaf6d. The record is `bench/results/2026-12-25T1326-chatg.json`. Brotli is not in it.
+
+**Every codec is slower than every library it was timed against, on every file.** How many times
+as long ours takes, from the best file to the worst:
+
+| Codec | Direction | Rust crate | Python package |
+| --- | --- | --- | --- |
+| DEFLATE in zlib framing | decompress | flate2: 5.3 to 6.4 | zlib: 4.0 to 4.9 |
+| DEFLATE in gzip framing | decompress | flate2: 8.7 to 13.8 | gzip: 6.6 to 10.6 |
+| LZ4, one block | decompress | lz4_flex: 2.1 to 3.9 | lz4: 1.8 to 4.2 |
+| LZ4, one block | compress | lz4_flex: 4.2 to 9.0 | lz4: 4.3 to 5.6 |
+| Snappy, one block | decompress | snap: 1.5 to 5.2 | python-snappy: 1.5 to 3.7 |
+| Snappy, one block | compress | snap: 3.4 to 3.9 | python-snappy: 3.9 to 4.2 |
+| Zstandard, a level 3 frame | decompress | ruzstd: 2.4 to 3.7 | compression.zstd: 8.2 to 11.5 |
+| bzip2 | decompress | bzip2: 3.2 to 4.6 | bz2: 2.6 to 3.7 |
+
+libzstd in C, through the zstd crate, is 11.3 to 15.5 times as fast as our Zstandard. gzip framing
+costs us more than zlib framing on the same data (193 ms against 118 on dickens), and flate2
+and Python nothing. The framings differ in their checksum, CRC-32 against Adler-32.
+
+The rest of this section counts instructions, with callgrind and the same compiler. A count says
+how much work a codec does, not how long it takes: it leaves out memory and how many instructions
+the processor runs at once.
 
 **Every codec takes more instructions than its Rust crate**, by the counts there are. DEFLATE,
 bzip2 and Brotli have not been counted beside a crate.
