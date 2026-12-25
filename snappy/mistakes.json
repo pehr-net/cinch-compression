@@ -73,15 +73,15 @@
   "file": "snappy/compress.cinch",
   "kind": "table position",
   "guard": "a position past the table's last word",
-  "held": "16) 65532",
-  "put": "16) 131068"
+  "held": "4294967295) 16) 65532",
+  "put": "4294967295) 15) 131068"
  },
  {
   "file": "snappy/compress.cinch",
   "kind": "table position",
   "guard": "a position that is not a multiple of four",
-  "held": "16) 65532",
-  "put": "16) 65535"
+  "held": "4294967295) 16) 65532",
+  "put": "4294967295) 16) 65535"
  },
  {
   "file": "snappy/compress.cinch",

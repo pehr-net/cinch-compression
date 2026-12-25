@@ -181,6 +181,25 @@ case covers the refusal to compress 4 GiB or more, which takes more memory than 
 none tells an output past the caller's limit from one inside it, which the bounded-output claim
 does; and nothing found reaches the framed reader's last check that the chunks filled the output.
 
+The compressor's own possible mistakes, seventeen of them, are planted one at a time from
+snappy/mistakes.json and put to the same cases. "Proved" means the program with the mistake does
+not build.
+
+| Mistake | What catches it |
+| --- | --- |
+| The 16-byte literal store runs past the end of the output | proved (`snappy:parser/bounds`): without its test it does not build |
+| That store is used for a literal of more than 16 bytes | round trips through libsnappy |
+| A match's length runs past the input's end | the longer search: round trips. The first eight bytes: nothing, and by reading it cannot, since a search starts 16 bytes or more before the end, so the test there repeats what holds |
+| A match's length is one byte too long | round trips |
+| The one-byte copy form is used past 11 bytes, or 2,048 bytes back; the two-byte form past 64 bytes | round trips, on matches made at exactly those lengths and distances |
+| A table position lies past the table's last word, or off a word | proved for memory (`load4` and `store4` take the limit in their type and test it); the output is still right, and only its size changes |
+| A match 65,536 bytes back or more, at or after its own position, or on bytes that differ | round trips |
+| A match before the block's start | nothing, and by reading it cannot be: a table entry is unsigned and counted from the start |
+| A match across a 64 KiB fragment | not a mistake: a copy may reach 65,535 bytes back whatever fragment it starts in. Taken while the search takes long steps, it costs time, not a wrong byte, and no case here tells the difference |
+
+Round trips are tests, not proofs: no claim says that what the compressor writes decompresses to
+its input.
+
 `compress` returns a `Result`: a block states its length in 32 bits, so a longer input is
 refused. A framed stream has no such limit.
 
