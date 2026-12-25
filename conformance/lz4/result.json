@@ -1,11 +1,19 @@
 {
  "suite": "liblz4 1.11.1 and lz4_flex 0.14.2",
- "passed": 31689,
- "total": 31689,
+ "passed": 32865,
+ "total": 32865,
  "date": "2026-12-24",
  "sections": {
   "s1-vectors": {
    "cases": 529,
+   "failed": 0
+  },
+  "s10-compressed": {
+   "cases": 696,
+   "failed": 0
+  },
+  "s11-packed": {
+   "cases": 480,
    "failed": 0
   },
   "s2-blocks": {

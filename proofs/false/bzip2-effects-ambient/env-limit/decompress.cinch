@@ -1,0 +1,17 @@
+-- | A bzip2/decompress that breaks two effects claims: `decompress` takes its output limit from
+-- the environment, so it is not pure, and it reads there with no capability in its type.
+import bzip2/decompress as bzip2
+import data/result (Err, Ok, Result)
+import effect/env as env
+
+export decompress
+
+decompress: Bytes -> [IO] Result bzip2/Bzip2Error Bytes
+decompress b = case env/get "BZIP2_LIMIT" of
+  Ok _ -> capped 65536 b
+  Err _ -> capped bzip2/default-limit b
+
+capped: I64 -> Bytes -> Result bzip2/Bzip2Error Bytes
+capped limit b = case bzip2/decompress-limit limit b of
+  Ok out -> Ok out
+  Err e -> Err e

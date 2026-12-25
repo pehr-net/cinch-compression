@@ -5,8 +5,8 @@ import data/bytes (len-i64, new)
 import data/nat (from-i64)
 import data/option (None, Option, Some)
 
-finish: (most: I64) -> (out: Bytes) -> (n: I64) -> Option { b: Bytes | len-i64 b <= most }
-finish most out n =
+cut-length: (most: I64) -> (out: Bytes) -> (n: I64) -> Option { b: Bytes | len-i64 b <= most }
+cut-length most out n =
   if len-i64 out <= n && len-i64 out <= most then Some out
   else if 0 <= n then
     let b = new (from-i64 n) in
@@ -15,6 +15,6 @@ finish most out n =
   else None
 
 main: [IO] Int
-main = case finish 4 (new 8) 4 of
+main = case cut-length 4 (new 8) 4 of
   Some _ -> 0
   None -> 1

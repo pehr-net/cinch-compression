@@ -32,6 +32,10 @@ known bytes must give them back. For any other:
   s8. limit: 65536 and 65537 bytes of output, and 64 MiB, read with the 65536-byte cap; and
       content sizes that lie.
   s9. large: every Silesia file whole, at the fast level and HC level 9.
+  s10. compressed: blocks and frames compressed by lz4/compress, byte for byte lz4_flex's: the
+      inputs of s2 and s3, every length to 300, and Silesia files whole.
+  s11. packed: frames compressed by lz4/compress with every option, whose header must say so,
+      read back by liblz4 and then by lz4/frame.
 """
 
 import ctypes
@@ -350,6 +354,48 @@ def large(run, j, corpus):
         run.add('s9-large', f'{f.name} level 9', 'plain', j.lz4.frame(raw, 9, independent=1), ok(raw))
 
 
+def compressed(run, j, raws, corpus):
+    """s10."""
+    rng = random.Random(1806)
+    mix = bytes(rng.choices(b'abcd', k=100)) + bytes(100) + rng.randbytes(100)
+    items = [*raws.items(), *((f'length {n}', mix[-n:] if n % 2 else mix[:n]) for n in range(301))]
+    # Around the change of hash and of block size, and a block that ends just past a cut.
+    text = (corpus / 'xml').read_bytes()
+    items += [(f'xml {n}', text[:n]) for n in (65534, 65535, 65536, 65537, 65548, 65549, 262144, 262145, 4194304, 4194305, 4194317)]
+    items += [(name, (corpus / name).read_bytes()) for name in ('dickens', 'xml', 'x-ray', 'ooffice', 'sao', 'mozilla')]
+    for mode in ('compress', 'compress-frame'):
+        for (name, raw), want in zip(items, flex(j.judge, mode, [raw for _, raw in items]), strict=True):
+            run.add('s10-compressed', f'{mode} {name}', mode, raw, want)
+
+
+def packed(run, j, raws, corpus):
+    """s11."""
+    folder = run.work / 's11-inputs'
+    folder.mkdir()
+    some = {'empty': b'', 'twelve': raws['twelve'], 'short': raws['short'], 'mixed': raws['mixed'], 'random': raws['random'],
+            'xml': (corpus / 'xml').read_bytes()[:600000]}
+    made = []
+    for name, raw in some.items():
+        for option in range(128):
+            if option & 7 < 5:
+                path = folder / f'{name}-{option}'
+                path.write_bytes(bytes([option]) + raw)
+                made.append((path, option, raw))
+    for i in range(0, len(made), 100):
+        batch = [str(path) for path, _, _ in made[i:i + 100]]
+        subprocess.run([str(run.cli), 'pack', *batch], check=True, capture_output=True, timeout=300)  # noqa: S603 -- our own program
+    for path, option, raw in made:
+        data = Path(f'{path}.lz4').read_bytes()
+        flg = 64 | (0 if option & 8 else 32) | (option & 16) | (option & 32) >> 3 | (option & 64) >> 3
+        size = (option & 7) + 3 if option & 7 else 7 if len(raw) > 262144 else 5 if len(raw) > 65536 else 4
+        if data[4:6] != bytes([flg, size << 4]):
+            sys.exit(f'{path.name}: header {data[4:6].hex()}, expected {flg:02x}{size << 4:02x}')
+        said = j.lz4.verdict(data)
+        if said != ok(raw):
+            sys.exit(f'{path.name}: liblz4 reads our frame as {said}')
+        run.add('s11-packed', path.name, 'plain', data, ok(raw))
+
+
 def main():
     cli, lib, judge, data, corpus, work = sys.argv[1:7]
     result = sys.argv[sys.argv.index('--result') + 1] if '--result' in sys.argv else None
@@ -367,6 +413,8 @@ def main():
     dictionaries(run, j, corpus)
     limits(run, j, corpus)
     large(run, j, corpus)
+    compressed(run, j, raws, corpus)
+    packed(run, j, raws, corpus)
     run.finish('liblz4 1.11.1 and lz4_flex 0.14.2', result)
 
 

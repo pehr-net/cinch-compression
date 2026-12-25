@@ -1,13 +1,14 @@
--- | False terminates: lz4/block.cinch's `length-end` going on from the byte it has just read.
+-- | False terminates: lz4/block.cinch's `length-end` going on from the byte it has just read,
+-- for ever where that byte is 255.
 import data/bytes (get-u8-at, len-i64, new)
 
 #[decreases(stop - ip)]
-length-end: Bytes -> I64 -> I64 -> I64
-length-end src ip stop =
+length-progress: Bytes -> I64 -> I64 -> I64
+length-progress src ip stop =
   if 0 <= ip && ip < stop && stop <= len-i64 src then
     let past = wrapping-add-i64 ip 1 in
-    if eq-i64 (u8-to-i64 (get-u8-at src ip)) 255 then length-end src ip stop else past
+    if eq-i64 (u8-to-i64 (get-u8-at src ip)) 255 then length-progress src ip stop else past
   else -1
 
 main: [IO] Int
-main = if eq-i64 (length-end (new 4) 0 4) 1 then 0 else 1
+main = if eq-i64 (length-progress (new 4) 0 4) 1 then 0 else 1

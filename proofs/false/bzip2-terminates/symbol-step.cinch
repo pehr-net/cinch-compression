@@ -1,0 +1,16 @@
+-- | False terminates: bzip2/decompress.cinch's `symbols`, cut down, without the test that a code
+-- read from the file's own table moved the position on: a table entry of 0 bits goes round for
+-- ever.
+import common/bytes (byte-at)
+import data/bytes (new)
+import data/machine (bit-and-i64)
+
+#[decreases(bits - p)]
+symbol-step: (tabs: Bytes) -> (bits: I64) -> (p: I64) -> I64
+symbol-step tabs bits p =
+  let next = wrapping-add-i64 p (bit-and-i64 (byte-at tabs p) 31) in
+  if bits < next then -1 else symbol-step tabs bits next
+
+main: [IO] Int
+main =
+  if symbol-step (new 4) 8 9 == -1 then 0 else 1

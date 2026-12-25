@@ -11,9 +11,9 @@ is a release.** The table says how far each codec is.
 | --- | --- | --- | --- |
 | DEFLATE, zlib, gzip | passes conformance (18,929 cases); keeps memory when its output grows (below) | not started | deflate/ |
 | Zstandard | passes conformance (29,442 cases); not yet timed | the standard library's | zstd/ |
-| LZ4, block and frame | passes conformance (31,689 cases); not yet timed | the standard library's | lz4/ |
-| Snappy, block and framed | passes conformance (22,010 cases, compression included); not yet timed | passes conformance; Silesia to 98.2 MB, libsnappy's 101.4 | snappy/ |
-| bzip2 | the standard library's, measured in the triage | the same | bzip2/, planned |
+| LZ4, block and frame, both ways | passes conformance (32,865 cases); not yet timed | passes, the same run; not yet timed | lz4/ |
+| Snappy, block and framed | passes conformance (22,585 cases); not yet timed | passes, the same run; not yet timed | snappy/ |
+| bzip2 | passes conformance (10,299 cases); not yet timed | not started | bzip2/ |
 
 ### Shared code
 
@@ -23,6 +23,8 @@ A codec's directory holds what belongs to its format. What a second codec needs 
 - `common/bytes`: byte and little-endian reads and writes that are no-ops out of range, and
   I64 shifts.
 - `common/match`: the match copy and the literal copy. They need no slack past the output.
+- `common/find`: how far two places in a buffer agree, eight bytes at a time, for a compressor's
+  match search.
 - `common/pieces`: an output made in pieces, joined once, for a format that says a frame's or a
   block's size only as it is read.
 - `steps/cases.py`: the conformance runner; `steps/stage3.sh`: the build.
@@ -119,12 +121,27 @@ message. The judge is built without libzstd's fast literal loop, which accepts a
 with bits left over; its portable loop refuses one, as RFC 8878 requires and as we do.
 
 The `lz4-conformance` step judges lz4/cli by liblz4 and lz4_flex, both built at their pins, in
-nine sections (lz4/conformance.py says each in full): vectors and golden files; blocks and frames
+eleven sections (lz4/conformance.py says each in full): vectors and golden files; blocks and frames
 at fast and HC levels; prefixes; changed bytes; joined and skippable frames; dictionaries; the
 output cap and content sizes that lie; whole Silesia files. A frame's refusal must carry
 liblz4's error name, and a raw block's lz4_flex's message. Where the two differ on a block, we
 read as lz4_flex does: one that breaks only the format's end conditions is read, and a match at
-distance 0, which liblz4 reads as zeros, is refused.
+distance 0, which liblz4 reads as zeros, is refused. What lz4/compress writes for a block, or for a
+frame with the default options, must be lz4_flex's own bytes; a frame with any other options must
+carry them in its header and be read back by liblz4 and by us.
+
+For LZ4's six modules, and not the library's xxHash-32, it is proved that every access is in
+bounds, that no trap is reachable short of running out of memory, and that every loop ends. Where
+the caller gives a size or limit, the decompressed output is within it. That compression
+round-trips is tested, not proved. port.json's `proofs` has each claim in full, and what LZ4
+leaves out.
+
+The `bzip2-conformance` step does the same for bzip2/cli, judged by libbzip2 and bzip2(1) built at
+their pin, in nine sections (bzip2/conformance.py says each in full): bzip2's sample files; levels
+1 to 9; streams bzip2 1.0.8 reads and no longer writes, randomised blocks and odd Huffman codes
+among them; prefixes; changed bytes; several streams and trailing bytes; streams with one field
+wrong and the checksums right; the output cap; whole Silesia files. A refusal must carry
+libbzip2's own name for the fault.
 
 Known limit: when inflate grows its output buffer part way through a call, the buffer it
 replaces is not freed: on Silesia xml, twenty calls with three growths each peak at 237 MB,
@@ -145,6 +162,20 @@ files. libsnappy says only that a block is bad, never why, so a refusal agrees w
 its message. google/snappy describes the framing format and ships no code for it, so there the
 verdicts are the description's, and python-snappy's stream reader reads what we write.
 python-snappy 0.5's CRC-32C crashes on Python 3.14; the driver lends it its own.
+
+Compressed as blocks, the twelve Silesia files come to 98,229,512 bytes, against 101,352,257
+from libsnappy. It takes far more work than either library, in both directions. Instructions a
+byte of the uncompressed file (callgrind, plain Cinch dd48b4847, `run.py snappy-count`):
+
+| File | Compress: ours | snap | libsnappy | Decompress: ours | snap | libsnappy |
+| --- | --- | --- | --- | --- | --- | --- |
+| dickens | 201.9 | 13.3 | 13.6 | 72.2 | 8.0 | 19.8 |
+| xml | 77.7 | 5.8 | 7.6 | 28.8 | 3.4 | 8.8 |
+| x-ray | 129.3 | 1.9 | 3.4 | 2.0 | 1.1 | 2.2 |
+| ooffice | 239.5 | 14.0 | 15.3 | 57.1 | 6.1 | 16.5 |
+
+Every library decompresses libsnappy's block. Stating the distance test so
+that the checker proves a match stays in its own block's output adds 1.7 to 4.0% to ours.
 
 `compress` returns a `Result`: a block states its length in 32 bits, so a longer input is
 refused. A framed stream has no such limit.
@@ -174,6 +205,7 @@ python3 ../cinch-ports/run.py conformance                  # deflate judged by z
 python3 ../cinch-ports/run.py zstd-conformance             # zstd judged by libzstd
 python3 ../cinch-ports/run.py lz4-conformance              # lz4 judged by liblz4 and lz4_flex
 python3 ../cinch-ports/run.py snappy-conformance           # snappy judged by libsnappy
+python3 ../cinch-ports/run.py bzip2-conformance            # bzip2 judged by libbzip2
 python3 ../cinch-ports/run.py entry -- deflate/probe.cinch FILE
 python3 ../cinch-ports/run.py triage --target girdwood     # timing: chatg, in a window
 ```
@@ -186,6 +218,7 @@ on chatg inside a window the hub opens; everything else runs on either VM.
 
 - `zstd/`: Zstandard frames, blocks and sequences; the FSE and Huffman tables; the conformance driver.
 - `snappy/`: Snappy's block and framing formats, read and written; the conformance driver.
+- `bzip2/`: the bzip2 decoder, its Huffman tables and checksum; the conformance driver.
 - `deflate/`: inflate, the zlib and gzip framings, CRC-32 and Adler-32, the conformance driver.
 - `lz4/`: LZ4 blocks and frames; the conformance driver, and in `judge/` lz4_flex's side of it.
 - `common/`: what two codecs share (Shared code, above).

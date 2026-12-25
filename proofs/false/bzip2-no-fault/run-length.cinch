@@ -1,0 +1,17 @@
+-- | False no-fault: common/match.cinch's `copy-run`, which undoes the runs, without the test on
+-- its length, the difference of two places read from a table.
+import data/bytes (copy-range, len, new)
+import data/nat (from-i64)
+
+run-length: Bytes -> I64 -> Bytes -> I64 -> I64 -> Unit
+run-length dst di src si n =
+  if 0 <= di && 0 <= si then
+    let din = from-i64 di in
+    let sin = from-i64 si in
+    let cn = from-i64 n in
+    if din + cn <= len dst && sin + cn <= len src then copy-range dst src din sin cn else ()
+  else ()
+
+main: [IO] Int
+main =
+  let _ = run-length (new 8) 0 (new 8) 0 8 in 0

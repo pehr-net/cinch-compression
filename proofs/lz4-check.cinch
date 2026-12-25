@@ -1,12 +1,16 @@
 -- | The check of cinch-compression's LZ4 parser and kernel proof set (port.json "proofs").
--- Building it with Stage 3 checks lz4/block, lz4/frame, common/bytes and common/match whole: every byte
--- access's bound, every partial operation's evidence, every loop's measure, and the output
--- bound each decompressor states in its type. Run, it reads one literal block and one empty
--- frame, and exits 0 when both come out right and an empty input is refused.
-import data/bytes (from-list, len-i64)
+-- Building it with Stage 3 checks lz4/block, lz4/frame, lz4/compress, common/bytes, common/match
+-- and common/find whole: every byte access's bound, every partial operation's evidence, every
+-- loop's measure, and the output bound each decompressor states in its type. Run, it reads one
+-- literal block and one empty frame, refuses an empty input, and compresses 40 bytes both ways
+-- and reads them back; it exits 0 when all of that comes out right. It imports the false
+-- programs' true twins (proofs/lz4-twins).
+import data/bytes (from-list, len-i64, new)
 import data/result (Err, Ok, Result)
 import lz4/block (Lz4BlockError, lz4-block-decompress)
+import lz4/compress (lz4-block-compress, lz4-frame-compress)
 import lz4/frame (lz4-frame-decompress)
+import proofs/lz4-twins (twins-end)
 
 -- | 1 when `r` is an output of `n` bytes, else 0.
 long: I64 -> Result e Bytes -> Int
@@ -14,8 +18,8 @@ long n r = case r of
   Ok b -> if eq-i64 (len-i64 b) n then 1 else 0
   Err _ -> 0
 
-block-two: Bytes -> Result Lz4BlockError Bytes
-block-two b = case lz4-block-decompress 2 b of
+block-of: I64 -> Bytes -> Result Lz4BlockError Bytes
+block-of n b = case lz4-block-decompress n b of
   Ok out -> Ok out
   Err e -> Err e
 
@@ -23,6 +27,7 @@ main: [IO] Int
 main =
   let block = from-list [32, 104, 105] in
   let frame = from-list [4, 34, 77, 24, 96, 64, 130, 0, 0, 0, 0] in
-  let n = long 2 (block-two block) + long 0 (lz4-frame-decompress frame)
-        + long 0 (lz4-frame-decompress (from-list [])) in
-  if n == 2 then 0 else 1
+  let n = long 2 (block-of 2 block) + long 0 (lz4-frame-decompress frame)
+        + long 0 (lz4-frame-decompress (from-list []))
+        + long 40 (block-of 40 (lz4-block-compress (new 40))) + long 40 (lz4-frame-decompress (lz4-frame-compress (new 40))) in
+  if n == 4 && twins-end () then 0 else 1

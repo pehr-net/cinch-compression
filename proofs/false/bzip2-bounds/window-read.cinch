@@ -1,0 +1,16 @@
+-- | False bounds: bzip2/decompress.cinch's `symbols`, its 8-byte read of the input, with the last
+-- place taken for a read of 7.
+import data/bytes (len, load-le64-at, new)
+import data/nat (to-i64)
+
+window-read: (sl + 7 <= len src) => (src: Bytes) -> (sl: Nat) -> (slim: { r: I64 | r == sl }) -> (i: I64) -> U64
+window-read src sl slim i = if 0 <= i && i <= slim then load-le64-at src i else 0
+
+main: [IO] Int
+main =
+  let src = new 16 in
+  let sn = len src in
+  if 7 <= sn then
+    let sl = sn - 7 in
+    if window-read src sl (to-i64 sl) 0 == 0 then 0 else 1
+  else 1

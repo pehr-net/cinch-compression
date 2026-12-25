@@ -1,0 +1,14 @@
+-- | False terminates: the steps of lz4/compress.cinch's `scan` without the test that the next
+-- position is past this one: a count under 32 steps 0 bytes, for ever.
+import common/bytes (shr)
+
+#[decreases(stop - ip)]
+scan-progress: I64 -> I64 -> I64 -> I64
+scan-progress ip stop count =
+  if stop <= ip then ip
+  else
+    let next = wrapping-add-i64 ip (shr count 5) in
+    scan-progress next stop count
+
+main: [IO] Int
+main = if eq-i64 (scan-progress 0 4 32) 4 then 0 else 1
