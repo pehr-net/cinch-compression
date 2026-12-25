@@ -3,6 +3,7 @@
  "passed": 21282,
  "total": 21282,
  "date": "2026-12-25",
+ "port_commit": "afe8ad385",
  "sections": {
   "s1-infcover": {
    "cases": 46,

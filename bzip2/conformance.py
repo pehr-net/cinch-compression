@@ -522,7 +522,7 @@ def main():
     broken(run, z)
     limit(run, z)
     large(run, z, corpus)
-    run.finish('bzip2', result)
+    run.finish(f'libbzip2 {z.lib.BZ2_bzlibVersion().decode().split(",")[0]}, which this port follows', result)
 
 
 if __name__ == '__main__':
