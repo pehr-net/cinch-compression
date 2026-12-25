@@ -1,11 +1,15 @@
 {
  "suite": "snappy",
- "passed": 22010,
- "total": 22010,
- "date": "2026-12-24",
+ "passed": 22585,
+ "total": 22585,
+ "date": "2026-12-25",
  "sections": {
   "b1-testdata": {
    "cases": 14,
+   "failed": 0
+  },
+  "b10-distances": {
+   "cases": 530,
    "failed": 0
   },
   "b2-made": {
@@ -62,6 +66,10 @@
   },
   "f4-limit": {
    "cases": 2,
+   "failed": 0
+  },
+  "f5-distances": {
+   "cases": 45,
    "failed": 0
   }
  }

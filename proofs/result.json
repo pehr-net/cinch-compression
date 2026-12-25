@@ -1,7 +1,7 @@
 {
- "date": "2026-12-24T17:44:41-0600",
- "port_commit": "7bab80bee",
- "machine": "cinchb",
+ "date": "2026-12-24T20:05:34-0600",
+ "port_commit": "d5962ec36-dirty",
+ "machine": "cincha",
  "opt": 2,
  "compiler": {
   "name": "Cinch Stage 3",
@@ -9,9 +9,9 @@
   "upstream_date": "2026-12-24",
   "patches": [],
   "tree_diff_sha256": null,
-  "stage3_sha256": "34daddd195625ed613a2c95cbb310ffd1e82a20e470bc2080ffb42f0abe835b3",
-  "driver_sha256": "61da4b34743fb858257a3e83921a933a2419ac94b1d135a2b6ff67ae19d9862c",
-  "driver_key": "97e431ecb4d7b7fa",
+  "stage3_sha256": "f8eb992e6eb09eedbdcd7b552e421fa644b514d3fac741a731e42035c51b7a5d",
+  "driver_sha256": "e0c6a619f9597c76fcfa28d2a11e910ae8a1117cac18b691be8d116ee14ed50c",
+  "driver_key": "b70a627fa3773d2a",
   "target": "x86_64-pc-linux-gnu",
   "llvm": "Ubuntu clang version 21.1.8 (6ubuntu1)",
   "os": "Ubuntu 26.04.1 LTS"
@@ -290,7 +290,7 @@
    "assumed": []
   },
   "snappy:parser/bounds": {
-   "claim": "every byte read, write and copy in common/bytes, common/match and snappy/block, compress and frame is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site",
+   "claim": "every byte read, write and copy in common/bytes, common/match and snappy/block, compress and frame is in bounds: each carries its bound as a data/bytes precondition, discharged by the guard at its site. It says where memory is touched, not that the output is right: a wrong element kind, length or distance test can pass it",
    "check": "proofs/snappy-check.cinch",
    "built": true,
    "obligations": null,
@@ -303,7 +303,7 @@
     "proofs/false/snappy-bounds/tag-load.cinch": "ea76a3f4cd9b7df4768df54c05bef2e5515a4dff",
     "proofs/false/snappy-bounds/widen-source.cinch": "821093c29f7105a0789abf21c91b73a4cee49133",
     "proofs/snappy-check.cinch": "ed135bc2aad5766dcc7d4faae787e72bcf8229bd",
-    "snappy/block.cinch": "68310ad54caa28bce998a59134590fc3b406b7e2",
+    "snappy/block.cinch": "8294b9ed922f260111b78381ada3ac43f9243cc3",
     "snappy/compress.cinch": "3b77fa2814aff760a6f58edf484ad37e858f81ea",
     "snappy/frame.cinch": "dfa59c1a0a2d60cae0de9222ff9560d204dfaf58"
    },
@@ -313,7 +313,8 @@
     "proofs/false/snappy-bounds/hash-entry.cinch": "refused",
     "proofs/false/snappy-bounds/tag-load.cinch": "refused",
     "proofs/false/snappy-bounds/widen-source.cinch": "refused"
-   }
+   },
+   "assumed": []
   },
   "snappy:parser/no-fault": {
    "claim": "no trap is reachable from any input in common/bytes, common/match and snappy/block, compress and frame: every nat/from-i64 carries its 0 <= x evidence, every Nat subtraction the test that keeps it from going below zero, both divisors are constants (6 and 65536), and every shift is a total wrapping form; running out of memory is outside the claim",
@@ -327,7 +328,7 @@
     "proofs/false/snappy-no-fault/copy-length.cinch": "96c10c39e52c88aa8bdbfcca40bed25b5b357243",
     "proofs/false/snappy-no-fault/table-subtraction.cinch": "21134bd62fb828f6795bb7d0bf3c9a2fea3b1dce",
     "proofs/snappy-check.cinch": "ed135bc2aad5766dcc7d4faae787e72bcf8229bd",
-    "snappy/block.cinch": "68310ad54caa28bce998a59134590fc3b406b7e2",
+    "snappy/block.cinch": "8294b9ed922f260111b78381ada3ac43f9243cc3",
     "snappy/compress.cinch": "3b77fa2814aff760a6f58edf484ad37e858f81ea",
     "snappy/frame.cinch": "dfa59c1a0a2d60cae0de9222ff9560d204dfaf58"
    },
@@ -335,7 +336,8 @@
     "proofs/false/snappy-no-fault/claimed-length.cinch": "refused",
     "proofs/false/snappy-no-fault/copy-length.cinch": "refused",
     "proofs/false/snappy-no-fault/table-subtraction.cinch": "refused"
-   }
+   },
+   "assumed": []
   },
   "snappy:parser/terminates": {
    "claim": "every loop in common/bytes, common/match and snappy/block, compress and frame terminates on every input, by a measure the checker proves (input bytes left, bytes left to copy or compare, the bytes of a length left to read, the value of one left to write)",
@@ -345,11 +347,11 @@
    "files": {
     "common/bytes.cinch": "4472caae6b0afa30094d3617fb34ef5d0d44de87",
     "common/match.cinch": "65668ba12eb701406c53f6f7c1f1c035c3cf60a6",
-    "proofs/false/snappy-terminates/elements.cinch": "bb97e424162312b1a63f5c101e5eaf828bd9180e",
+    "proofs/false/snappy-terminates/elements.cinch": "6776668757b52662f1194ab91890ded83c59e49d",
     "proofs/false/snappy-terminates/scan-step.cinch": "01cdb9739e634dc4434045141717c0f8942287c0",
     "proofs/false/snappy-terminates/widen-gap.cinch": "cd1f541e9132e180601a237343daf76e880276bb",
     "proofs/snappy-check.cinch": "ed135bc2aad5766dcc7d4faae787e72bcf8229bd",
-    "snappy/block.cinch": "68310ad54caa28bce998a59134590fc3b406b7e2",
+    "snappy/block.cinch": "8294b9ed922f260111b78381ada3ac43f9243cc3",
     "snappy/compress.cinch": "3b77fa2814aff760a6f58edf484ad37e858f81ea",
     "snappy/frame.cinch": "dfa59c1a0a2d60cae0de9222ff9560d204dfaf58"
    },
@@ -357,7 +359,8 @@
     "proofs/false/snappy-terminates/elements.cinch": "refused",
     "proofs/false/snappy-terminates/scan-step.cinch": "refused",
     "proofs/false/snappy-terminates/widen-gap.cinch": "refused"
-   }
+   },
+   "assumed": []
   },
   "snappy:kernel/bounded-output": {
    "claim": "the buffer output-for makes is never longer than the limit it is given: its type says so, and its caller proves the length is within the limit. By reading, not by the checker: decompress-limit and frame-decompress-limit return no other buffer, and refuse a stated length of more than 64 bytes for every 3 of input before allocating it. Beside that buffer they may use two of 16 bytes, for an output and an input shorter than that. decompress passes the format's own limit, 2^32 - 1 bytes, and frame-decompress none",
@@ -368,13 +371,31 @@
     "proofs/false/snappy-bounded-output/limit-ignored.cinch": "f0d6a496077b7e30782a5e3fff67bc5dfe2ba7f0",
     "proofs/false/snappy-bounded-output/limit-unchecked.cinch": "828bbb58b685259bab5ed9b929f0ca27c6f27b6a",
     "proofs/snappy-check.cinch": "ed135bc2aad5766dcc7d4faae787e72bcf8229bd",
-    "snappy/block.cinch": "68310ad54caa28bce998a59134590fc3b406b7e2",
+    "snappy/block.cinch": "8294b9ed922f260111b78381ada3ac43f9243cc3",
     "snappy/frame.cinch": "dfa59c1a0a2d60cae0de9222ff9560d204dfaf58"
    },
    "false": {
-    "proofs/false/snappy-bounded-output/limit-ignored.cinch": "not a proof refusal",
+    "proofs/false/snappy-bounded-output/limit-ignored.cinch": "refused",
     "proofs/false/snappy-bounded-output/limit-unchecked.cinch": "refused"
-   }
+   },
+   "assumed": []
+  },
+  "snappy:kernel/bounds": {
+   "claim": "every match the block decoder copies starts at or after the first byte of its own block's output, and before the byte it writes: copy-back's type asks for both, and elements proves them by the test it makes of each distance. So a match never repeats what a buffer held before the block: an earlier chunk's output in a framed stream, or a caller's own bytes when it hands decode a buffer and a start. By reading, not by the checker: elements calls common/match's copy-match only through copy-back, and copy-match copies upward from that start",
+   "check": "proofs/snappy-check.cinch",
+   "built": true,
+   "obligations": null,
+   "files": {
+    "proofs/false/snappy-match-source/before-block.cinch": "836fcfa5db07da905e4f80566422781165ff2629",
+    "proofs/false/snappy-match-source/distance-zero.cinch": "3bc4d23ba2aae2c834b4704900f8815c06211d5b",
+    "proofs/snappy-check.cinch": "ed135bc2aad5766dcc7d4faae787e72bcf8229bd",
+    "snappy/block.cinch": "8294b9ed922f260111b78381ada3ac43f9243cc3"
+   },
+   "false": {
+    "proofs/false/snappy-match-source/before-block.cinch": "refused",
+    "proofs/false/snappy-match-source/distance-zero.cinch": "refused"
+   },
+   "assumed": []
   },
   "snappy:effects/pure-core": {
    "claim": "no export of common/bytes, common/match and snappy/block, compress and frame has an effect in its type, and none of the modules declares a prim or an axiom or calls the raw layer directly but for the one trusted. decode, compress-into, common/bytes' byte-put and common/match's copy-match, copy-run and copy-literal write into buffers their caller passes, which the type does not say (effects/bounded-writes). Trusted: prim/simd-ext, the standard library's CRC-32C instructions, for the frame checksum",
@@ -387,9 +408,9 @@
     "snappy/frame.cinch"
    ],
    "foreign": null,
-   "trusts": [
-    "prim/simd-ext"
-   ],
+   "trusts": {
+    "prim/simd-ext": "the processor's CRC-32C instructions, for the frame checksum; conformance checks it against the driver's own CRC-32C, a table's, on every frame written"
+   },
    "outcome": "proved",
    "reasons": [],
    "files": {
@@ -400,7 +421,7 @@
     "proofs/false/snappy-effects-ambient/raw-load.cinch": "abf56969f22a2d40f90cbd77f670c0e10b975c3d",
     "proofs/false/snappy-effects-ambient/raw-load/block.cinch": "64eb971a6f9beec9a2c943e52d5c1034720a4219",
     "proofs/snappy-check.cinch": "ed135bc2aad5766dcc7d4faae787e72bcf8229bd",
-    "snappy/block.cinch": "68310ad54caa28bce998a59134590fc3b406b7e2",
+    "snappy/block.cinch": "8294b9ed922f260111b78381ada3ac43f9243cc3",
     "snappy/compress.cinch": "3b77fa2814aff760a6f58edf484ad37e858f81ea",
     "snappy/frame.cinch": "dfa59c1a0a2d60cae0de9222ff9560d204dfaf58"
    },
@@ -420,9 +441,9 @@
     "snappy/frame.cinch"
    ],
    "foreign": null,
-   "trusts": [
-    "prim/simd-ext"
-   ],
+   "trusts": {
+    "prim/simd-ext": "the processor's CRC-32C instructions, for the frame checksum; conformance checks it against the driver's own CRC-32C, a table's, on every frame written"
+   },
    "outcome": "proved",
    "reasons": [],
    "files": {
@@ -433,7 +454,7 @@
     "proofs/false/snappy-effects-ambient/raw-load.cinch": "abf56969f22a2d40f90cbd77f670c0e10b975c3d",
     "proofs/false/snappy-effects-ambient/raw-load/block.cinch": "64eb971a6f9beec9a2c943e52d5c1034720a4219",
     "proofs/snappy-check.cinch": "ed135bc2aad5766dcc7d4faae787e72bcf8229bd",
-    "snappy/block.cinch": "68310ad54caa28bce998a59134590fc3b406b7e2",
+    "snappy/block.cinch": "8294b9ed922f260111b78381ada3ac43f9243cc3",
     "snappy/compress.cinch": "3b77fa2814aff760a6f58edf484ad37e858f81ea",
     "snappy/frame.cinch": "dfa59c1a0a2d60cae0de9222ff9560d204dfaf58"
    },
@@ -462,7 +483,7 @@
     "proofs/false/snappy-effects-foreign/libc-move.cinch": "ab3348b5c5ed5a5d75cb9dfb0ef33ff44df45514",
     "proofs/false/snappy-effects-foreign/libc-move/copy.cinch": "74e843d7bf4137687e6822d8757daa9006fa7141",
     "proofs/snappy-check.cinch": "ed135bc2aad5766dcc7d4faae787e72bcf8229bd",
-    "snappy/block.cinch": "68310ad54caa28bce998a59134590fc3b406b7e2",
+    "snappy/block.cinch": "8294b9ed922f260111b78381ada3ac43f9243cc3",
     "snappy/compress.cinch": "3b77fa2814aff760a6f58edf484ad37e858f81ea",
     "snappy/frame.cinch": "dfa59c1a0a2d60cae0de9222ff9560d204dfaf58"
    },
