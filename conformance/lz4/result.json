@@ -1,9 +1,9 @@
 {
  "suite": "liblz4 1.11.1 and lz4_flex 0.14.2",
- "passed": 33060,
- "total": 33060,
+ "passed": 33105,
+ "total": 33105,
  "date": "2026-12-25",
- "port_commit": "70357d5d5",
+ "port_commit": "f5e124305",
  "sections": {
   "s1-vectors": {
    "passed": 529,
@@ -20,6 +20,10 @@
   "s12-offsets": {
    "passed": 50,
    "total": 50
+  },
+  "s13-memory": {
+   "passed": 45,
+   "total": 45
   },
   "s2-blocks": {
    "passed": 900,
