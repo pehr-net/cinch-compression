@@ -1,0 +1,22 @@
+-- | False matches-reference: adler-word-a's lane constant without its top lane, so the first two
+-- bytes never reach the sum. The same lemma (lanes) is proved for the port's constant.
+import data/machine (bit-and-i64)
+
+shl: I64 -> I64 -> I64
+shl x n = wrapping-shl-i64 x (wrapping-i64-to-u32 n)
+shr: I64 -> I64 -> I64
+shr x n = wrapping-shr-i64 x (wrapping-i64-to-u32 n)
+low: I64 -> I64
+low x = bit-and-i64 x 255
+pack8: I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64 -> I64
+pack8 x0 x1 x2 x3 x4 x5 x6 x7 = bit-or-i64 (bit-or-i64 (bit-or-i64 (bit-or-i64 (bit-or-i64 (bit-or-i64 (bit-or-i64 (low x0) (shl (low x1) 8)) (shl (low x2) 16)) (shl (low x3) 24)) (shl (low x4) 32)) (shl (low x5) 40)) (shl (low x6) 48)) (shl (low x7) 56)
+adler-word-a: I64 -> I64 -> I64
+adler-word-a a w =
+  let lanes = wrapping-add-i64 (bit-and-i64 w 71777214294589695) (bit-and-i64 (shr w 8) 71777214294589695) in
+  wrapping-add-i64 a (bit-and-i64 (shr (wrapping-mul-i64 lanes 4295032833) 48) 65535)
+
+proof lanes: (a: I64) -> (x0: I64) -> (x1: I64) -> (x2: I64) -> (x3: I64) -> (x4: I64) -> (x5: I64) -> (x6: I64) -> (x7: I64) -> adler-word-a a (pack8 x0 x1 x2 x3 x4 x5 x6 x7) == (wrapping-add-i64 a (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (wrapping-add-i64 (low x0) (low x1)) (low x2)) (low x3)) (low x4)) (low x5)) (low x6)) (low x7)))
+lanes a x0 x1 x2 x3 x4 x5 x6 x7 = by bv_decide
+
+main: Unit -> Int
+main _ = 0
