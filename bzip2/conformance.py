@@ -200,7 +200,8 @@ def written(block, level=9, flips=None, **f):
     """A stream of one block, `block` its bytes after the first run-length step. `flips` are the
     places randomising changes. Fields given by name replace the right ones: `used` (byte
     values), `last` and `origin`, `syms`, `lens` (a list a table), `choose` (the table of each
-    50 symbols), `extra` (selectors past those needed), `nsels`, `groups`, `raw`, `crc`, `total`."""
+    50 symbols), `extra` (selectors past those needed), `nsels`, `groups`, `raw`, `crc`, `total`,
+    and `ones`, a count of 1 bits to write in place of the symbols."""
     raw = f.get('raw', unrun(block))
     if flips:
         block = bytes(b ^ (i in flips) for i, b in enumerate(block))
@@ -240,6 +241,9 @@ def written(block, level=9, flips=None, **f):
                 now += 1 if now < n else -1
             w.put(0, 1)
     made = [codes(table) for table in lens]
+    if 'ones' in f:
+        w.put((1 << f['ones']) - 1, f['ones'])
+        syms = []
     for i, s in enumerate(syms):
         w.put(*made[choose[min(i // 50, len(choose) - 1)]][s])
     w.put(0x177245385090, 48)
@@ -461,6 +465,10 @@ def broken(run, z):
     cases['a byte after a full block, a byte each'] = written(b'ab', level=1, syms=[*digits(100000), 2, 3], raw=b'', lens=[[8] * 4] * 2)
     for size in (1, 2, 3):
         cases[f'codes of {size} bits, most of them missing'] = written(b'ab', lens=[[20] * 4, [size] * 4])
+    # A code no table has is a fault only once 21 bits are there to read; with 20 left the file is
+    # cut short. A selector more moves the place by one bit, so some cut leaves exactly 20.
+    for extra in range(8):
+        cases[f'a code not in the table, {extra} selectors more'] = written(b'ab', lens=[[20] * 4] * 2, ones=40, extra=extra)
     for name, data in cases.items():
         want = z.verdict(data)
         if want[0] == 'ok' and not name.startswith('codes'):
