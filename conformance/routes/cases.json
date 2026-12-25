@@ -1,0 +1,23 @@
+{
+ "_": "Route cases for cinch-compression.cinch, run from Rust and Python alike by the kit's exports step (cinch-ports README, m11; the form is cinch-bindings' project/cases/check.py). The first argument is the compressed input, the second the most bytes to give, negative for no limit. The inputs were made by Python 3's zlib and gzip; an error is the code the module's header gives.",
+ "cases": [
+  {"name": "deflate/raw-short", "export": "inflate", "args": [{"file": "raw-short.bin"}, -1], "output_len": 49, "output_sha256": "28c363127bcc68b8f37820955e92425f6bebc13905957102b392cdb3bd29e004"},
+  {"name": "deflate/raw-empty-output", "export": "inflate", "args": [{"file": "raw-empty-output.bin"}, -1], "output_len": 0, "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"},
+  {"name": "deflate/raw-text", "export": "inflate", "args": [{"file": "raw-text.bin"}, -1], "output_len": 195018, "output_sha256": "be4a9a42d9bfd614678fc01579a3b71ef053d0875ad93a758792b095f212f906"},
+  {"name": "deflate/raw-stored", "export": "inflate", "args": [{"file": "raw-stored.bin"}, -1], "output_len": 70000, "output_sha256": "fc3daf4dace2b22747eca07dd6008f74865e2ed42350fe8fe41c19bffde00284"},
+  {"name": "deflate/zlib-text", "export": "zlib_decompress", "args": [{"file": "zlib-text.bin"}, -1], "output_len": 195018, "output_sha256": "be4a9a42d9bfd614678fc01579a3b71ef053d0875ad93a758792b095f212f906"},
+  {"name": "deflate/zlib-noise", "export": "zlib_decompress", "args": [{"file": "zlib-noise.bin"}, -1], "output_len": 70000, "output_sha256": "fc3daf4dace2b22747eca07dd6008f74865e2ed42350fe8fe41c19bffde00284"},
+  {"name": "deflate/gzip-text", "export": "gzip_decompress", "args": [{"file": "gzip-text.bin"}, -1], "output_len": 195018, "output_sha256": "be4a9a42d9bfd614678fc01579a3b71ef053d0875ad93a758792b095f212f906"},
+  {"name": "deflate/gzip-two-members", "export": "gzip_decompress", "args": [{"file": "gzip-two-members.bin"}, -1], "output_len": 5049, "output_sha256": "8ef4110bc00f69c1bf35e644305bd7c9653120740c27d9a5932aa51066d1f06b"},
+  {"name": "deflate/zlib-at-limit", "export": "zlib_decompress", "args": [{"file": "zlib-at-limit.bin"}, 195018], "output_len": 195018, "output_sha256": "be4a9a42d9bfd614678fc01579a3b71ef053d0875ad93a758792b095f212f906"},
+  {"name": "deflate/zlib-bad-header", "export": "zlib_decompress", "args": [{"file": "zlib-bad-header.bin"}, -1], "error": 1},
+  {"name": "deflate/zlib-bad-check", "export": "zlib_decompress", "args": [{"file": "zlib-bad-check.bin"}, -1], "error": 1},
+  {"name": "deflate/raw-bad-block-type", "export": "inflate", "args": [{"file": "raw-bad-block-type.bin"}, -1], "error": 1},
+  {"name": "deflate/zlib-truncated", "export": "zlib_decompress", "args": [{"file": "zlib-truncated.bin"}, -1], "error": 2},
+  {"name": "deflate/raw-empty-input", "export": "inflate", "args": [{"file": "raw-empty-input.bin"}, -1], "error": 2},
+  {"name": "deflate/gzip-truncated", "export": "gzip_decompress", "args": [{"file": "gzip-truncated.bin"}, -1], "error": 2},
+  {"name": "deflate/zlib-past-limit", "export": "zlib_decompress", "args": [{"file": "zlib-past-limit.bin"}, 195017], "error": 3},
+  {"name": "deflate/raw-past-limit", "export": "inflate", "args": [{"file": "raw-past-limit.bin"}, 1000], "error": 3},
+  {"name": "deflate/zlib-needs-dictionary", "export": "zlib_decompress", "args": [{"file": "zlib-needs-dictionary.bin"}, -1], "error": 4}
+ ]
+}
