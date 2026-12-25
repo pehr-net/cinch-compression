@@ -225,7 +225,7 @@
    "excluded": "inflate validates as it reads in one pass: there is no separate validator whose verdict a reader relies on"
   },
   "deflate:parser/validator-matches-spec": {
-   "excluded": "no spec of RFC 1951, 1952 or 1950 written apart from the code; acceptance rests on conformance against zlib, 18,929 of 18,929 (conformance/deflate/result.json)"
+   "excluded": "no spec of RFC 1951, 1952 or 1950 written apart from the code; acceptance rests on conformance against zlib, 20,273 of 20,273 (conformance/deflate/result.json)"
   },
   "deflate:parser/round-trip": {
    "excluded": "the port has no DEFLATE encoder, and DEFLATE admits many encodings of one output"
@@ -242,7 +242,7 @@
   "deflate:kernel/matches-reference": {
    "claim": "each step deflate/check's CRC-32 and Adler-32 take equals the bytewise definition: a table lookup equals eight bit steps of the reflected polynomial 0xEDB88320 (RFC 1952 section 8), Adler-32's eight-byte step, both sums taken from the loaded word by lane arithmetic, equals eight byte steps (RFC 1950 section 9), and mod-base keeps the residue modulo 65521 and lands in 0 to 65520 below 2^48. Proved: the CRC-32 table step (crc-table-step). Assumed, not proved, as axioms: both Adler-32 lemmas (adler-word-a-matches, adler-word-s-matches) and the three mod-base lemmas (fold16-keeps-residue, mod-base-in-range, mod-base-not-negative), because no tactic at 078988572 proves a three-term identity of wrapping additions or a 64-bit multiply by a lane constant (cinch-patch-series friction 89)",
    "status": "partial",
-   "tested": "that the tables hold step8's values and that the loops apply the steps in order: every zlib and gzip conformance case checks its checksum against zlib (18,929 of 18,929), and the check program checks both of \"123456789\" against the standard check values",
+   "tested": "that the tables hold step8's values and that the loops apply the steps in order: every zlib and gzip conformance case checks its checksum against zlib (20,273 of 20,273), and the check program checks both of \"123456789\" against the standard check values",
    "check": "proofs/deflate-checksums.cinch",
    "proved": [
     "proofs/deflate-checksums.cinch"
@@ -865,7 +865,7 @@
    "platform": {
     "assumed": "64-bit Linux",
     "relied_on_by": "every claim",
-    "tested": "conformance, 18,929 of 18,929, on the test machines only"
+    "tested": "conformance, 20,273 of 20,273, on the test machines only"
    },
    "sat-checker": {
     "not_relied_on": "the port has no primitive body of its own"
