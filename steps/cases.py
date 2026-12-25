@@ -51,7 +51,9 @@ class Run:
 
     A case is a section, a name, the mode CLI reads it in, the stream and the verdict expected.
     A mode `NAME:KEY` is CLI's mode NAME with the dictionary file `dicts` holds for it, given
-    first. `agrees` compares CLI's verdict with the expected one.
+    first; where `memory` holds a number of bytes for it, CLI reads its files one at a time with
+    no more address space than that, and a run that fails is that case's verdict. `agrees`
+    compares CLI's verdict with the expected one.
     """
 
     def __init__(self, cli, work, agrees=operator.eq):
@@ -63,12 +65,45 @@ class Run:
         (self.work / '.gitignore').write_text('*\n')
         self.cases = []  # (section, name, mode, path, expected)
         self.dicts = {}
+        self.memory = {}
 
     def add(self, section, name, mode, data, want):
         path = self.work / section / f'{len(self.cases):06d}.bin'
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(data)
         self.cases.append((section, name, mode, path, want))
+
+    def space(self, mode, data):
+        """The least address space, in bytes and to a MiB, in which CLI reads `data` in `mode`. Cinch's
+        runtime reserves its threads' stacks before the program starts, over a GiB of it."""
+        path = self.work / 'space.bin'
+        path.write_bytes(data)
+        low, high = 0, 1 << 16
+        while high - low > 1:
+            at = (low + high) // 2
+            r = subprocess.run(['prlimit', f'--as={at << 20}', self.cli, mode, str(path)], capture_output=True, check=False, timeout=60)  # noqa: S603, S607 -- our own program
+            low, high = (low, at) if r.returncode == 0 else (at, high)
+        if high == 1 << 16:
+            sys.exit(f'{mode}: cli reads a small file in no address space up to 64 GiB')
+        return high << 20
+
+    def read(self, mode, items):
+        """CLI's verdict on each of `items` (index, path), read in `mode`: (index, verdict)."""
+        args = [self.cli, mode.split(':')[0]]
+        if mode in self.dicts:
+            args.append(str(self.dicts[mode]))
+        held = self.memory.get(mode)
+        if held:
+            args = ['prlimit', f'--as={held}', *args]
+        for batch in ([item] for item in items) if held else batches(items):
+            r = subprocess.run([*args, *(str(p) for _, p in batch)], capture_output=True, text=True, check=False, timeout=300)  # noqa: S603 -- our own program
+            lines = r.stdout.splitlines()
+            if held and r.returncode:
+                yield batch[0][0], (f'exited {r.returncode} with {held} bytes of address space',)
+                continue
+            if r.returncode != 0 or len(lines) != len(batch):
+                sys.exit(f'{mode}: cli exited {r.returncode} with {len(lines)} lines for {len(batch)} files\n{r.stderr[-2000:]}')
+            yield from ((i, parse(line)) for (i, _), line in zip(batch, lines, strict=True))
 
     def judge(self):
         """Run CLI over every case; per section, the count and the failures."""
@@ -78,16 +113,7 @@ class Run:
             groups.setdefault(mode, []).append((i, path))
         print(f'{len(self.cases)} cases written', flush=True)
         for mode, items in groups.items():
-            args = [self.cli, mode.split(':')[0]]
-            if mode in self.dicts:
-                args.append(str(self.dicts[mode]))
-            for batch in batches(items):
-                r = subprocess.run([*args, *(str(p) for _, p in batch)], capture_output=True, text=True, check=False, timeout=300)  # noqa: S603 -- our own program
-                lines = r.stdout.splitlines()
-                if r.returncode != 0 or len(lines) != len(batch):
-                    sys.exit(f'{mode}: cli exited {r.returncode} with {len(lines)} lines for {len(batch)} files\n{r.stderr[-2000:]}')
-                for (i, _), line in zip(batch, lines, strict=True):
-                    got[i] = parse(line)
+            got.update(self.read(mode, items))
         sections = {}
         for i, (s, name, mode, path, want) in enumerate(self.cases):
             count, fails = sections.setdefault(s, [0, []])

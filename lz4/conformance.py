@@ -41,6 +41,10 @@ known bytes must give them back. For any other:
       first byte a match may read: the output's, a dictionary's, an independent block's, a linked
       frame's, and a second frame's. One past must be refused though an earlier block or frame
       has a byte there.
+  s13. memory: frames of under 64 bytes whose block claims up to its frame's most, 4 MiB, and is
+      not there, read with SPARE bytes of address space more than an empty frame needs. A block
+      of n bytes cannot hold more than 255 n, nor more than its frame's most; a reader that
+      forgets the second asks for up to a gigabyte.
 """
 
 import ctypes
@@ -55,6 +59,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'steps'))
 from cases import Run, ok, parse
 
 CAP = 65536
+# The address space s13 allows past an empty frame's: far above the 4 MiB a block can need, and
+# below 255 times the least it claims, 2 MiB.
+SPARE = 128 << 20
 ROOM = 32 << 20
 FAILED = ('refused', 'ERROR_decompressionFailed')
 OFFSET_ZERO = ('refused', '0 is not a valid match offset')
@@ -464,6 +471,25 @@ def offsets(run, j):  # noqa: C901 -- a table of cases, a loop a kind
             sys.exit(f'{name}: the judge says {case[4]}, and the distance is {"in" if good else "out of"} reach')
 
 
+def memory(run, j):
+    """s13."""
+    least = run.space('plain', j.lz4.frame(b''))
+    run.memory['plain:small'] = least + SPARE
+    print(f's13: an empty frame takes {least >> 20} MiB of address space', flush=True)
+    most = 4 << 20
+    # The version, then linked or independent blocks, with and without each checksum; and block size 7.
+    for flags in (0x40, 0x60, 0x50, 0x44, 0x74):
+        start = struct.pack('<IBB', 0x184D2204, flags, 0x70)
+        head = next(h for c in range(256) if (h := start + bytes([c])) and j.lz4.verdict(h + bytes(8)) != ('refused', 'ERROR_headerChecksum_invalid'))
+        for claim in (most, most - 1, 1 << 21):
+            for held in (0, 1, 28):
+                d = head + struct.pack('<I', claim) + bytes(range(held))
+                want = j.lz4.verdict(d)
+                if want != ('truncated',):
+                    sys.exit(f's13: liblz4 says {want} of a block of {claim} bytes with {held} there')
+                run.add('s13-memory', f'flags {flags:#x}, a block of {claim} with {held} there', 'plain:small', d, want)
+
+
 def gather(run, j, data, corpus):
     """Every case, with its verdict."""
     raws = samples(corpus)
@@ -480,6 +506,7 @@ def gather(run, j, data, corpus):
     compressed(run, j, raws, corpus)
     packed(run, j, raws, corpus)
     offsets(run, j)
+    memory(run, j)
 
 
 def main():
