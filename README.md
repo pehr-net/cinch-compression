@@ -18,7 +18,7 @@ codecs themselves are not affected.
 | LZ4, block and frame, both ways | passes conformance (32,924 cases) | passes, the same run | lz4/ |
 | Snappy, block and framed | passes conformance (22,762 cases) | passes, the same run | snappy/ |
 | bzip2 | passes conformance (10,299 cases) | not started | bzip2/ |
-| Brotli | written, not yet built or run | not started | brotli/ |
+| Brotli | builds and reads two tiny streams; conformance not yet run | not started | brotli/ |
 
 ### Shared code
 
