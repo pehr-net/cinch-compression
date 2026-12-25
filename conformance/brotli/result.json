@@ -1,11 +1,11 @@
 {
  "suite": "brotli",
- "passed": 12222,
- "total": 12222,
+ "passed": 12224,
+ "total": 12224,
  "date": "2026-12-25",
  "sections": {
   "c1-shipped": {
-   "cases": 86,
+   "cases": 88,
    "failed": 0
   },
   "c2-encoded": {

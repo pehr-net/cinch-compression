@@ -14,7 +14,7 @@ is a release.** The table says how far each codec is.
 | LZ4, block and frame, both ways | passes conformance (33,060 cases) | passes, the same run | lz4/ |
 | Snappy, block and framed | passes conformance (23,074 cases) | passes, the same run | snappy/ |
 | bzip2 | passes conformance (10,299 cases) | not started | bzip2/ |
-| Brotli | passes conformance (12,222 cases) | not started | brotli/ |
+| Brotli | passes conformance (12,224 cases) | not started | brotli/ |
 
 ### Shared code
 
