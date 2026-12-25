@@ -14,7 +14,7 @@ if [ ! -f "$judge/built" ]; then
   cc -O2 -fPIC -shared -o "$judge/libyeast.so" "$adler"/{yeast,try}.c -lpthread
   cc -O2 -c -o "$judge/huff.o" "$adler/huff.c"
   cc -O2 -c -o "$judge/flatten.o" "$adler/flatten.c"
-  c++ -O2 -std=c++11 -o "$judge/brogen" "$adler/brogen.cc" "$judge/huff.o" "$judge/flatten.o"
+  c++ -O2 -std=c++11 -include brotli/brogen.h -o "$judge/brogen" "$adler/brogen.cc" "$judge/huff.o" "$judge/flatten.o"
   touch "$judge/built"
 fi
 python3 -I brotli/conformance.py "$PORT_CACHE/programs/cli" "$judge" "$google" "$adler" \
