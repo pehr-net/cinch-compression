@@ -6,6 +6,33 @@ LZ4, Snappy, Zstandard, bzip2 and Brotli, a directory each. Every one timed so f
 its Rust crate (Speed, below); Brotli has not been timed. **Status: in development; nothing here
 is a release.** The table says how far each codec is.
 
+## Warning: hostile input
+
+**Until this is repaired, don't decompress data from people you don't trust with DEFLATE, zlib,
+gzip, Zstandard or Brotli here.** The limit on the output holds, but a small file can still do harm
+in spite of it. We found this by reading the code. None of it has been run, and the figures are
+calculated.
+
+- a. **When memory runs out, the whole program ends.** Cinch's runtime exits when live memory would
+  pass 8 GiB, its default, or when the system refuses more. A Python or Rust program that called
+  this library ends with it, and has no error to catch.
+- b. **One large Zstandard frame can do that.** A frame that doesn't state its size makes the
+  decoder ask for four times the input's size, whatever the limit. About 2 GiB of input reaches the
+  8 GiB.
+- c. **Many tiny Zstandard frames or gzip members keep a decoder busy.** Each takes new buffers
+  sized by all the input still left, so the cost grows with the square of the input's size. 1 MB of
+  empty 9-byte Zstandard frames asks for some 220 GB in all, one buffer after another. For gzip the
+  limit caps each buffer, but not how many there are.
+- d. **Empty DEFLATE blocks cost about 4,700 steps for each input byte**, in all three framings: a
+  block of 10 bits builds both decoding tables again.
+- e. **A Brotli context map costs about 9,000 steps for each input byte:** some 460 bytes can take 4
+  million steps for one byte of output.
+- f. **With a dictionary, each Zstandard frame copies the whole dictionary**, however small the
+  frame is.
+
+For Snappy, LZ4 and bzip2 we found nothing like this when a limit is given. Always give one: without
+it, a decoder may take as much memory as the input claims to need, or could need.
+
 ## What works
 
 | Codec | Decompress | Compress | Directory |
