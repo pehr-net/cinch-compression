@@ -9,6 +9,21 @@ Each decompressor takes the compressed bytes and the most bytes to give back, ne
 limit. Set a limit for input you do not trust: a few bytes of DEFLATE can expand about a
 thousandfold, of Zstandard far more, and 46 bytes of bzip2 can stand for 45 MB.
 
+## Warning: hostile input
+
+**Until this is repaired, don't decompress data from people you don't trust with the DEFLATE, zlib, gzip,
+Zstandard or Brotli functions.** The limit on the output holds, but a small file can still do harm in spite of
+it. We found this by reading the code. None of it has been run, and the figures are calculated.
+
+- **When memory runs out, your whole program ends**, Python included, with no exception to catch. That
+  happens past 8 GiB of live memory, or when the system refuses more. One Zstandard frame of about 2 GiB that
+  doesn't state its size can cause it, whatever the limit.
+- **Many tiny Zstandard frames or gzip members keep a decoder busy**, for a time that grows with the square of the
+  input's size. So do empty DEFLATE blocks, Brotli context maps, and small Zstandard frames read with a dictionary, at
+  thousands of steps for each input byte.
+
+For Snappy, LZ4 and bzip2 we found nothing like this when a limit is given. Always give one.
+
 ## Python
 
 ```python
