@@ -1,6 +1,6 @@
 {
- "date": "2026-12-25T10:26:57-0600",
- "port_commit": "848efafe2",
+ "date": "2026-12-25T19:20:14-0600",
+ "port_commit": "74c4bdcb1",
  "machine": "cinchb",
  "opt": 2,
  "compiler": {
@@ -10,8 +10,8 @@
   "patches": [],
   "tree_diff_sha256": null,
   "stage3_sha256": "34daddd195625ed613a2c95cbb310ffd1e82a20e470bc2080ffb42f0abe835b3",
-  "driver_sha256": "2be93aa7868957d6b370bb8e2f9311badc6670afb3dcee47d9deba0e6349cd19",
-  "driver_key": "decb48720986a595",
+  "driver_key": "ecb64c664da5bf84",
+  "driver_sha256": "8b2b4e3adc6faa50ee1a6e4ce87ffda7227d4fbcc9f6d490ac234c1104feaddd",
   "target": "x86_64-pc-linux-gnu",
   "llvm": "Ubuntu clang version 21.1.8 (6ubuntu1)",
   "os": "Ubuntu 26.04.1 LTS"
@@ -772,7 +772,7 @@
    "obligations": null,
    "files": {
     "bzip2/crc.cinch": "6ed4a6e0583a2cd8a47b109740b4df0c4c87d9f2",
-    "bzip2/decompress.cinch": "7762a241bdc9ca580fb035cfdfb051395fa76bbd",
+    "bzip2/decompress.cinch": "f0a7504c88f6170cd9eea21006948370a766841c",
     "bzip2/huffman.cinch": "9b7c14a1a87e0cd16023c7c1837a22dfbc33e361",
     "bzip2/randtable.cinch": "7b158fb7baab1593bae64320f86bdd94f9888448",
     "common/bytes.cinch": "06b76dd8df6d18dc1a244e37771704a585bfe6d2",
@@ -811,7 +811,7 @@
    "obligations": null,
    "files": {
     "bzip2/crc.cinch": "6ed4a6e0583a2cd8a47b109740b4df0c4c87d9f2",
-    "bzip2/decompress.cinch": "7762a241bdc9ca580fb035cfdfb051395fa76bbd",
+    "bzip2/decompress.cinch": "f0a7504c88f6170cd9eea21006948370a766841c",
     "bzip2/huffman.cinch": "9b7c14a1a87e0cd16023c7c1837a22dfbc33e361",
     "bzip2/randtable.cinch": "7b158fb7baab1593bae64320f86bdd94f9888448",
     "common/bytes.cinch": "06b76dd8df6d18dc1a244e37771704a585bfe6d2",
@@ -836,7 +836,7 @@
    "obligations": null,
    "files": {
     "bzip2/crc.cinch": "6ed4a6e0583a2cd8a47b109740b4df0c4c87d9f2",
-    "bzip2/decompress.cinch": "7762a241bdc9ca580fb035cfdfb051395fa76bbd",
+    "bzip2/decompress.cinch": "f0a7504c88f6170cd9eea21006948370a766841c",
     "bzip2/huffman.cinch": "9b7c14a1a87e0cd16023c7c1837a22dfbc33e361",
     "bzip2/randtable.cinch": "7b158fb7baab1593bae64320f86bdd94f9888448",
     "common/bytes.cinch": "06b76dd8df6d18dc1a244e37771704a585bfe6d2",
@@ -863,7 +863,7 @@
    "obligations": null,
    "files": {
     "bzip2/crc.cinch": "6ed4a6e0583a2cd8a47b109740b4df0c4c87d9f2",
-    "bzip2/decompress.cinch": "7762a241bdc9ca580fb035cfdfb051395fa76bbd",
+    "bzip2/decompress.cinch": "f0a7504c88f6170cd9eea21006948370a766841c",
     "bzip2/huffman.cinch": "9b7c14a1a87e0cd16023c7c1837a22dfbc33e361",
     "common/bytes.cinch": "06b76dd8df6d18dc1a244e37771704a585bfe6d2",
     "common/match.cinch": "65668ba12eb701406c53f6f7c1f1c035c3cf60a6",
@@ -899,7 +899,7 @@
    "built": true,
    "obligations": null,
    "files": {
-    "bzip2/decompress.cinch": "7762a241bdc9ca580fb035cfdfb051395fa76bbd",
+    "bzip2/decompress.cinch": "f0a7504c88f6170cd9eea21006948370a766841c",
     "proofs/bzip2-check.cinch": "a44ef908b848daf63e8af27b528bb848ed331a3c",
     "proofs/false/bzip2-bounded-output/block-unchecked.cinch": "827e76b6e1c1c980038276f8dc4246f5029ddbf7",
     "proofs/false/bzip2-bounded-output/no-default.cinch": "010db9600c03254d4ae847d459d456c2659b5c6a",
@@ -930,7 +930,7 @@
    "reasons": [],
    "files": {
     "bzip2/crc.cinch": "6ed4a6e0583a2cd8a47b109740b4df0c4c87d9f2",
-    "bzip2/decompress.cinch": "7762a241bdc9ca580fb035cfdfb051395fa76bbd",
+    "bzip2/decompress.cinch": "f0a7504c88f6170cd9eea21006948370a766841c",
     "bzip2/huffman.cinch": "9b7c14a1a87e0cd16023c7c1837a22dfbc33e361",
     "bzip2/randtable.cinch": "7b158fb7baab1593bae64320f86bdd94f9888448",
     "common/bytes.cinch": "06b76dd8df6d18dc1a244e37771704a585bfe6d2",
@@ -963,7 +963,7 @@
    "reasons": [],
    "files": {
     "bzip2/crc.cinch": "6ed4a6e0583a2cd8a47b109740b4df0c4c87d9f2",
-    "bzip2/decompress.cinch": "7762a241bdc9ca580fb035cfdfb051395fa76bbd",
+    "bzip2/decompress.cinch": "f0a7504c88f6170cd9eea21006948370a766841c",
     "bzip2/huffman.cinch": "9b7c14a1a87e0cd16023c7c1837a22dfbc33e361",
     "bzip2/randtable.cinch": "7b158fb7baab1593bae64320f86bdd94f9888448",
     "common/bytes.cinch": "06b76dd8df6d18dc1a244e37771704a585bfe6d2",
@@ -996,7 +996,7 @@
    "reasons": [],
    "files": {
     "bzip2/crc.cinch": "6ed4a6e0583a2cd8a47b109740b4df0c4c87d9f2",
-    "bzip2/decompress.cinch": "7762a241bdc9ca580fb035cfdfb051395fa76bbd",
+    "bzip2/decompress.cinch": "f0a7504c88f6170cd9eea21006948370a766841c",
     "bzip2/huffman.cinch": "9b7c14a1a87e0cd16023c7c1837a22dfbc33e361",
     "bzip2/randtable.cinch": "7b158fb7baab1593bae64320f86bdd94f9888448",
     "common/bytes.cinch": "06b76dd8df6d18dc1a244e37771704a585bfe6d2",
